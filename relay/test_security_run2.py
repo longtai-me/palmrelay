@@ -227,8 +227,56 @@ async def check_f07_and_f13_relay_hardening(failures: list[str]):
             auth.close()
 
 
+async def check_run3_l6_async_client_approval(failures: list[str]):
+    """Run3 L6: /internal/approve-client answers at once and reports the phone's answer by signed callback."""
+    import base64, hashlib, hmac, json, tempfile, time
+    from multi_auth import MultiUserAuth
+    from multi_relay import MultiRelayServer
+
+    secret = "S" * 40
+    old = os.environ.get("INTERNAL_PROXY_SECRET")
+    os.environ["INTERNAL_PROXY_SECRET"] = secret
+
+    def signed(payload: dict) -> list[tuple[str, str]]:
+        ts = str(int(time.time()))
+        b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+        sig = hmac.new(secret.encode(), f"{ts}.{b64}".encode(), hashlib.sha256).hexdigest()
+        return [("x-pr-proxy-ts", ts), ("x-pr-proxy-payload", b64), ("x-pr-proxy-sig", sig),
+                ("content-type", "application/json")]
+
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            auth = MultiUserAuth(db_path=os.path.join(tmp, "l6.sqlite3"), relay_secret=TEST_CONFIG["RELAY_SECRET"],
+                                 public_host=TEST_CONFIG["PUBLIC_HOST"])
+            srv = MultiRelayServer(auth=auth, public_host=TEST_CONFIG["PUBLIC_HOST"])
+            try:
+                base = {"kind": "approve_client", "user_id": "usr_l6", "req_id": "rid-l6", "name": "X",
+                        "redirect_host": "claude.ai", "code": "1234", "grant_id": "g"}
+                st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
+                                            headers=signed({**base, "kind": "approval_result"}))
+                if st != 403:
+                    failures.append(f"L6a: wrong-kind signature accepted (status={st})")
+                st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
+                                            headers=signed({**base, "callback_url": "http://evil.example/cb"}))
+                if st != 400:
+                    failures.append(f"L6b: non-https callback accepted (status={st})")
+                t0 = time.monotonic()
+                st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
+                                            headers=signed({**base, "callback_url": "https://w.example/internal/oauth/approval-result"}))
+                if st != 409 or time.monotonic() - t0 > 2:
+                    failures.append(f"L6c: offline phone must be refused at once with 409 (status={st})")
+            finally:
+                auth.close()
+    finally:
+        if old is None:
+            os.environ.pop("INTERNAL_PROXY_SECRET", None)
+        else:
+            os.environ["INTERNAL_PROXY_SECRET"] = old
+
+
 async def main():
     failures: list[str] = []
+    await check_run3_l6_async_client_approval(failures)
     await check_f01_redirect_spoofing_and_schemes(failures)
     await check_f06_oauth_refresh_ttl_and_hpp_and_basic_failclosed(failures)
     await check_f08_cors_and_headers_and_methods(failures)

@@ -15,6 +15,8 @@ Features:
 import asyncio, base64, collections, contextvars, dataclasses, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time, uuid
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
+import httpx
+
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import WebSocketRoute
@@ -220,6 +222,39 @@ class MultiRelayServer:
             await ws.send_text(text)
         except Exception:
             pass
+
+    async def _run_client_approval(self, uid: str, req_id: str, callback_url: str, args: dict) -> None:
+        """Asks the phone to approve an OAuth login and posts the answer to the Worker (signed, retried)."""
+        status, ttl_days = "denied", None
+        ctx_tok = self._ctx_user.set({"user_id": uid, "caller": "oauth_login"})
+        try:
+            r = await self.call_user_phone("approve_client", args, timeout=150)
+            if isinstance(r, dict):
+                status = r.get("status") if isinstance(r.get("status"), str) else "denied"
+                ttl_days = r.get("ttl_days")
+        except asyncio.TimeoutError:
+            status = "timeout"
+        except Exception:
+            status = "denied"
+        finally:
+            self._ctx_user.reset(ctx_tok)
+        secret = os.environ.get("INTERNAL_PROXY_SECRET", "").strip()
+        payload = {"kind": "approval_result", "user_id": uid, "req_id": req_id, "status": status, "ttl_days": ttl_days}
+        for attempt in range(3):
+            ts = str(int(time.time()))
+            payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("ascii").rstrip("=")
+            sig = hmac.new(secret.encode("utf-8"), f"{ts}.{payload_b64}".encode("ascii"), hashlib.sha256).hexdigest()
+            headers = {"x-pr-proxy-ts": ts, "x-pr-proxy-payload": payload_b64, "x-pr-proxy-sig": sig,
+                       "content-type": "application/json"}
+            try:
+                async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
+                    resp = await client.post(callback_url, headers=headers, content=b"{}")
+                if 200 <= resp.status_code < 300:
+                    return
+            except Exception:
+                pass
+            await asyncio.sleep(1 + attempt)
+        logging.getLogger("palmrelay").warning("approval-result callback failed for %s", req_id)
 
     def _verify_internal_proxy(self, headers_map: dict[str, str], expected_kind: str | None = None) -> dict | None:
         secret = os.environ.get("INTERNAL_PROXY_SECRET", "").strip()
@@ -2781,23 +2816,25 @@ class MultiRelayServer:
             if p is None:
                 return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
             uid = str(p.get("user_id") or "")
-            ctx_tok = self._ctx_user.set({"user_id": uid, "caller": "oauth_login"})
-            try:
-                r = await self.call_user_phone(
-                    "approve_client",
-                    {
-                        "name": str(p.get("name") or "AI"),
-                        "redirect_host": str(p.get("redirect_host") or ""),
-                        "code": str(p.get("code") or ""),
-                        "grant_id": str(p.get("grant_id") or ""),
-                    },
-                    timeout=150,
-                )
-                return await self._json(send, 200, r if isinstance(r, dict) else {"status": "denied"}, scope)
-            except Exception as e:
-                return await self._json(send, 200, {"status": "denied", "error": str(e)}, scope)
-            finally:
-                self._ctx_user.reset(ctx_tok)
+            req_id = str(p.get("req_id") or "")
+            callback_url = str(p.get("callback_url") or "")
+            if not uid or not req_id or not callback_url.startswith("https://"):
+                return await self._json(send, 400, {"error": "invalid_payload"}, scope)
+            rt = self.users.get(uid)
+            if not (rt and self._e2ee_device_list(rt)):
+                return await self._json(send, 409, {"error": "phone_offline"}, scope)
+            # Answer at once: the owner may take up to 150s, longer than the Worker may wait. The result is
+            # delivered to the Worker's signed callback instead.
+            args = {
+                "name": str(p.get("name") or "AI"),
+                "redirect_host": str(p.get("redirect_host") or ""),
+                "code": str(p.get("code") or ""),
+                "grant_id": str(p.get("grant_id") or ""),
+            }
+            t = asyncio.get_running_loop().create_task(self._run_client_approval(uid, req_id, callback_url, args))
+            self._tasks.add(t)
+            t.add_done_callback(self._tasks.discard)
+            return await self._json(send, 202, {"ok": True, "started": True}, scope)
 
         return await self._json(send, 404, {"error": "not_found"}, scope)
 
