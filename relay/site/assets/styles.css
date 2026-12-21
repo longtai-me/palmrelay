@@ -524,23 +524,12 @@ p, li {
   padding-block-start: 1.25rem;
 }
 
-.card {
-  position: relative;
-}
-
-.card > .tag:first-child {
-  position: absolute;
-  inset-block-start: 1.2rem;
-  inset-inline-end: 1.2rem;
-  margin: 0;
-}
-
 .card.featured {
   border-color: color-mix(in srgb, var(--brand) 65%, transparent);
   background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 6%, var(--surface)), var(--surface));
 }
 
-.card .price {
+.price {
   font-size: 1.65rem;
   font-weight: 750;
   letter-spacing: -0.02em;
@@ -548,10 +537,15 @@ p, li {
   color: var(--text);
 }
 
-.card .price small {
+.price small {
   font-size: 0.84rem;
   font-weight: 500;
   color: var(--muted);
+}
+
+.card h3 .tag {
+  margin: 0 0 0 0.4rem;
+  vertical-align: 0.15em;
 }
 
 .tag {
@@ -867,308 +861,6 @@ td {
 .footer-links a:hover {
   color: var(--brand);
   text-decoration: underline;
-}
-
-/* ---------- Home page (2026-12 redesign) ---------- */
-.hero-grid {
-  display: grid;
-  gap: clamp(2.5rem, 6vw, 4rem);
-  align-items: center;
-}
-
-@media (min-width: 58rem) {
-  .hero-grid {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  }
-}
-
-.hero .hl {
-  color: var(--brand);
-}
-
-.btn-lg {
-  padding: 0.85rem 1.5rem;
-  font-size: 1.02rem;
-}
-
-.trust-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  list-style: none;
-  padding: 0;
-  margin: 1.75rem 0 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.trust-row li::before {
-  content: "✓";
-  margin-inline-end: 0.4rem;
-  color: var(--brand);
-  font-weight: 700;
-}
-
-/* Phone mock-up (decorative) */
-.phone-demo {
-  margin: 0;
-  display: grid;
-  justify-items: center;
-  gap: 0.9rem;
-}
-
-.phone-demo figcaption {
-  color: var(--muted);
-  font-size: 0.88rem;
-}
-
-.phone {
-  position: relative;
-  inline-size: min(19rem, 100%);
-  aspect-ratio: 9 / 15.5;
-  padding: 2.6rem 0.9rem 1rem;
-  border-radius: 2.4rem;
-  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
-  background:
-    radial-gradient(18rem 14rem at 80% 0%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 70%),
-    var(--surface-alt);
-  box-shadow:
-    0 0 0 0.55rem color-mix(in srgb, var(--text) 7%, var(--bg)),
-    0 30px 60px -20px rgb(0 0 0 / 0.45);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.phone-notch {
-  position: absolute;
-  inset-block-start: 0.85rem;
-  inset-inline-start: 50%;
-  translate: -50% 0;
-  inline-size: 5.5rem;
-  block-size: 1.15rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 85%, var(--bg));
-}
-
-.chat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.bubble {
-  margin: 0;
-  max-inline-size: 85%;
-  padding: 0.55rem 0.8rem;
-  border-radius: 1rem;
-  font-size: 0.84rem;
-  line-height: 1.45;
-}
-
-.bubble-user {
-  align-self: flex-end;
-  background: var(--brand);
-  color: var(--brand-ink);
-  border-end-end-radius: 0.3rem;
-}
-
-.bubble-ai {
-  align-self: flex-start;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-end-start-radius: 0.3rem;
-}
-
-.confirm-sheet {
-  margin-block-start: auto;
-  padding: 1rem 1rem 0.9rem;
-  border-radius: 1.3rem;
-  background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--brand) 45%, var(--border));
-  box-shadow: 0 -10px 30px -12px rgb(0 0 0 / 0.35);
-}
-
-.confirm-sheet p {
-  margin: 0;
-}
-
-.confirm-app {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.75rem;
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.confirm-sheet .confirm-title {
-  margin-block-start: 0.5rem;
-  font-weight: 700;
-  font-size: 1rem;
-}
-
-.confirm-sheet .confirm-body {
-  margin-block-start: 0.2rem;
-  color: var(--muted);
-  font-size: 0.86rem;
-}
-
-.confirm-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  margin-block-start: 0.9rem;
-}
-
-.fake-btn {
-  display: block;
-  padding: 0.55rem;
-  border-radius: 0.8rem;
-  text-align: center;
-  font-size: 0.9rem;
-  font-weight: 650;
-  background: var(--surface-alt);
-}
-
-.fake-btn-primary {
-  background: var(--brand);
-  color: var(--brand-ink);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .confirm-sheet {
-    animation: sheet-in 0.7s 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  }
-
-  .fake-btn-primary {
-    animation: tap-pulse 2.4s 1.4s ease-in-out infinite;
-  }
-
-  @keyframes sheet-in {
-    from { translate: 0 30%; opacity: 0; }
-  }
-
-  @keyframes tap-pulse {
-    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 55%, transparent); }
-    50% { box-shadow: 0 0 0 0.45rem transparent; }
-  }
-}
-
-/* Steps */
-.steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 1rem;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.steps li {
-  padding: 1.35rem 1.45rem;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.steps h3 {
-  margin: 0.85rem 0 0.35rem;
-  font-size: 1.06rem;
-}
-
-.steps p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.94rem;
-}
-
-.step-num {
-  display: inline-grid;
-  place-items: center;
-  inline-size: 2rem;
-  block-size: 2rem;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--brand);
-  font-weight: 750;
-}
-
-/* Features & pricing */
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 1rem;
-}
-
-.feature-icon {
-  inline-size: 2.4rem;
-  block-size: 2.4rem;
-  padding: 0.45rem;
-  margin-block-end: 0.9rem;
-  border-radius: 0.75rem;
-  background: var(--accent-soft);
-  color: var(--brand);
-}
-
-.plan .price {
-  font-size: 2.1rem;
-  margin-block: 0.35rem 0;
-}
-
-.plan .price-note {
-  font-size: 0.85rem;
-}
-
-.plan h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-size: 1.15rem;
-}
-
-.plan h3 .tag {
-  margin: 0;
-}
-
-.card ul.checks {
-  list-style: none;
-  padding: 0;
-  margin-block-start: 1.1rem;
-  padding-block-start: 1.1rem;
-  border-block-start: 1px solid var(--border);
-}
-
-.checks li {
-  padding-inline-start: 1.5rem;
-  position: relative;
-}
-
-.checks li::before {
-  content: "✓";
-  position: absolute;
-  inset-inline-start: 0;
-  color: var(--brand);
-  font-weight: 700;
-}
-
-@media (min-width: 58rem) {
-  .pricing .featured {
-    translate: 0 -0.5rem;
-    box-shadow: var(--shadow-md);
-  }
-}
-
-.pricing-foot {
-  margin: 1.5rem 0 0;
-  color: var(--muted);
-  font-size: 0.92rem;
-  text-align: center;
-}
-
-.section-head a {
-  color: var(--brand);
-  text-underline-offset: 0.2em;
 }
 
 @media (forced-colors: active) {
