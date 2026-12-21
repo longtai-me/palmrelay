@@ -213,9 +213,9 @@ p, li {
   min-block-size: 2.5rem;
 }
 
-.site-logo img {
+.site-logo .logo-mark {
   display: block;
-  border-radius: 0.45rem;
+  flex: none;
 }
 
 .menu-button {
