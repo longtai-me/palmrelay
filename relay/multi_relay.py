@@ -1365,6 +1365,16 @@ class MultiRelayServer:
 
         # 2. User Account Registration, Login, Bind-Only Social OAuth & Hardware Passkeys
         if path.startswith("/auth/") or path.startswith("/account"):
+            if scope.get("method", "GET").upper() not in ("GET", "HEAD"):
+                # Login-CSRF defence: cookie-session routes are only called by this site's own pages
+                # (or the Android app, which sends no Origin), and always with a JSON body. A cross-site
+                # <form enctype="text/plain"> can neither set Content-Type: application/json nor hide Origin.
+                origin = self._header(scope, b"origin")
+                if origin and origin != self.base_url:
+                    return await self._json(send, 403, {"error": "forbidden_origin"}, scope)
+                ctype = self._header(scope, b"content-type").split(";")[0].strip().lower()
+                if ctype and ctype != "application/json":
+                    return await self._json(send, 415, {"error": "unsupported_media_type"}, scope)
             return await self._handle_account_routes(scope, receive, send)
 
         # 2b. Google Play RTDN Webhook (Pub/Sub Push)
@@ -1628,7 +1638,7 @@ class MultiRelayServer:
             "$('reg-step2').hidden=true;msg('註冊成功！現在可以直接於上方用 Email + 密碼登入。');}catch(err){msg(err.message);}});"
             "$('btn-setup-totp').addEventListener('click',async()=>{try{const r=await api('POST','/account/totp/setup');"
             "$('t-secret').textContent=r.totp_secret;$('totp-box').hidden=false;msg('請加入驗證器並輸入 6 碼完成綁定');}catch(e){msg(e.message);}});"
-            "$('btn-verify-totp').addEventListener('click',async()=>{try{const a=await api('POST','/account/totp/verify',{totp_code:$('t-code').value});"
+            "$('btn-verify-totp').addEventListener('click',async()=>{try{const a=await api('POST','/account/totp/verify',{totp_code:$('t-code').value,password:prompt('請輸入目前密碼以啟用 TOTP')||''});"
             "$('totp-box').hidden=true;$('t-code').value='';renderAccount(a);msg('已啟用軟體金鑰（TOTP）！');}catch(e){msg(e.message);}});"
             "$('btn-open-disable-totp').addEventListener('click',()=>{$('disable-totp-form').hidden=!$('disable-totp-form').hidden;});"
             "$('disable-totp-form').addEventListener('submit',async e=>{e.preventDefault();try{"
@@ -1670,11 +1680,12 @@ class MultiRelayServer:
             "$('btn-bind-pk').addEventListener('click',async()=>{try{"
             "let step_up_assertion=null;if(HAS_PK)step_up_assertion=await stepupPk('add_passkey','');"
             "msg('請插入並觸碰硬體金鑰…');"
+            "const PK_PW=prompt('請輸入目前密碼以綁定新的硬體金鑰')||'';if(!PK_PW){msg('已取消');return;}"
             "const opts=await api('POST','/account/passkeys/register/options');"
             "const pk=Object.assign({},opts,{challenge:b64uToBuf(opts.challenge),user:Object.assign({},opts.user,{id:b64uToBuf(opts.user.id)}),"
             "excludeCredentials:(opts.excludeCredentials||[]).map(c=>Object.assign({},c,{id:b64uToBuf(c.id)}))});"
             "const c=await navigator.credentials.create({publicKey:pk});"
-            "const res=await api('POST','/account/passkeys/register/verify',{name:'Hardware Key',step_up_assertion,credential:{id:c.id,type:c.type,"
+            "const res=await api('POST','/account/passkeys/register/verify',{name:'Hardware Key',password:PK_PW,step_up_assertion,credential:{id:c.id,type:c.type,"
             "response:{clientDataJSON:bufToB64u(c.response.clientDataJSON),attestationObject:bufToB64u(c.response.attestationObject)}}});"
             "renderAccount(res);msg('已綁定實體硬體 Passkey！');}catch(e){msg(e.message||'綁定失敗');}});"
             "$('btn-sub-refresh').addEventListener('click',async()=>{try{renderAccount(await api('GET','/account'));msg('已更新訂閱狀態');}catch(e){msg(e.message);}});"
@@ -1890,7 +1901,8 @@ class MultiRelayServer:
                     return await self._json(send, 401, {"error": "unauthorized"}, scope)
                 body = await self._read_json(receive) or {}
                 return await self._json(
-                    send, 200, self.auth.verify_totp_setup(user["id"], str(body.get("totp_code", "")), ip=ip), scope
+                    send, 200, self.auth.verify_totp_setup(user["id"], str(body.get("totp_code", "")),
+                                                         password=str(body.get("password", "")), ip=ip), scope
                 )
 
             if path == "/account/totp/disable" and method == "POST":
@@ -1922,7 +1934,8 @@ class MultiRelayServer:
                     return await self._json(send, 400, {"error": "invalid_json"}, scope)
                 summary = self.auth.complete_passkey_registration(
                     user["id"], body.get("credential") or {}, name=str(body.get("name", "Hardware Key")),
-                    step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"), ip=ip,
+                    step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"),
+                    password=str(body.get("password", "")), ip=ip,
                 )
                 return await self._json(send, 201, summary, scope)
 
@@ -2164,7 +2177,8 @@ class MultiRelayServer:
             if path == "/api/app/totp/verify" and method == "POST":
                 body = await self._read_json(receive) or {}
                 return await self._json(
-                    send, 200, self.auth.verify_totp_setup(uid, str(body.get("totp_code", "")), ip=ip), scope
+                    send, 200, self.auth.verify_totp_setup(uid, str(body.get("totp_code", "")),
+                                                         password=str(body.get("password", "")), ip=ip), scope
                 )
 
             if path == "/api/app/totp/disable" and method == "POST":
@@ -2209,7 +2223,8 @@ class MultiRelayServer:
                 body = await self._read_json(receive) or {}
                 summary = self.auth.complete_passkey_registration(
                     uid, body.get("credential") or {}, name=str(body.get("name", "Hardware Key")),
-                    step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"), ip=ip,
+                    step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"),
+                    password=str(body.get("password", "")), ip=ip,
                 )
                 return await self._json(send, 201, summary, scope)
 

@@ -315,7 +315,7 @@ async def test_auth_social_passkey_and_quota():
         assert totp_setup["otpauth_uri"].startswith("otpauth://totp/")
         step0 = int(time.time() // 30)
         st_tv, _, b_tv = await asgi_req(srv, "POST", "/account/totp/verify",
-                                        json_body={"totp_code": totp_at(totp_secret, step0)}, headers=auth_hdrs)
+                                        json_body={"totp_code": totp_at(totp_secret, step0), "password": "Correct-Horse-Battery-99!"}, headers=auth_hdrs)
         assert st_tv == 200 and json.loads(b_tv)["totp_enabled"] is True
 
         # Login without TOTP now returns mfa_required (require_totp=True, require_passkey=False)!
@@ -435,7 +435,7 @@ async def test_auth_social_passkey_and_quota():
                 else:
                     _, _, cred = build_hw_attestation_credential(host, origin, ch, leaf_key, leaf_der, hw_aaguid, flags=0x40)  # UP=0
                 st_bad, _, _ = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
-                                              json_body={"credential": cred, "name": "BadKey"}, headers=auth_hdrs)
+                                              json_body={"credential": cred, "name": "BadKey", "password": "Correct-Horse-Battery-99!"}, headers=auth_hdrs)
                 assert st_bad == 400, f"expected 400 for {bad_case}, got {st_bad}"
 
             # Register genuine attested hardware security key (UP=1, UV=0 touch-only without PIN!)
@@ -445,7 +445,7 @@ async def test_auth_social_passkey_and_quota():
                 host, origin, ch, leaf_key, leaf_der, hw_aaguid, flags=0x41  # AT=1, UP=1, UV=0 (no PIN!)
             )
             st_ok, _, b_ok = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
-                                            json_body={"credential": good_cred, "name": "YubiKey 5 NFC"}, headers=auth_hdrs)
+                                            json_body={"credential": good_cred, "name": "YubiKey 5 NFC", "password": "Correct-Horse-Battery-99!"}, headers=auth_hdrs)
             assert st_ok == 201, b_ok
             summary = json.loads(b_ok)
             assert summary["passkey_count"] == 1 and summary["passkey_switch_enabled"] is True
@@ -482,7 +482,7 @@ async def test_auth_social_passkey_and_quota():
                 host, origin, json.loads(ob)["challenge"], leaf_key, leaf_der, hw_aaguid, flags=0x41
             )
             await asgi_req(srv, "POST", "/account/passkeys/register/verify",
-                           json_body={"credential": good_cred, "name": "YubiKey 5"}, headers=auth_hdrs)
+                           json_body={"credential": good_cred, "name": "YubiKey 5", "password": "Correct-Horse-Battery-99!"}, headers=auth_hdrs)
             await asgi_req(srv, "PATCH", "/account/passkey-policy",
                            json_body={"passkey_replace_allow": True}, headers=auth_hdrs)
             print("ok  hardware passkey attestation (rejects software/synced/untrusted, touch-only no PIN, greyed-out switch invariant)")
@@ -674,7 +674,8 @@ async def test_auth_social_passkey_and_quota():
             )
             st_rv, _, b_rv = await asgi_req(
                 srv, "POST", "/api/app/passkey/register-verify",
-                json_body={"credential": app_cred, "name": "Android NFC YubiKey", "step_up_assertion": add_pk_stepup},
+                json_body={"credential": app_cred, "name": "Android NFC YubiKey", "step_up_assertion": add_pk_stepup,
+                           "password": "Correct-Horse-Battery-99!"},
                 headers=dev_hdr,
             )
             assert st_rv == 201 and json.loads(b_rv)["passkey_count"] == 2, b_rv
@@ -801,7 +802,7 @@ async def test_live_e2e_multi_tenant_mcp_and_passkey_oauth():
                 host, origin, opts["challenge"], leaf_key, leaf_der, hw_aaguid
             )
             rv = httpx.post(f"{base}/account/passkeys/register/verify", headers=hdr_a,
-                            json={"credential": cred, "name": "Alice YubiKey"})
+                            json={"credential": cred, "name": "Alice YubiKey", "password": "Ultra-Strong-Password-2026!"})
             assert rv.status_code == 201, rv.text
             rp = httpx.patch(f"{base}/account/passkey-policy", headers=hdr_a,
                              json={"passkey_replace_allow": True})
@@ -1241,7 +1242,7 @@ async def test_run3_security_hardening():
         # P0 H-01: /auth/login/mfa rate-limits TOTP brute-force and burns mfa_ticket nonce after 5 failures
         totp_setup = auth.start_totp_setup(uid)
         cur_step = int(time.time() // 30)
-        auth.verify_totp_setup(uid, totp_at(totp_setup["totp_secret"], cur_step))
+        auth.verify_totp_setup(uid, totp_at(totp_setup["totp_secret"], cur_step), password="Run3-Secure-Password-99!")
         st, _, b = await asgi_req(
             srv, "POST", "/auth/login",
             json_body={"email": "sec3@example.test", "password": "Run3-Secure-Password-99!"},
@@ -1515,7 +1516,7 @@ async def test_run4_security_audit_fixes():
             host, origin, json.loads(ob)["challenge"], leaf_key, leaf_der, hw_aaguid, flags=0x41
         )
         st, _, _ = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
-                                  json_body={"credential": good_cred, "name": "Bob YubiKey"}, headers=auth_hdrs)
+                                  json_body={"credential": good_cred, "name": "Bob YubiKey", "password": "Super-Strong-Pass-99!"}, headers=auth_hdrs)
         assert st == 201
 
         # Password reset must require hardware Passkey when bound
@@ -1654,12 +1655,12 @@ async def test_run5_security_audit_fixes():
         assert st == 200
         t_sec = json.loads(b_ts)["totp_secret"]
         st, _, _ = await asgi_req(srv, "POST", "/account/totp/verify",
-                                  json_body={"totp_code": totp_at(t_sec, int(time.time() // 30))}, headers=auth_hdrs)
+                                  json_body={"totp_code": totp_at(t_sec, int(time.time() // 30)), "password": "Run5-Strong-Password!99"}, headers=auth_hdrs)
         assert st == 200
         st, _, _ = await asgi_req(srv, "POST", "/account/totp/setup", headers=auth_hdrs)
         assert st == 403, f"H-1: start_totp_setup when already enabled must fail 403, got {st}"
         st, _, _ = await asgi_req(srv, "POST", "/account/totp/verify",
-                                  json_body={"totp_code": "123456"}, headers=auth_hdrs)
+                                  json_body={"totp_code": "123456", "password": "Run5-Strong-Password!99"}, headers=auth_hdrs)
         assert st == 403, f"H-1: verify_totp_setup when already enabled must fail 403, got {st}"
 
         # Bind 1st Passkey, then test M-6: disable_totp requires Passkey step-up
@@ -1668,7 +1669,7 @@ async def test_run5_security_audit_fixes():
             host, origin, json.loads(ob)["challenge"], leaf_key, leaf_der, hw_aaguid, flags=0x41
         )
         st, _, _ = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
-                                  json_body={"credential": good_cred, "name": "R5 Key"}, headers=auth_hdrs)
+                                  json_body={"credential": good_cred, "name": "R5 Key", "password": "Run5-Strong-Password!99"}, headers=auth_hdrs)
         assert st == 201
 
         # Wait or bump last_totp_step back so current TOTP code is valid for disable_totp

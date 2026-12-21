@@ -627,9 +627,26 @@ class MultiUserAuth:
             "otpauth_uri": build_otpauth_uri(email, totp_secret),
         }
 
-    def verify_totp_setup(self, user_id: str, totp_code: str, ip: str = "") -> dict:
+    def _require_current_password_locked(self, user_id: str, password: str) -> None:
+        """Re-authenticate before binding a new sign-in factor (stolen session/device token must not
+        be able to enrol the attacker's own TOTP/passkey and lock the owner out). Caller holds _lock."""
+        key = f"factor_pw_fail:{user_id}"
+        now = time.monotonic()
+        dq = self._login_attempts.get(key)
+        if dq is not None:
+            while dq and now - dq[0] > 600.0:
+                dq.popleft()
+            if len(dq) >= 5:
+                raise PermissionError("rate_limited")
+        u = self._conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+        if u is None or not verify_password(password or "", u["password_hash"]):
+            self.record_failure(key)
+            raise PermissionError("password_required: 綁定新的驗證因子須輸入目前密碼")
+
+    def verify_totp_setup(self, user_id: str, totp_code: str, password: str = "", ip: str = "") -> dict:
         self.consume_rate_limit(f"totp_verify:{user_id}", limit=5, window=300.0)
         with self._lock:
+            self._require_current_password_locked(user_id, password)
             u = self._conn.execute("SELECT pending_totp_enc, totp_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
             if u is None:
                 raise ValueError("帳號不存在")
@@ -1578,8 +1595,10 @@ class MultiUserAuth:
     def complete_passkey_registration(self, user_id: str, credential: dict,
                                       name: str = "Hardware Key",
                                       step_up_assertion: dict | None = None,
+                                      password: str = "",
                                       ip: str = "") -> dict:
         with self._lock:
+            self._require_current_password_locked(user_id, password)
             pk_cnt = self._conn.execute(
                 "SELECT COUNT(*) AS c FROM passkeys WHERE user_id = ?", (user_id,)
             ).fetchone()["c"]
