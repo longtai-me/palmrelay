@@ -25,6 +25,33 @@ docker compose up -d --build
 
 4. In the PalmRelay Android app (Settings tab), enter `https://<PUBLIC_HOST>`, register your account, and copy your personal MCP URL (`/u/<slug>/mcp`) into Claude / ChatGPT / Cursor.
 
+The reverse proxy must overwrite `X-Real-IP` with the client address. With Docker, the proxy reaches the container through the bridge network, so keep `172.16.0.0/12` in `TRUSTED_PROXY_IPS` (see `.env.example`); otherwise every client shares one rate-limit bucket.
+
+## Without Docker (systemd)
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+install -m 600 .env.example .env
+```
+
+`/etc/systemd/system/palmrelay.service`:
+
+```ini
+[Service]
+User=palmrelay
+Group=palmrelay
+WorkingDirectory=/opt/palmrelay/relay
+EnvironmentFile=/opt/palmrelay/relay/.env
+ExecStart=/opt/palmrelay/relay/.venv/bin/uvicorn multi_relay:app --host 127.0.0.1 --port 8790 --ws-max-size 16777216
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/palmrelay/relay/data
+UMask=0077
+```
+
 ## Local E2EE Proxy (Zero-Knowledge Blind Relay)
 
 For local MCP clients (Claude Desktop, Cursor, Claude Code, Codex), you can prevent the relay server from reading any phone content:
@@ -43,7 +70,7 @@ PALMRELAY_E2EE_KEY="pme2e_..." \
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements.txt websockets
 .venv/bin/python test_e2ee.py
 .venv/bin/python test_oauth.py
 .venv/bin/python test_security_run2.py

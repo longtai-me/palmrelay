@@ -18,7 +18,7 @@ PalmRelay 讓 AI 讀你的手機內容、替你操作手機。拿到存取權的
 
 - **連線與傳輸**：只走 HTTPS／WSS（App 內建 `network_security_config` 明確禁止非本機明文流量，且強制檢查 `wss://`）。手機主動連出，不開任何連接埠。正式與偵錯組態預設皆關閉 `android:debuggable`。
 - **端對端加密盲中繼（本機 AI 選用）**：透過 `/u/<slug>/e2ee` 盲通道搭配本機 `relay/local_proxy.py`（stdio MCP），所有請求、回應與推送事件於手機與本機 Proxy 之間以 `HKDF-SHA256` 方向分離子金鑰（`proxy->phone`、`phone->proxy`、`phone->proxy:event`）及 `AES-256-GCM`（96-bit 隨機 IV、AAD 綁定請求 ID、±120 秒時間窗與請求 ID 防重放快取）加密。開啟手機端「僅允許端對端加密」後，手機會直接拒絕所有未加密明文請求並停止推送明文事件；SSRF／USSD 防火牆與 OTP／控制標記清洗則於本機 Proxy 解密後執行。
-- **帳號認證與 MFA**：密碼使用 `scrypt(N=16384, r=8, p=1)`；註冊、登入與 MFA 完成端點皆具 IP／帳號／票證 `nonce` 速率限制（連續錯誤 5 次作廢票證）與帳號防列舉保護；TOTP 密鑰於 SQLite 以 AES-256-GCM（綁定 `user_id` AAD）加密；硬體 Passkey 強制 `cross-platform`、`attestation="direct"` 與 X.509 憑證鏈驗證（深度上限 8、CBOR 嚴格邊界檢查），拒絕雲端同步軟體金鑰（`BE=1`）。一旦綁定硬體 Passkey，刪除金鑰、關閉「用觸碰代替允許」、變更／重設密碼與永久刪除帳號皆強制要求硬體金鑰 Step-Up 二次驗證。
+- **帳號認證與 MFA**：密碼使用 `scrypt(N=16384, r=8, p=1)`；註冊、登入與 MFA 完成端點皆具 IP／帳號／票證 `nonce` 速率限制（連續錯誤 5 次作廢票證）與帳號防列舉保護；TOTP 密鑰於 SQLite 以 AES-256-GCM（綁定 `user_id` AAD）加密；硬體 Passkey 強制 `cross-platform`、`attestation="direct"` 與 X.509 憑證鏈驗證（深度上限 8、CBOR 嚴格邊界檢查），拒絕雲端同步軟體金鑰（`BE=1`）。綁定新的 TOTP 或硬體 Passkey 都必須輸入目前密碼（官方中繼另寄通知信），避免被盜用的登入狀態偷偷綁上攻擊者的驗證因子。一旦綁定硬體 Passkey，刪除金鑰、關閉「用觸碰代替允許」、變更／重設密碼與永久刪除帳號皆強制要求硬體金鑰 Step-Up 二次驗證。登入、MFA 與驗證碼的嘗試次數以原子方式計數，並行請求無法突破上限。
 - **OAuth 2.1 與多租戶 MCP**：強制 PKCE（S256）、`redirect_uri` 嚴格比對並拒絕反斜線／userinfo／危險協定；授權碼 2 分鐘單次有效；Access Token 1 小時；Refresh Token 最長 30 天並採輪替機制（重放舊 Refresh Token 立即撤銷整筆授權）；每位使用者獨立 `/u/<slug>/mcp` 端點，跨租戶呼叫回 `403`。
 - **中繼與容器防禦**：SQL 全數參數化；嚴格 nonce-only CSP、HSTS、`X-Frame-Options: DENY`、`nosniff`、`CORP: same-origin`、`Permissions-Policy`；MCP 層內建 SSRF／USSD 參數防火牆（涵蓋非標準 IPv4 格式與 `batch_actions`／`save_script` 巢狀步驟）、LLM 控制標記與五語系 OTP 清洗；Google Play RTDN Webhook 僅接受 `Authorization: Bearer` 標頭；Docker 容器以非 root UID `10790`、唯讀根目錄、`cap_drop: ALL`、`no-new-privileges`、`noexec` tmpfs、記憶體與 PIDs 上限運行。
 - **手機端保護**：
@@ -30,7 +30,7 @@ PalmRelay 讓 AI 讀你的手機內容、替你操作手機。拿到存取權的
 
 1. **Prompt Injection**：通知、網頁、訊息內容屬不可信外部資料；雖已清洗控制標記與 OTP，AI 仍可能受畫面內容誘導操作非受保護 App。重要 App 請加入受保護清單，不需操作時關閉「操作」群組或開啟暫停。
 2. **受保護 App 清單**：金融／認證 App 依套件名稱關鍵字自動識別，若名稱不含常見關鍵字（如 `bank`、`wallet`、`pay`、`authenticator`）請手動加入受保護清單。
-3. **內建 Shell 與 ADB**：`AdbShell` 預設不啟用未加密的 `tcpip:5555`（優先使用 Android 11+ TLS 無線偵錯）。若手動啟用離線 `tcpip:5555`，請避免在不受信任的公共 Wi-Fi 使用。
+3. **內建 Shell 與 ADB**：App 只使用 Android 11+ 的 TLS 無線偵錯，不會把 adbd 切到 `tcpip:5555`。無線偵錯只在 AI 需要執行 shell 指令時才由 App 開啟，閒置 10 分鐘後自動關閉；開著的期間同網段的裝置看得到配對服務，在不受信任的公共 Wi-Fi 上建議把「系統」與「虛擬螢幕」權限群組設為「不允許」。
 4. **相依套件與簽章金鑰**：App 使用 `libadb-android`、`spake2-java`（已將 JitPack 限縮至單一作者群組）與 `hiddenapibypass`。自架或自行編譯請務必使用自己的簽章金鑰。
 
 ## 金鑰輪替與應變建議

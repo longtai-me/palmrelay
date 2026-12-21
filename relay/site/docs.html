@@ -60,15 +60,15 @@
 
     <main class="docs-content">
       <h1 id="main-content" tabindex="-1">說明文件</h1>
-      <p class="hero-lead">只留必要步驟：快速配對、權限控管、本機加密與自架部署。</p>
+      <p class="hero-lead">從安裝到自架，只列必要步驟。</p>
 
       <section id="quickstart">
         <h2>1. 快速上手</h2>
         <ol>
-          <li>在 Android 12+ 手機安裝 <strong>PalmRelay</strong>（<a href="https://play.google.com/store/apps/details?id=org.palmrelay" target="_blank" rel="noopener noreferrer">Google Play</a> 或 <a href="https://github.com/longtai-me/palmrelay/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>）。</li>
-          <li>於「設定」分頁確認中繼網址（官方為 <code>https://palmrelay.org</code>），以 Email 驗證碼與 12 字以上密碼註冊並登入。</li>
-          <li>依需求開啟「無障礙操作」、「通知存取權」並關閉電池最佳化。</li>
-          <li>複製專屬 MCP 網址 <code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code> 貼入 AI 用戶端，完成 OAuth 2.1 授權即可使用。</li>
+          <li>在 Android 12+ 手機安裝 <strong>PalmRelay</strong>（<a href="https://github.com/longtai-me/palmrelay/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 或 <a href="https://play.google.com/store/apps/details?id=org.palmrelay" target="_blank" rel="noopener noreferrer">Google Play</a>）。</li>
+          <li>在「設定」分頁用 Email 驗證碼與 12 字以上密碼註冊並登入（官方中繼為 <code>https://palmrelay.org</code>，也可填自架網址）。</li>
+          <li>依需求開啟「無障礙」與「通知存取權」，並把 PalmRelay 的電池最佳化關掉。</li>
+          <li>複製 App 裡的專屬 MCP 網址（<code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code>）貼到 AI 的連接器設定，在手機上按「允許」完成授權。</li>
         </ol>
         <div class="callout">
           <strong>Android 13+ 側載 APK 必做</strong>
@@ -82,7 +82,7 @@
           <li><strong>12 個權限群組</strong>：每組皆可設為「一律允許／事先詢問／不允許」，敏感群組預設為「事先詢問」。</li>
           <li><strong>自動封鎖受保護介面</strong>：密碼欄、銀行／錢包／驗證器、系統設定、安裝器、通知欄與快速設定皆不開放 AI 讀取或操作；鎖屏時全面阻斷。</li>
           <li><strong>即時急停</strong>：AI 操作期間狀態列會顯示動態脈動圖示，通知欄可直接一鍵「暫停所有動作」。</li>
-          <li><strong>中繼防火牆</strong>：強制跨租戶隔離（<code>403</code>）、封鎖內網 SSRF 與危險 USSD 碼、清洗五語系 OTP 與提示詞控制標記。</li>
+          <li><strong>中繼防護</strong>：不同帳號完全隔離；封鎖內網網址與危險撥號碼；回傳給 AI 前先移除驗證碼（OTP）與提示詞控制標記。</li>
         </ul>
         <p>完整威脅模型與合規文件見 <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a> 與 <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">無障礙權限揭露</a>。</p>
       </section>
@@ -129,8 +129,8 @@ PALMRELAY_E2EE_KEY="pme2e_..." \
       <section id="virtual-screen">
         <h2>4. 背景虛擬螢幕與硬體 Passkey</h2>
         <ul>
-          <li><strong>AI 背景虛擬螢幕（Plus／Pro）</strong>：搭配內建無線偵錯配對，讓 AI 在獨立虛擬螢幕操作 App 不打擾主畫面，同樣遵守鎖屏與受保護 App 限制。</li>
-          <li><strong>軟體金鑰（TOTP）與硬體 Passkey</strong>：僅接受實體 FIDO2 金鑰（驗證憑證鏈與 <code>OU=Authenticator Attestation</code>，拒絕雲端同步金鑰）。綁定後可用實體觸碰代替按「允許」，且新增／刪除金鑰、停用 TOTP、變更／重設密碼與刪除帳號皆須硬體金鑰 Step-Up 二次驗證。</li>
+          <li><strong>背景虛擬螢幕（Plus／Pro）</strong>：先在 App 完成一次「無線偵錯」配對。AI 可以在獨立的虛擬螢幕操作 App，不打擾你正在用的畫面；鎖屏與受保護 App 的限制一樣有效。無線偵錯只在需要時由 App 打開，閒置 10 分鐘後自動關閉。</li>
+          <li><strong>TOTP 與硬體 Passkey（選用）</strong>：只接受 YubiKey 等實體 FIDO2 金鑰，不接受雲端同步的 passkey。綁定新的 TOTP 或金鑰時需要輸入目前的密碼，並會寄通知信。綁定實體金鑰後，可以用觸碰金鑰代替按「允許」；刪除金鑰、停用 TOTP、變更或重設密碼與刪除帳號都要再觸碰一次金鑰。</li>
         </ul>
       </section>
 
@@ -178,6 +178,10 @@ docker compose up -d --build</code></pre>
               <tr>
                 <td><code>FREE_MAX_DEVICES</code></td>
                 <td>裝置上限（自架可設為 <code>10</code>～<code>100</code>）。</td>
+              </tr>
+              <tr>
+                <td><code>TRUSTED_PROXY_IPS</code></td>
+                <td>信任哪些反向代理送來的 <code>X-Real-IP</code>。用 Docker 時要加上 <code>172.16.0.0/12</code>，否則所有人共用同一組速率限制。</td>
               </tr>
               <tr>
                 <td><code>SMTP_*</code> / <code>CF_EMAIL_*</code></td>
