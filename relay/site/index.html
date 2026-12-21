@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="PalmRelay 讓 Claude、ChatGPT、Gemini、Cursor 透過 MCP 操作你的 Android 手機，支援本機 E2EE 盲中繼、硬體 Passkey 與開源自架。">
+  <title>PalmRelay — 讓 AI 透過 MCP 連接你的 Android 手機</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">跳至主要內容</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-logo" href="/">
+        <img src="/assets/favicon.svg" alt="" width="28" height="28">
+        <span>PalmRelay</span>
+      </a>
+
+      <nav class="site-nav" aria-label="主要導覽">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>選單</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="#features">特色</a></li>
+          <li><a href="#pricing">方案</a></li>
+          <li><a href="/docs">說明文件</a></li>
+          <li><a href="/console">控制台</a></li>
+          <li><a href="#install" class="nav-cta">下載 App</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <span class="eyebrow">MCP · Apache 2.0 開源中繼</span>
+        <h1 id="main-content" tabindex="-1">讓 AI 透過 MCP 操作你的 Android 手機</h1>
+        <p class="hero-lead">
+          連接 Claude、ChatGPT、Gemini 或 Cursor。即時轉發不留存內容，支援本機 E2EE 盲中繼、硬體 Passkey 與 5 分鐘開源自架。
+        </p>
+        <div class="btn-row">
+          <a class="btn btn-primary" href="#install">下載 App</a>
+          <a class="btn btn-secondary" href="/console">進入控制台</a>
+          <a class="btn btn-ghost" href="/docs">說明文件 →</a>
+        </div>
+
+        <ol class="arch-flow" aria-label="連線架構">
+          <li class="arch-node">
+            <strong>1. AI 用戶端</strong>
+            <span>OAuth 2.1 + PKCE 連接專屬 <code>/u/&lt;slug&gt;/mcp</code>，或本機走 E2EE Proxy。</span>
+          </li>
+          <li class="arch-node">
+            <strong>2. 中繼伺服器</strong>
+            <span>跨租戶嚴格隔離、清洗 OTP 與提示詞注入，全程即時轉發不留存。</span>
+          </li>
+          <li class="arch-node">
+            <strong>3. Android 手機</strong>
+            <span>主動 <code>wss://</code> 連出免開埠，受保護 App、鎖屏與硬體 Passkey 層層把關。</span>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>核心設計</h2>
+          <p>專為高敏感度的遠端操作打造，不犧牲日常便利性。</p>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <h3>免開埠、標準 MCP</h3>
+            <p>Android 12+ 主動連出，支援行動網路與 NAT。登入即自動配對專屬 MCP 網址，提供繁／簡／英／日／韓五語介面。</p>
+          </article>
+
+          <article class="card">
+            <h3>手機端權限控管</h3>
+            <p>12 個細粒度權限群組三段式控管。自動封鎖密碼欄、銀行、驗證器、系統設定與通知欄；鎖屏時暫停讀取，操作中狀態列可一鍵急停。</p>
+          </article>
+
+          <article class="card">
+            <h3>硬體 Passkey 與 E2EE 盲中繼</h3>
+            <p>僅接受實體 FIDO2 金鑰（拒絕雲端同步金鑰）免 PIN 觸碰放行。本機 AI 可啟用 <code>AES-256-GCM</code> 端對端加密，中繼僅轉發密文。</p>
+          </article>
+
+          <article class="card">
+            <h3>背景虛擬螢幕與開源自架</h3>
+            <p>Plus／Pro 支援背景虛擬螢幕操作，不打擾主畫面。中繼程式採 Apache 2.0 開源，一台最小規格 Linux VPS 搭配 Docker 即可自架。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>下載與安裝</h2>
+          <p>需要 Android 12 以上，登入帳號即可自動配對。</p>
+        </div>
+
+        <div class="grid-2">
+          <article class="card featured">
+            <span class="tag">推薦</span>
+            <h3>Google Play</h3>
+            <p>直接安裝並由商店自動更新，免手動解鎖側載限制。</p>
+            <div class="btn-row">
+              <a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=org.palmrelay" target="_blank" rel="noopener noreferrer">前往 Google Play</a>
+            </div>
+          </article>
+
+          <article class="card">
+            <span class="tag">開源簽章</span>
+            <h3>GitHub Releases APK</h3>
+            <p>由 GitHub Actions 公開原始碼自動建置。Android 13+ 側載後需於「應用程式資訊 → 允許受限制的設定」解鎖權限。</p>
+            <div class="btn-row">
+              <a class="btn btn-secondary" href="https://github.com/longtai-me/palmrelay/releases/latest" target="_blank" rel="noopener noreferrer">下載最新版 APK</a>
+              <a class="btn btn-ghost" href="/docs#selfhost">自架中繼 →</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>透明方案</h2>
+          <p>開源中繼與官方 App 連線自架伺服器皆免費。</p>
+        </div>
+
+        <div class="grid-4">
+          <article class="card">
+            <h3>免費</h3>
+            <p class="price">NT$0 <small>/ 月</small></p>
+            <ul>
+              <li>官方中繼 1 支手機、1 個 AI</li>
+              <li>免費連線自架中繼</li>
+              <li>E2EE 盲中繼、TOTP、Passkey</li>
+            </ul>
+          </article>
+
+          <article class="card featured">
+            <span class="tag">熱門</span>
+            <h3>Plus</h3>
+            <p class="price">NT$90 <small>/ 月 · 年繳 NT$900</small></p>
+            <ul>
+              <li>4 支手機、8 個 AI 授權</li>
+              <li>Cloudflare 邊緣獨立節點</li>
+              <li>背景虛擬螢幕與短效授權</li>
+            </ul>
+          </article>
+
+          <article class="card featured">
+            <h3>Pro</h3>
+            <p class="price">NT$150 <small>/ 月 · 年繳 NT$1,500</small></p>
+            <ul>
+              <li>10 支手機、20 個 AI 授權</li>
+              <li>切換分配手機免冷卻</li>
+              <li>包含 Plus 全部功能</li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <h3>Lite 贊助</h3>
+            <p class="price">NT$30 <small>/ 月 · 年繳 NT$300</small></p>
+            <ul>
+              <li>純自願贊助開源維護</li>
+              <li>不限制任何功能</li>
+              <li>隨時於 Google Play 取消</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>常見問題</h2>
+          <p>更多設定細節請見<a href="/docs">說明文件</a>。</p>
+        </div>
+
+        <div class="accordion">
+          <details>
+            <summary>支援哪些 AI 用戶端？</summary>
+            <div class="faq-body">
+              <p>支援所有標準遠端 MCP（OAuth 2.1）雲端用戶端，如 Claude.ai、ChatGPT 網頁版等；本機用戶端（Claude Desktop、Cursor、Claude Code、Codex）可搭配 <code>local_proxy.py</code> 走端對端加密盲中繼。</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>中繼伺服器會保存我的截圖或通知嗎？</summary>
+            <div class="faq-body">
+              <p>不會。中繼只保留帳號登入與配對所需最小資料，畫面、通知與指令即時轉發不落地；啟用本機 E2EE 盲中繼時，中繼僅轉發密文。</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>無障礙與通知權限會讀取哪些內容？</summary>
+            <div class="faq-body">
+              <p>僅在開啟對應權限群組且手機解鎖時運作；密碼欄位、銀行／錢包／驗證器、系統設定與通知欄預設受保護，高風險動作須手機端確認或觸碰實體 Passkey。</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>沒有實體金鑰（YubiKey）也能用嗎？</summary>
+            <div class="faq-body">
+              <p>可以。帳號僅需 Email 驗證碼與 12 字以上密碼，軟體 TOTP 與硬體 Passkey 皆為選用強化項目。</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PalmRelay · Apache 2.0 · 獨立開發專案，與所列 AI 服務無隸屬關係</p>
+      <ul class="footer-links">
+        <li><a href="/docs">文件</a></li>
+        <li><a href="/console">控制台</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">條款</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>

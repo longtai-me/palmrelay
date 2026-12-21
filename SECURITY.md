@@ -1,0 +1,46 @@
+# 安全說明
+
+PalmRelay 讓 AI 讀你的手機內容、替你操作手機。拿到存取權的人（或 AI）等於拿到你手機的大部分能力，請把它當成遠端遙控器看待。這份文件說明多人中繼架構下的保護機制、殘留風險與事件應變建議。
+
+## 信任關係
+
+| 誰 | 能做什麼 | 靠什麼保護 |
+|---|---|---|
+| 中繼的管理者（你或官方維運者） | **標準遠端 MCP 模式**：看得到經過的內容（通知、畫面文字、截圖）；**盲中繼 E2EE 模式**：只看得到密文信封與連線中繼資料，**無法解密任何內容** | 本機 AI（Claude Desktop、Cursor、CLI）可啟用「端對端加密盲中繼 + 本機 Proxy」；雲端 AI 敏感用途建議自架 `relay/` |
+| 拿到 E2EE 主金鑰（`pme2e_*`）的人 | 若同時取得中繼連線權杖或攔截密文，可解密該手機的 E2EE 內容 | 手機端存於 Android Keystore（AES-256-GCM），絕不傳送給中繼；電腦端建議以 `600` 權限金鑰檔保存，隨時可於手機一鍵更換或清除 |
+| 拿到伺服器 `RELAY_SECRET` 的人 | 偽造登入會話、MFA 票證、OAuth 權杖與解密 SQLite 中的 TOTP 密鑰 | 強制 ≥32 字元高熵金鑰、以網域分離子金鑰衍生，僅存於權限 `600` 的 `.env` |
+| 拿到 `CF_EMAIL_BRIDGE_TOKEN` 的人 | 透過 Cloudflare Email Bridge 寄送交易郵件 | Constant-time SHA-256 驗證、強制 HTTPS、固定 `ALLOWED_FROM`、可選 `ALLOWED_IPS` 白名單 |
+| 拿到某支手機裝置權杖（`pmd_*`）的人 | 以該手機身分連上 `/phone` WebSocket 或呼叫 App API（待命裝置受限） | 裝置端以 Android Keystore（AES-256-GCM）加密儲存；中繼僅存 SHA-256，可單獨移除 |
+| 拿到某個 AI 權杖（`pma2_*` / `pmcp_*`）的人 | 在有效期限內以該 AI 身分呼叫對應使用者的 MCP 工具 | 跨租戶嚴格隔離（`token.user_id === route.user_id`，否則 `403`）、支援授權到期與隨時撤銷 |
+| 已連上的 AI | 讀取與操作手機 | 手機端的確認畫面、暫停、權限群組、受保護 App、鎖屏阻斷與錄影前景監控 |
+
+## 保護機制
+
+- **連線與傳輸**：只走 HTTPS／WSS（App 內建 `network_security_config` 明確禁止非本機明文流量，且強制檢查 `wss://`）。手機主動連出，不開任何連接埠。正式與偵錯組態預設皆關閉 `android:debuggable`。
+- **端對端加密盲中繼（本機 AI 選用）**：透過 `/u/<slug>/e2ee` 盲通道搭配本機 `relay/local_proxy.py`（stdio MCP），所有請求、回應與推送事件於手機與本機 Proxy 之間以 `HKDF-SHA256` 方向分離子金鑰（`proxy->phone`、`phone->proxy`、`phone->proxy:event`）及 `AES-256-GCM`（96-bit 隨機 IV、AAD 綁定請求 ID、±120 秒時間窗與請求 ID 防重放快取）加密。開啟手機端「僅允許端對端加密」後，手機會直接拒絕所有未加密明文請求並停止推送明文事件；SSRF／USSD 防火牆與 OTP／控制標記清洗則於本機 Proxy 解密後執行。
+- **帳號認證與 MFA**：密碼使用 `scrypt(N=16384, r=8, p=1)`；註冊、登入與 MFA 完成端點皆具 IP／帳號／票證 `nonce` 速率限制（連續錯誤 5 次作廢票證）與帳號防列舉保護；TOTP 密鑰於 SQLite 以 AES-256-GCM（綁定 `user_id` AAD）加密；硬體 Passkey 強制 `cross-platform`、`attestation="direct"` 與 X.509 憑證鏈驗證（深度上限 8、CBOR 嚴格邊界檢查），拒絕雲端同步軟體金鑰（`BE=1`）。一旦綁定硬體 Passkey，刪除金鑰、關閉「用觸碰代替允許」、變更／重設密碼與永久刪除帳號皆強制要求硬體金鑰 Step-Up 二次驗證。
+- **OAuth 2.1 與多租戶 MCP**：強制 PKCE（S256）、`redirect_uri` 嚴格比對並拒絕反斜線／userinfo／危險協定；授權碼 2 分鐘單次有效；Access Token 1 小時；Refresh Token 最長 30 天並採輪替機制（重放舊 Refresh Token 立即撤銷整筆授權）；每位使用者獨立 `/u/<slug>/mcp` 端點，跨租戶呼叫回 `403`。
+- **中繼與容器防禦**：SQL 全數參數化；嚴格 nonce-only CSP、HSTS、`X-Frame-Options: DENY`、`nosniff`、`CORP: same-origin`、`Permissions-Policy`；MCP 層內建 SSRF／USSD 參數防火牆（涵蓋非標準 IPv4 格式與 `batch_actions`／`save_script` 巢狀步驟）、LLM 控制標記與五語系 OTP 清洗；Google Play RTDN Webhook 僅接受 `Authorization: Bearer` 標頭；Docker 容器以非 root UID `10790`、唯讀根目錄、`cap_drop: ALL`、`no-new-privileges`、`noexec` tmpfs、記憶體與 PIDs 上限運行。
+- **手機端保護**：
+  - 內建 4 大類共 12 個細粒度權限群組（支援「一律允許／事先詢問／不允許」三段式控制）；傳訊息、簡訊、電話、shell 指令、安裝 App（先以防 DNS 重綁定 `safeDns` 串流下載並解析套件名、版本、簽章指紋與 SHA-256 後才確認）、執行腳本皆須手機端確認；確認畫面與 `MainActivity`／`ScreenCaptureActivity` 啟用防外部懸浮窗遮蔽（`setHideOverlayWindows(true)`），確認畫面另啟用 `FLAG_SECURE` 與 `filterTouchesWhenObscured`。
+  - PalmRelay 自身、`com.android.settings`、系統權限／安裝器／CredentialManager／USB 與螢幕擷取授權視窗皆受保護；鎖屏時全面拒絕畫面讀取、截圖與剪貼簿存取；螢幕錄影期間即時監控前景，一旦切換至受保護畫面或鎖屏即中止並刪除暫存檔；背景虛擬螢幕截圖與控制檔使用每次會話獨立建立的 `0700` 隨機目錄並於結束時即時清除。
+  - 配對金鑰、MCP 網址與內建 ADB 私鑰均以 Android Keystore（AES-256-GCM）加密保存，並透過 `dataExtractionRules` 排除雲端備份與換機轉移。
+
+## 殘留風險與注意事項
+
+1. **Prompt Injection**：通知、網頁、訊息內容屬不可信外部資料；雖已清洗控制標記與 OTP，AI 仍可能受畫面內容誘導操作非受保護 App。重要 App 請加入受保護清單，不需操作時關閉「操作」群組或開啟暫停。
+2. **受保護 App 清單**：金融／認證 App 依套件名稱關鍵字自動識別，若名稱不含常見關鍵字（如 `bank`、`wallet`、`pay`、`authenticator`）請手動加入受保護清單。
+3. **內建 Shell 與 ADB**：`AdbShell` 預設不啟用未加密的 `tcpip:5555`（優先使用 Android 11+ TLS 無線偵錯）。若手動啟用離線 `tcpip:5555`，請避免在不受信任的公共 Wi-Fi 使用。
+4. **相依套件與簽章金鑰**：App 使用 `libadb-android`、`spake2-java`（已將 JitPack 限縮至單一作者群組）與 `hiddenapibypass`。自架或自行編譯請務必使用自己的簽章金鑰。
+
+## 金鑰輪替與應變建議
+
+- **懷疑 `RELAY_SECRET` 外洩**：立即於 `.env` 更換新 32+ 字元隨機金鑰並重啟中繼（所有既有網頁會話與 OAuth 權杖會立即失效；請重新綁定 TOTP 並要求使用者重新登入）。
+- **懷疑 `CF_EMAIL_BRIDGE_TOKEN` 外洩**：於 Cloudflare Worker 更新 `EMAIL_BRIDGE_SECRET` 並同步更新中繼 `.env` 後重啟。
+- **懷疑單一 AI 權杖或手機失竊**：於網頁管理介面或另一支手機撤銷該筆 AI 授權或移除該裝置，或點擊「全部撤銷」。
+- **懷疑 E2EE 主金鑰（`pme2e_*`）外洩**：立即於手機 App「AI」分頁點擊「產生／更換 E2EE 金鑰」或「清除金鑰」（舊金鑰會即時失效），並更新本機 Proxy 設定。
+- **懷疑 APK 簽章金鑰外洩**：立即停用舊 keystore、產生新簽章金鑰並更新 GitHub Actions Secrets（既有安裝需先解除安裝再安裝新版）。
+
+## 回報問題
+
+發現安全問題請不要開公開 issue；請透過 GitHub 倉庫的「Security → Report a vulnerability」（Private vulnerability reporting）私下回報。

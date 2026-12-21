@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。">
+  <title>說明文件 | PalmRelay</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">跳至說明文件內容</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-logo" href="/">
+        <img src="/assets/favicon.svg" alt="" width="28" height="28">
+        <span>PalmRelay</span>
+      </a>
+
+      <nav class="site-nav" aria-label="主要導覽">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>選單</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="/">首頁</a></li>
+          <li><a href="/#pricing">方案</a></li>
+          <li><a href="/docs" aria-current="page">說明文件</a></li>
+          <li><a href="/console">控制台</a></li>
+          <li><a href="/#install" class="nav-cta">下載 App</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <div class="container docs-layout">
+    <aside class="docs-toc">
+      <nav aria-label="文件目錄">
+        <h2>目錄</h2>
+        <ul>
+          <li><a href="#quickstart">1. 快速上手</a></li>
+          <li><a href="#permissions">2. 權限與防護</a></li>
+          <li><a href="#e2ee-proxy">3. 本機 E2EE 盲中繼</a></li>
+          <li><a href="#virtual-screen">4. 虛擬螢幕與 Passkey</a></li>
+          <li><a href="#selfhost">5. 自行架設中繼</a></li>
+          <li><a href="#troubleshooting">6. 常見排錯</a></li>
+        </ul>
+      </nav>
+    </aside>
+
+    <main class="docs-content">
+      <h1 id="main-content" tabindex="-1">說明文件</h1>
+      <p class="hero-lead">只留必要步驟：快速配對、權限控管、本機加密與自架部署。</p>
+
+      <section id="quickstart">
+        <h2>1. 快速上手</h2>
+        <ol>
+          <li>在 Android 12+ 手機安裝 <strong>PalmRelay</strong>（<a href="https://play.google.com/store/apps/details?id=org.palmrelay" target="_blank" rel="noopener noreferrer">Google Play</a> 或 <a href="https://github.com/longtai-me/palmrelay/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>）。</li>
+          <li>於「設定」分頁確認中繼網址（官方為 <code>https://palmrelay.org</code>），以 Email 驗證碼與 12 字以上密碼註冊並登入。</li>
+          <li>依需求開啟「無障礙操作」、「通知存取權」並關閉電池最佳化。</li>
+          <li>複製專屬 MCP 網址 <code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code> 貼入 AI 用戶端，完成 OAuth 2.1 授權即可使用。</li>
+        </ol>
+        <div class="callout">
+          <strong>Android 13+ 側載 APK 必做</strong>
+          請先至系統「設定 → 應用程式 → PalmRelay → 右上角選單 → 允許受限制的設定」，才能啟用無障礙與通知權限。
+        </div>
+      </section>
+
+      <section id="permissions">
+        <h2>2. 權限與防護</h2>
+        <ul>
+          <li><strong>12 個權限群組</strong>：每組皆可設為「一律允許／事先詢問／不允許」，敏感群組預設為「事先詢問」。</li>
+          <li><strong>自動封鎖受保護介面</strong>：密碼欄、銀行／錢包／驗證器、系統設定、安裝器、通知欄與快速設定皆不開放 AI 讀取或操作；鎖屏時全面阻斷。</li>
+          <li><strong>即時急停</strong>：AI 操作期間狀態列會顯示動態脈動圖示，通知欄可直接一鍵「暫停所有動作」。</li>
+          <li><strong>中繼防火牆</strong>：強制跨租戶隔離（<code>403</code>）、封鎖內網 SSRF 與危險 USSD 碼、清洗五語系 OTP 與提示詞控制標記。</li>
+        </ul>
+        <p>完整威脅模型與合規文件見 <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a> 與 <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">無障礙權限揭露</a>。</p>
+      </section>
+
+      <section id="e2ee-proxy">
+        <h2>3. 本機 AI 端對端加密（盲中繼模式）</h2>
+        <p>使用 Claude Desktop、Cursor、Claude Code 等本機 AI 時，可啟用 <code>HKDF-SHA256 + AES-256-GCM</code> 端對端加密，中繼僅轉發密文、不接觸明文內容。</p>
+        <ol>
+          <li>在手機 App「AI」分頁建立權杖（<code>pmcp_...</code>）並產生 E2EE 金鑰（<code>pme2e_...</code>）。</li>
+          <li>選用開啟「<strong>僅允許端對端加密</strong>」，手機與中繼將同步拒絕所有明文請求。</li>
+          <li>在電腦安裝並驗證連線：</li>
+        </ol>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="複製 E2EE 驗證指令">複製</button>
+          <pre role="region" aria-label="E2EE 驗證指令" tabindex="0"><code>git clone https://github.com/longtai-me/palmrelay.git
+cd palmrelay/relay
+python3 -m venv .venv &amp;&amp; .venv/bin/pip install -r requirements.txt
+
+PALMRELAY_URL="https://palmrelay.org/u/&lt;slug&gt;/mcp" \
+PALMRELAY_TOKEN="pmcp_..." \
+PALMRELAY_E2EE_KEY="pme2e_..." \
+.venv/bin/python local_proxy.py --check</code></pre>
+        </div>
+
+        <p>驗證通過後加入本機 MCP 設定（建議改用 <code>chmod 600</code> 金鑰檔搭配 <code>PALMRELAY_E2EE_KEY_FILE</code>）：</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="複製 MCP 設定">複製</button>
+          <pre role="region" aria-label="MCP 設定" tabindex="0"><code>{
+  "mcpServers": {
+    "palmrelay-e2ee": {
+      "command": "/path/to/palmrelay/relay/.venv/bin/python",
+      "args": ["/path/to/palmrelay/relay/local_proxy.py"],
+      "env": {
+        "PALMRELAY_URL": "https://palmrelay.org/u/&lt;slug&gt;/mcp",
+        "PALMRELAY_TOKEN": "pmcp_...",
+        "PALMRELAY_E2EE_KEY_FILE": "/path/to/e2ee.key"
+      }
+    }
+  }
+}</code></pre>
+        </div>
+      </section>
+
+      <section id="virtual-screen">
+        <h2>4. 背景虛擬螢幕與硬體 Passkey</h2>
+        <ul>
+          <li><strong>AI 背景虛擬螢幕（Plus／Pro）</strong>：搭配內建無線偵錯配對，讓 AI 在獨立虛擬螢幕操作 App 不打擾主畫面，同樣遵守鎖屏與受保護 App 限制。</li>
+          <li><strong>軟體金鑰（TOTP）與硬體 Passkey</strong>：僅接受實體 FIDO2 金鑰（驗證憑證鏈與 <code>OU=Authenticator Attestation</code>，拒絕雲端同步金鑰）。綁定後可用實體觸碰代替按「允許」，且新增／刪除金鑰、停用 TOTP、變更／重設密碼與刪除帳號皆須硬體金鑰 Step-Up 二次驗證。</li>
+        </ul>
+      </section>
+
+      <section id="selfhost">
+        <h2>5. 自行架設中繼（Docker Compose）</h2>
+        <p>一台具網域與 TCP 80/443 的最小規格 Linux VPS 即可部署：</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="複製 Docker 部署指令">複製</button>
+          <pre role="region" aria-label="Docker 部署指令" tabindex="0"><code>git clone https://github.com/longtai-me/palmrelay.git
+cd palmrelay/relay
+install -m 600 .env.example .env      # 設定 PUBLIC_HOST、RELAY_SECRET（32+ 字）與寄信
+install -d -m 700 -o 10790 -g 10790 data
+docker compose up -d --build</code></pre>
+        </div>
+
+        <p>前端搭配 Caddy 自動處理 HTTPS（<code>Caddyfile</code>）：</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="複製 Caddyfile">複製</button>
+          <pre role="region" aria-label="Caddyfile" tabindex="0"><code>palmrelay.example.com {
+    header -Server
+    reverse_proxy 127.0.0.1:8790 {
+        header_up X-Real-IP {remote_host}
+    }
+}</code></pre>
+        </div>
+
+        <h3>核心環境變數</h3>
+        <div class="docs-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">變數</th>
+                <th scope="col">用途</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>PUBLIC_HOST</code></td>
+                <td>對外網域（不含 <code>https://</code>），例如 <code>relay.example.com</code>。</td>
+              </tr>
+              <tr>
+                <td><code>RELAY_SECRET</code></td>
+                <td>32 字元以上高熵密鑰，用於簽發 Session、OAuth 與加密 TOTP。</td>
+              </tr>
+              <tr>
+                <td><code>FREE_MAX_DEVICES</code></td>
+                <td>裝置上限（自架可設為 <code>10</code>～<code>100</code>）。</td>
+              </tr>
+              <tr>
+                <td><code>SMTP_*</code> / <code>CF_EMAIL_*</code></td>
+                <td>註冊驗證碼與登入通知信設定（詳見 <code>relay/.env.example</code>）。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="troubleshooting">
+        <h2>6. 常見排錯</h2>
+        <div class="accordion">
+          <details>
+            <summary>顯示「已啟用端對端加密，拒絕明文請求」？</summary>
+            <div class="faq-body">
+              <p>請改用本機 <code>local_proxy.py</code> 搭配 <code>pme2e_...</code> 金鑰連線，或在手機 App「AI」分頁關閉「僅允許端對端加密」。</p>
+            </div>
+          </details>
+          <details>
+            <summary>E2EE 解密或防重放驗證失敗？</summary>
+            <div class="faq-body">
+              <p>核對 <code>local_proxy.py --check</code> 的 8 碼指紋是否與手機一致，並確認手機與電腦系統時間誤差在 2 分鐘以內。</p>
+            </div>
+          </details>
+          <details>
+            <summary>AI 顯示手機離線？</summary>
+            <div class="faq-body">
+              <p>確認手機已關閉 PalmRelay 的電池最佳化；自架中繼請確認反向代理允許 WebSocket 且 <code>PUBLIC_HOST</code> 與實際網域一致。</p>
+            </div>
+          </details>
+          <details>
+            <summary>無法開啟「用 Passkey 觸碰代替按允許」？</summary>
+            <div class="faq-body">
+              <p>請先綁定至少一把實體金鑰（YubiKey 等），此開關才會解鎖。</p>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PalmRelay · Apache 2.0</p>
+      <ul class="footer-links">
+        <li><a href="/">首頁</a></li>
+        <li><a href="/console">控制台</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">條款</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>

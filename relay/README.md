@@ -1,0 +1,51 @@
+# PalmRelay Multi-User Relay (Self-Hostable, Apache-2.0)
+
+Standalone multi-user MCP relay for the PalmRelay Android app.
+No Cloudflare Tunnel required — phones connect outbound over `wss://`, and AI clients connect over Streamable HTTP MCP (`/u/<slug>/mcp`) with built-in OAuth 2.1 + PKCE.
+
+## Features
+
+- **Strict tenant isolation**: Every account gets its own `/u/<slug>/mcp` endpoint; cross-tenant calls return `403 Forbidden`.
+- **Flexible security keys**: Email + strong password (`scrypt`) + 6-digit email verification code at registration; optional software TOTP (AES-256-GCM at rest) and hardware-only FIDO2 Passkeys (packed attestation, touch-only, no PIN). Once bound, all bound keys are enforced on subsequent logins.
+- **MCP-side defenses**: Blocks SSRF (`169.254.169.254`, private IPs), USSD dialer codes, scrubs OTPs from notifications, and neutralizes prompt-injection control tokens.
+- **Transactional email**: Supports Cloudflare Worker `send_email` bridge (`cf-email-bridge/`), Cloudflare Email Service REST API, or standard SMTP (587 STARTTLS / 465 SSL).
+- **End-to-end encrypted blind relay (`/e2ee` & `/u/<slug>/e2ee`)**: For local AI clients (Claude Desktop, Cursor, CLI), run `local_proxy.py` (stdio MCP) with a `pme2e_...` key generated on the phone. All notifications, screen trees, and screenshots are encrypted with `HKDF-SHA256 + AES-256-GCM` before leaving the phone so the relay only forwards opaque ciphertext.
+- **Self-host friendly**: Set `FREE_MAX_DEVICES=10` (or up to `100`) in `.env` — no Google Play Billing configuration required for self-hosted deployments.
+
+## Quick Start (Docker Compose)
+
+1. Copy `.env.example` to `.env` (`chmod 600 .env`) and set `PUBLIC_HOST`, `RELAY_SECRET`, and your email provider (`SMTP_*` or `CF_EMAIL_*`).
+2. Put a TLS reverse proxy (Caddy or Nginx) in front of `127.0.0.1:8790` serving `https://<PUBLIC_HOST>`.
+3. Prepare the data directory with restricted permissions (`10790` matches the container user) and start the relay:
+
+```bash
+install -d -m 700 -o 10790 -g 10790 data
+docker compose up -d --build
+```
+
+4. In the PalmRelay Android app (Settings tab), enter `https://<PUBLIC_HOST>`, register your account, and copy your personal MCP URL (`/u/<slug>/mcp`) into Claude / ChatGPT / Cursor.
+
+## Local E2EE Proxy (Zero-Knowledge Blind Relay)
+
+For local MCP clients (Claude Desktop, Cursor, Claude Code, Codex), you can prevent the relay server from reading any phone content:
+
+1. In the Android app's **AI** tab, create an access token (`pmcp_...`), tap **Generate / rotate E2EE key** to get `pme2e_...`, and optionally turn on **Require E2EE only**.
+2. Verify connectivity and run the stdio proxy locally:
+
+```bash
+PALMRELAY_URL="https://<PUBLIC_HOST>/u/<slug>/mcp" \
+PALMRELAY_TOKEN="pmcp_..." \
+PALMRELAY_E2EE_KEY="pme2e_..." \
+.venv/bin/python local_proxy.py --check
+```
+
+## Running Tests
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python test_e2ee.py
+.venv/bin/python test_oauth.py
+.venv/bin/python test_security_run2.py
+.venv/bin/python test_multiuser.py
+```

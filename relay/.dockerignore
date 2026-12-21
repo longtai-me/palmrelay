@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+data/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+.venv/
+__pycache__/
+*.pyc
+cf-email-bridge/
+test_*.py
+.DS_Store
