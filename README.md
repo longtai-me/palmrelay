@@ -23,8 +23,9 @@ AI ◀─stdio─▶ local_proxy.py ──WSS（AES-256-GCM 密文）──▶ �
 ## 快速開始（官方中繼）
 
 1. 安裝 App。側載 APK 時，請先到「設定 → 應用程式 → PalmRelay → 右上角選單 → 允許受限制的設定」，才能開啟無障礙與通知權限。
-2. 在 App「設定」分頁用 Email 驗證碼與密碼註冊、登入，手機會自動配對。
-3. 把 App 裡的專屬 MCP 網址（`https://palmrelay.org/u/<slug>/mcp`）貼到 AI 的連接器設定，在手機上按「允許」完成授權。
+2. 打開 App，用 Email 驗證碼與密碼註冊、登入，手機會自動配對。
+3. 到「AI 可以做什麼」決定 AI 能做哪些事：新安裝全部預設「不允許」，可以逐項開啟或按「套用建議設定」。
+4. 把 App 裡的專屬 MCP 網址（`https://palmrelay.org/u/<slug>/mcp`）貼到 AI 的連接器設定，在手機上按「允許」完成授權。
 
 ## 本機 AI 端對端加密
 
@@ -96,6 +97,10 @@ relay.example.com {
 cd relay && .venv/bin/pip install -r requirements.txt websockets
 for t in test_e2ee test_oauth test_security_run2 test_multiuser; do .venv/bin/python $t.py; done
 ```
+
+## 意見回饋
+
+目前所有人都能免費使用（付費方案即將推出）。功能建議與問題回報請開 [GitHub Issue](https://github.com/longtai-me/palmrelay/issues)，或寄信到 [support@palmrelay.org](mailto:support@palmrelay.org)。安全性問題請依 [SECURITY.md](SECURITY.md) 私下回報，不要公開開 Issue。
 
 ## 安全與授權
 

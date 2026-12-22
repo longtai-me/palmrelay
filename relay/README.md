@@ -24,7 +24,7 @@ install -d -m 700 -o 10790 -g 10790 data
 docker compose up -d --build
 ```
 
-4. In the PalmRelay Android app (Settings tab), enter `https://<PUBLIC_HOST>`, register your account, and copy your personal MCP URL (`/u/<slug>/mcp`) into Claude / ChatGPT / Cursor.
+4. Point the PalmRelay Android app at `https://<PUBLIC_HOST>` (see below), register your account, and copy your personal MCP URL (`/u/<slug>/mcp`) into Claude / ChatGPT / Cursor.
 
 The reverse proxy must overwrite `X-Real-IP` with the client address. With Docker, the proxy reaches the container through the bridge network, so keep `172.16.0.0/12` in `TRUSTED_PROXY_IPS` (see `.env.example`); otherwise every client shares one rate-limit bucket.
 
@@ -72,6 +72,10 @@ PALMRELAY_TOKEN="pmcp_..." \
 PALMRELAY_E2EE_KEY="pme2e_..." \
 .venv/bin/python local_proxy.py --check
 ```
+
+## Feedback
+
+Ideas and bug reports: open a [GitHub issue](https://github.com/longtai-me/palmrelay/issues) or email [support@palmrelay.org](mailto:support@palmrelay.org). Report security issues privately as described in [SECURITY.md](../SECURITY.md).
 
 ## Running Tests
 
