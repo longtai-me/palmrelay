@@ -572,15 +572,22 @@ async def test_auth_social_passkey_and_quota():
             )
             assert st_sw2 == 429 and "device_switch_cooldown" in b_sw2.decode(), (st_sw2, b_sw2)
 
-            # Verify Google Play NT$150/month subscription -> max_devices becomes 4!
-            play_tok = "play_purchase_token_ntd150_alice_valid"
-            billing.valid_tokens[play_tok] = int(real_time()) + 86400 * 30
+            # A self-hosted relay sells nothing: the old Play purchase endpoint is gone.
             st_sub, _, b_sub = await asgi_req(
                 srv, "POST", "/api/app/subscription/verify",
-                json_body={"purchase_token": play_tok},
+                json_body={"purchase_token": "play_purchase_token_ntd150_alice_valid"},
                 headers=[("authorization", f"Bearer {pair1['device_token']}")],
             )
-            assert st_sub == 200 and json.loads(b_sub)["max_devices"] == 4
+            assert st_sub == 410 and json.loads(b_sub)["error"] == "self_hosted_no_paid_plans", (st_sub, b_sub)
+            # Usage: no daily allowance on a self-hosted relay.
+            st_u, _, b_u = await asgi_req(srv, "GET", "/api/app/usage",
+                                          headers=[("authorization", f"Bearer {pair1['device_token']}")])
+            assert st_u == 200 and json.loads(b_u)["unlimited"] is True, (st_u, b_u)
+            # An operator can still raise an account's plan in the database (as before, 4 phones on Plus).
+            auth._conn.execute(
+                "UPDATE users SET plan = 'plus', subscription_expires_at = ? WHERE id = ?",
+                (int(real_time()) + 86400 * 30, pair1["account"]["user_id"]),
+            )
 
             # Pair devices 3, 4 (plus existing 1 & 2 -> 4 active); 5th device logs in as standby (device_active=False)!
             # Re-activate device 1 (now that max_devices=4, slots are open, or login device 1 refreshes token)
@@ -857,7 +864,7 @@ async def test_live_e2e_multi_tenant_mcp_and_passkey_oauth():
                 },
                 headers={"Cookie": cookie_a},
             )
-            assert auth_page.status_code == 200 and "CFG=" in auth_page.text
+            assert auth_page.status_code == 200 and "CFG=" in auth_page.text, (auth_page.status_code, auth_page.text[:400])
             cfg_raw = auth_page.text.split("const CFG=", 1)[1].split("};", 1)[0] + "}"
             cfg = json.loads(cfg_raw)
             assert cfg["publicKey"]["userVerification"] == "discouraged"
@@ -1341,41 +1348,9 @@ async def test_run3_security_hardening():
         cool_csrf = json.loads(cool_lb)["csrf_token"]
         cool_cookie = cool_hdrs["set-cookie"].split(";", 1)[0]
 
-        # 3. Google Play RTDN webhook revokes Plus immediately on SUBSCRIPTION_REVOKED (type 12)
-        import base64 as _b64
-        rtdn_ptok = "rtdn_refund_purchase_token_1234567890"
-        rtdn_hash = hashlib.sha256(rtdn_ptok.encode()).hexdigest()
-        auth._conn.execute(
-            "UPDATE users SET plan = 'plus', subscription_expires_at = ?, purchase_token_sha256 = ? WHERE id = ?",
-            (int(time.time()) + 86400 * 365, rtdn_hash, cool_uid),
-        )
-        rtdn_inner = json.dumps({
-            "packageName": "org.palmrelay",
-            "subscriptionNotification": {"notificationType": 12, "purchaseToken": rtdn_ptok, "subscriptionId": "palmrelay_plus"},
-        }).encode()
-        rtdn_body = {"message": {"data": _b64.b64encode(rtdn_inner).decode()}}
-        old_rtdn_env = os.environ.get("PLAY_RTDN_TOKEN")
-        try:
-            os.environ.pop("PLAY_RTDN_TOKEN", None)
-            st, _, _ = await asgi_req(srv, "POST", "/webhooks/google-play/rtdn", json_body=rtdn_body)
-            assert st == 503, f"expected 503 when PLAY_RTDN_TOKEN unset, got {st}"
-            os.environ["PLAY_RTDN_TOKEN"] = "rtdn_test_secret_token_xyz"
-            st, _, _ = await asgi_req(srv, "POST", "/webhooks/google-play/rtdn", json_body=rtdn_body,
-                                      headers=[("authorization", "Bearer wrong")])
-            assert st == 401
-            # Query-string ?token= must be rejected (prevents secret leakage in proxy logs)
-            st, _, _ = await asgi_req(srv, "POST", "/webhooks/google-play/rtdn",
-                                      query="token=rtdn_test_secret_token_xyz", json_body=rtdn_body)
-            assert st == 401, f"expected 401 for query-string RTDN token, got {st}"
-            st, _, b = await asgi_req(srv, "POST", "/webhooks/google-play/rtdn", json_body=rtdn_body,
-                                      headers=[("authorization", "Bearer rtdn_test_secret_token_xyz")])
-            assert st == 200 and json.loads(b)["status"] == "revoked", (st, b)
-            assert auth.account_summary(cool_uid)["plan"] == "free"
-        finally:
-            if old_rtdn_env is None:
-                os.environ.pop("PLAY_RTDN_TOKEN", None)
-            else:
-                os.environ["PLAY_RTDN_TOKEN"] = old_rtdn_env
+        # 3. The Google Play notification webhook no longer exists on a self-hosted relay.
+        st, _, _ = await asgi_req(srv, "POST", "/webhooks/google-play/rtdn", json_body={"message": {"data": ""}})
+        assert st == 404, st
 
         # 4. Permanent Account Deletion (wrong password rejected, right password wipes account)
         cool_auth_hdrs = [("cookie", cool_cookie), ("x-csrf-token", cool_csrf)]
@@ -1725,24 +1700,6 @@ async def test_run5_security_audit_fixes():
         assert st1 == 201 and st2 == 201
         j1, j2 = json.loads(b1), json.loads(b2)
         assert j1["client_id"] != j2["client_id"] and j1["client_secret"] != j2["client_secret"]
-
-        # M-10: RTDN webhook rejects mismatched packageName
-        import base64 as _b64
-        bad_rtdn = {"message": {"data": _b64.b64encode(json.dumps({
-            "packageName": "com.evil.other",
-            "subscriptionNotification": {"notificationType": 12, "purchaseToken": "test-token-000000000003", "subscriptionId": "palmrelay_plus"},
-        }).encode()).decode()}}
-        old_rtdn = os.environ.get("PLAY_RTDN_TOKEN")
-        try:
-            os.environ["PLAY_RTDN_TOKEN"] = "r5_rtdn_secret"
-            st_rtdn, _, b_rtdn = await asgi_req(srv, "POST", "/webhooks/google-play/rtdn", json_body=bad_rtdn,
-                                                headers=[("authorization", "Bearer r5_rtdn_secret")])
-            assert st_rtdn == 400 and json.loads(b_rtdn)["error"] == "package_name_mismatch", (st_rtdn, b_rtdn)
-        finally:
-            if old_rtdn is None:
-                os.environ.pop("PLAY_RTDN_TOKEN", None)
-            else:
-                os.environ["PLAY_RTDN_TOKEN"] = old_rtdn
 
         # M-11: MultiRelay /oauth/status consumes terminal outcome once
         srv._oauth_reqs["rid_term_1"] = {

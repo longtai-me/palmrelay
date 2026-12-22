@@ -22,7 +22,6 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from billing import GooglePlaySubscriptionVerifier, parse_rtdn_pubsub_envelope
 from mailer import Mailer, clean_header
 from mcp_defenses import (
     DIRECTORY_EXCLUDED_TOOLS,
@@ -736,7 +735,11 @@ class MultiRelayServer:
         if tool in UI_MUTATING_TOOLS:
             conn.ui_action_seq += 1
         scrub_otp = tool in OTP_SCRUB_TOOLS
-        return sanitize_untrusted_data(msg["result"], scrub_otp=scrub_otp)
+        result = sanitize_untrusted_data(msg["result"], scrub_otp=scrub_otp)
+        # Name the phone that ran the call, so an AI driving several phones knows which one it used.
+        if isinstance(result, dict) and conn.device_name:
+            result = {"_device": conn.device_name, **result}
+        return result
 
     def _register_mcp_tools(self, mcp: FastMCP, directory_mode: bool = False) -> None:
         def _tool(fn):
@@ -786,7 +789,7 @@ class MultiRelayServer:
         async def screenshot(max_width: int = 540, crop: str | None = None,
                              grid: int = 0, force: bool = False,
                              device: str | None = None):
-            """Capture a JPEG image of the current phone screen (requires active user-approved capture session; protected apps blocked)."""
+            """Capture a JPEG image of the current phone screen through accessibility (no screen-sharing prompt; protected apps and the lock screen are blocked)."""
             ctx = self._ctx_user.get()
             if not ctx:
                 raise PermissionError("unauthenticated")
@@ -1413,8 +1416,6 @@ class MultiRelayServer:
             return await self._handle_account_routes(scope, receive, send)
 
         # 2b. Google Play RTDN Webhook (Pub/Sub Push)
-        if path == "/webhooks/google-play/rtdn":
-            return await self._handle_rtdn_webhook(scope, receive, send)
 
         # 2c. Internal Signed Worker-to-GCP Control Endpoints (/internal/*)
         if path.startswith("/internal/"):
@@ -2142,21 +2143,22 @@ class MultiRelayServer:
                 return await self._json(send, 200, res, scope)
 
             if path == "/api/app/version" and method == "GET":
-                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "31").strip()
-                latest_code = int(raw_code) if raw_code.isdigit() else 31
-                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.1.0"), 32) or "1.1.0"
-                dl_url = os.environ.get(
-                    "APP_DOWNLOAD_URL",
-                    "https://play.google.com/store/apps/details?id=org.palmrelay",
-                ).strip()
+                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "34").strip()
+                latest_code = int(raw_code) if raw_code.isdigit() else 34
+                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.1.2"), 32) or "1.1.2"
+                gh_latest = "https://github.com/longtai-me/palmrelay/releases/latest"
+                dl_url = os.environ.get("APP_DOWNLOAD_URL", gh_latest).strip()
                 if not dl_url.startswith("https://"):
-                    dl_url = "https://play.google.com/store/apps/details?id=org.palmrelay"
+                    dl_url = gh_latest
                 notes = clean_header(os.environ.get("APP_RELEASE_NOTES", ""), 180)
                 return await self._json(send, 200, {
                     "latest_version_code": latest_code,
                     "latest_version_name": latest_name,
                     "download_url": dl_url,
                     "release_notes": notes,
+                    # A self-hosted relay sells nothing: the app shows no checkout.
+                    "paid_plans_open": False,
+                    "self_hosted": True,
                 }, scope)
 
             dev = self._require_device(scope)
@@ -2166,6 +2168,7 @@ class MultiRelayServer:
             if not dev.get("is_active", True):
                 standby_allowed = (
                     (path == "/api/app/account" and method == "GET")
+                    or (path == "/api/app/usage" and method == "GET")
                     or (path == "/api/app/account/delete" and method == "POST")
                     or (path == "/api/app/stepup/options" and method == "POST")
                     or (path == "/api/app/devices/switch" and method == "POST")
@@ -2289,11 +2292,11 @@ class MultiRelayServer:
                 return await self._json(send, 200, {"approved": True, "confirm_id": cid}, scope)
 
             if path == "/api/app/subscription/verify" and method == "POST":
-                self.auth.consume_rate_limit(f"sub_verify:{uid}", limit=5, window=60.0)
-                body = await self._read_json(receive) or {}
-                ptok = str(body.get("purchase_token", ""))
-                summary = await self.auth.verify_and_apply_subscription(uid, ptok, ip=ip)
-                return await self._json(send, 200, summary, scope)
+                return await self._json(send, 410, {"error": "self_hosted_no_paid_plans"}, scope)
+
+            if path == "/api/app/usage" and method == "GET":
+                # No daily call allowance on a self-hosted relay; only the per-minute rate limit applies.
+                return await self._json(send, 200, {"unlimited": True, "used_pct": 0, "resets_at": 0}, scope)
 
             if path.startswith("/api/app/devices/") and method == "DELETE":
                 target_dev = unquote(path.removeprefix("/api/app/devices/").strip())
@@ -2350,44 +2353,6 @@ class MultiRelayServer:
             return await self._json(send, status, {"error": "forbidden", "detail": msg}, scope)
         except ValueError as e:
             return await self._json(send, 400, {"error": "bad_request", "detail": str(e)}, scope)
-
-    async def _handle_rtdn_webhook(self, scope, receive, send) -> None:
-        if scope["method"] != "POST":
-            return await self._json(send, 405, {"error": "method_not_allowed"}, scope, [(b"allow", b"POST")])
-        if not self._rate_ok(scope, "rtdn_webhook", limit=60, window=60.0):
-            return await self._json(send, 429, {"error": "too_many_requests"}, scope)
-        expected = os.environ.get("PLAY_RTDN_TOKEN", "").strip()
-        if not expected:
-            return await self._json(send, 503, {"error": "rtdn_not_configured"}, scope)
-        ip = self._client_ip(scope)
-        auth_hdr = self._header(scope, b"authorization")
-        provided = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else ""
-        if not provided or not hmac.compare_digest(
-            hashlib.sha256(provided.encode("utf-8")).digest(),
-            hashlib.sha256(expected.encode("utf-8")).digest(),
-        ):
-            return await self._json(send, 401, {"error": "unauthorized"}, scope)
-        body = await self._read_json(receive)
-        if not body:
-            return await self._json(send, 400, {"error": "invalid_json"}, scope)
-        notif = parse_rtdn_pubsub_envelope(body)
-        if notif is None:
-            return await self._json(send, 400, {"error": "invalid_rtdn_payload"}, scope)
-        expected_pkg = getattr(self.auth.billing, "package_name", "org.palmrelay")
-        if expected_pkg and notif.get("package_name") != expected_pkg:
-            return await self._json(send, 400, {"error": "package_name_mismatch"}, scope)
-        try:
-            res = await self.auth.apply_rtdn_notification(notif, ip=ip)
-            uid = res.get("user_id")
-            if uid:
-                for d_id in res.get("deactivated_devices") or []:
-                    self.kick_user(uid, device_id=d_id)
-            return await self._json(send, 200, res, scope)
-        except Exception as e:
-            log.error("rtdn webhook error: %s", type(e).__name__)
-            return await self._json(send, 500, {"error": "rtdn_processing_failed"}, scope)
-
-    # ---------- Built-in OAuth 2.1 Handlers (Multi-User + Passkey Touch Approval) ----------
 
     def _sweep_oauth(self) -> None:
         now = time.time()
