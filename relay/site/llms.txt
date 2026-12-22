@@ -1,0 +1,38 @@
+# PalmRelay
+
+> PalmRelay 讓 AI（Claude、ChatGPT、Gemini、Cursor 等）透過 MCP（Model Context Protocol）操作你的 Android 手機。手機主動連出、不必開埠；中繼即時轉發不留存內容，可選本機 E2EE 盲中繼、硬體 Passkey，中繼程式以 Apache 2.0 開源、可自架。
+> PalmRelay lets AI assistants (Claude, ChatGPT, Gemini, Cursor) control an Android phone over MCP. The phone dials out (no open ports); the relay forwards in real time without storing content. Optional end-to-end encrypted blind relay, hardware passkeys, and an Apache 2.0 self-hostable relay.
+
+## 重點事實 / Key facts
+
+- 產品類型：Android App + 遠端 MCP 中繼伺服器（官方雲端或自架）。
+- 系統需求：Android 12 以上。不支援 iPhone（iOS 不開放其他 App 以無障礙服務操作畫面）。
+- 下載：只在 GitHub Releases 發布 APK，不在 Google Play 上架：https://github.com/longtai-me/palmrelay/releases/latest
+- 連線方式：雲端 AI 以 OAuth 2.1 + PKCE 連接專屬網址 `https://palmrelay.org/u/<slug>/mcp`；本機 AI（Claude Desktop、Cursor、Claude Code、Codex）可透過 `local_proxy.py` 走 AES-256-GCM 端對端加密盲中繼。
+- 權限：12 個權限群組，各自可設「不允許／事先詢問／一律允許」，新安裝預設全部「不允許」。密碼欄、銀行／錢包／驗證器、系統設定與通知欄預設受保護；鎖屏時暫停讀取；可一鍵「暫停所有動作」。
+- 傳簡訊、打電話、回覆訊息、shell 指令、安裝 App、執行腳本：設為「事先詢問」時，每次都要在手機上確認。
+- 資料：中繼只保留帳號登入與配對所需最小資料；畫面、通知與指令即時轉發不落地。帳號資料在 Cloudflare，免費方案連線經過美國的 Google Cloud 主機。可在 App 永久刪除帳號。
+- 介面語言：繁體中文、簡體中文、英文、日文、韓文。
+- 授權：中繼程式 Apache 2.0 開源；Android App 以編譯後的 APK 發布。
+
+## 方案 / Pricing（新台幣，NT$）
+
+- 免費 NT$0：官方中繼 1 支手機、1 個 AI 授權；全部手機工具（背景虛擬螢幕除外）；截圖預設 480px、最高 720px；讀檔每次最多 2 MB；每日工具呼叫額度（每天臺灣時間 08:00 重置）。連線自架中繼免費、不限用量。
+- Lite 支持者 NT$30／月（年繳 NT$300）：功能與額度同免費方案，自願支持開源維護。（即將推出）
+- Plus NT$100／月（年繳 NT$1,000）：4 支手機、8 個 AI 授權、背景虛擬螢幕、短效授權（1 小時～27 天）、原尺寸截圖、較高每日額度。（即將推出）
+- Pro NT$250／月（年繳 NT$2,500）：10 支手機、20 個 AI 授權、切換手機免冷卻、最高每日額度，包含 Plus 全部功能。（即將推出）
+- 付費方案以信用卡定期定額付款（藍新金流），可隨時在 App 取消自動續訂。目前僅開放免費方案。
+
+## 文件 / Docs
+
+- [首頁與常見問題](https://palmrelay.org/)：功能、方案與 FAQ。
+- [說明文件](https://palmrelay.org/docs)：快速上手、權限與防護、本機 E2EE 盲中繼、虛擬螢幕與 Passkey、自架中繼、常見排錯。
+- [自架中繼原始碼](https://github.com/longtai-me/palmrelay/tree/main/relay)：Docker 部署、一台最小規格 Linux VPS 即可。
+- [安全說明 SECURITY.md](https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md)
+- [隱私權政策](https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md)
+- [服務條款](https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md)
+
+## 聯絡 / Contact
+
+- 問題回報與建議：https://github.com/longtai-me/palmrelay/issues
+- Email：support@palmrelay.org
