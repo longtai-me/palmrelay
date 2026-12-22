@@ -30,9 +30,9 @@ The reverse proxy must overwrite `X-Real-IP` with the client address. With Docke
 
 ### Point the app at your relay
 
-1. Sign in to the app with an official account and open **Connection** from the menu.
-2. Under **Relay server**, tap **Switch to my own relay**, enter your address (for example `https://relay.example.com`), then sign in or register with an account on your relay. On success the phone connects to your relay and is signed out of the official one.
-3. Add your relay's MCP URL to your AI client. To go back, tap **Switch back to the official relay** in the same place.
+1. **Not signed in yet:** on the sign-in screen tap **Use my own relay**, enter your address (for example `https://relay.example.com`), then sign in or register with an account on your relay. No official account is needed.
+2. **Already signed in to the official relay:** open **Connection** from the menu and tap **Switch to my own relay**. On success the phone connects to your relay and is signed out of the official one. To go back, tap **Switch back to the official relay** in the same place.
+3. Add your relay's MCP URL to your AI client.
 
 ## Without Docker (systemd)
 
