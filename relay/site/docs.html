@@ -66,7 +66,7 @@
         <h2>1. 快速上手</h2>
         <ol>
           <li>在 Android 12+ 手機安裝 <strong>PalmRelay</strong>（<a href="https://github.com/longtai-me/palmrelay/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>）。</li>
-          <li>在「設定」分頁用 Email 驗證碼與 12 字以上密碼註冊並登入（官方中繼為 <code>https://palmrelay.org</code>，也可填自架網址）。</li>
+          <li>在「設定」分頁用 Email 驗證碼與 12 字以上密碼註冊並登入官方中繼（<code>https://palmrelay.org</code>）。要用自架中繼，請見<a href="#selfhost">下方說明</a>。</li>
           <li>依需求開啟「無障礙」與「通知存取權」，並把 PalmRelay 的電池最佳化關掉。</li>
           <li>複製 App 裡的專屬 MCP 網址（<code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code>）貼到 AI 的連接器設定，在手機上按「允許」完成授權。</li>
         </ol>
@@ -158,6 +158,15 @@ docker compose up -d --build</code></pre>
     }
 }</code></pre>
         </div>
+
+        <h3>讓 App 連到自架中繼</h3>
+        <ol>
+          <li>已登入官方帳號的話，先在 App「設定」分頁<strong>登出</strong>。「改用自架伺服器」只會出現在登入畫面。</li>
+          <li>在登入畫面密碼欄下方、「忘記密碼」旁邊，按<strong>「改用自架伺服器」</strong>。</li>
+          <li>在展開的「自架伺服器網址」填入你的網址，例如 <code>https://relay.example.com</code>。</li>
+          <li>用自架中繼的帳號註冊或登入，手機會自動配對；再把自架中繼給的 MCP 網址貼到 AI。</li>
+        </ol>
+        <p>連自架中繼不分方案，全部免費。</p>
 
         <h3>核心環境變數</h3>
         <div class="docs-table-wrap">

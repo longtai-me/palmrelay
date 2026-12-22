@@ -27,6 +27,12 @@ docker compose up -d --build
 
 The reverse proxy must overwrite `X-Real-IP` with the client address. With Docker, the proxy reaches the container through the bridge network, so keep `172.16.0.0/12` in `TRUSTED_PROXY_IPS` (see `.env.example`); otherwise every client shares one rate-limit bucket.
 
+### Point the app at your relay
+
+1. If you are signed in to the official relay, sign out first in the app's Settings tab. "Use my own server" appears only on the sign-in screen.
+2. On the sign-in screen, below the password field next to "Forgot password", tap **Use my own server** and enter your address (for example `https://relay.example.com`).
+3. Register or sign in with an account on your relay; the phone pairs automatically. Then add the relay's MCP URL to your AI client.
+
 ## Without Docker (systemd)
 
 ```bash
