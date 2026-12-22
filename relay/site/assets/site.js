@@ -95,4 +95,16 @@
       btn.textContent = "請手動複製";
     }
   });
+
+  // 3. Paid plans: the official relay says when they can be bought; otherwise keep "coming soon".
+  if (document.querySelector("[data-paid-closed]")) {
+    fetch("/api/app/version", { headers: { accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((v) => {
+        if (!v || v.paid_plans_open !== true) return;
+        document.querySelectorAll("[data-paid-closed]").forEach((el) => el.remove());
+        document.querySelectorAll("[data-paid-open]").forEach((el) => el.removeAttribute("hidden"));
+      })
+      .catch(() => {});
+  }
 })();
