@@ -84,9 +84,9 @@ relay.example.com {
 
 讓 App 連到自架中繼：
 
-1. 已登入官方帳號的話，先在 App「設定」分頁登出。「改用自架伺服器」只會出現在登入畫面。
-2. 在登入畫面密碼欄下方、「忘記密碼」旁邊，按「改用自架伺服器」，填入你的網址（例如 `https://relay.example.com`）。
-3. 用自架中繼的帳號註冊或登入，手機會自動配對；再把自架中繼給的 MCP 網址貼到 AI。
+1. 用官方帳號登入 App，打開選單的「連線管理」。
+2. 在「中繼伺服器」按「改用自架中繼」，填入你的網址（例如 `https://relay.example.com`），再用自架中繼上的帳號登入或註冊。成功後手機會改連自架中繼並登出官方中繼。
+3. 把自架中繼給的 MCP 網址貼到 AI。要改回來時，在同一處按「改回官方中繼」。
 
 所有環境變數說明見 [relay/.env.example](relay/.env.example)；不用 Docker 的 systemd 部署方式見 [relay/README.md](relay/README.md)。
 
