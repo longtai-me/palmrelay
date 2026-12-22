@@ -598,6 +598,8 @@ code {
   border-radius: 0.35rem;
   background: var(--surface-alt);
   border: 1px solid var(--border);
+  /* Long URLs like https://palmrelay.org/u/<slug>/mcp must wrap, or narrow phones scroll sideways. */
+  overflow-wrap: anywhere;
 }
 
 .copy-btn {
