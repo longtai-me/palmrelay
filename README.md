@@ -16,7 +16,7 @@ AI ◀─stdio─▶ local_proxy.py ──WSS（AES-256-GCM 密文）──▶ �
 
 - **`relay/`**：開源的多使用者中繼（Python）。每個帳號有獨立的 MCP 網址，內建 OAuth 2.1、端對端加密通道與本機 Proxy（`local_proxy.py`）。
 - **`legal/`**：隱私權政策、服務條款等文件。
-- **Android App**：以 [Releases](https://github.com/longtai-me/palmrelay/releases/latest) 的 APK 或 [Google Play](https://play.google.com/store/apps/details?id=org.palmrelay) 發布（Android 12 以上）。
+- **Android App**：以 [Releases](https://github.com/longtai-me/palmrelay/releases/latest) 的 APK 發布（Android 12 以上）。
 
 功能介紹與方案請見官網 <https://palmrelay.org>，操作說明見 <https://palmrelay.org/docs>。
 
