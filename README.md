@@ -106,4 +106,4 @@ for t in test_e2ee test_oauth test_security_run2 test_multiuser; do .venv/bin/py
 
 這個工具能讀你的訊息並操作手機，使用前請先閱讀 [SECURITY.md](SECURITY.md)。發現安全問題請用 GitHub 的「Security → Report a vulnerability」私下回報。
 
-授權條款：[Apache License 2.0](LICENSE)，第三方元件見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。PalmRelay 為獨立開發的專案，與所列 AI 服務及其公司無隸屬、合作或背書關係。
+授權條款：本倉庫的原始碼（開源自架中繼 `relay/` 與文件）採 [Apache License 2.0](LICENSE)；於 GitHub Releases 發布的 Android App（APK）為專有軟體，不在此授權範圍內。第三方元件見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。PalmRelay 為獨立開發的專案，與所列 AI 服務及其公司無隸屬、合作或背書關係。

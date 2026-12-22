@@ -28,7 +28,7 @@ PalmRelay is a personal AI device-bridge assistant that lets you control your ow
 2. **Perform user-requested touch gestures and navigation actions** (tap, swipe, scroll, text input, back, home) on your behalf.
 
 ### Privacy & User Control Commitments
-- **Zero-storage relay**: The official shared relay forwards encrypted requests in real time and does **not** store screen content, screenshots, notifications, SMS, or UI trees.
+- **Zero-storage relay**: The official shared relay forwards requests in real time over encrypted TLS/WSS connections (in the standard mode the relay can read them in transit; enable E2EE so it cannot) and does **not** store screen content, screenshots, notifications, SMS, or UI trees.
 - **Built-in sensitive app protection**: Password fields and user-configured Protected Apps (such as banking, authenticator, and password manager apps) are blocked from AI inspection and interaction.
 - **Explicit user consent & instant revocation**: The service is off by default, requires manual opt-in in Android Settings, and can be paused with one tap inside the app or revoked anytime in system settings.
 - **No covert call recording or deceptive behavior**: PalmRelay never uses AccessibilityService for remote call audio recording, never prevents users from disabling or uninstalling the app, and never performs unauthorized settings changes.

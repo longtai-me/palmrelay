@@ -1,7 +1,11 @@
 PalmRelay
 Copyright 2026 Longtai Jiang and contributors
 
-Licensed under the Apache License, Version 2.0 (the "License").
+The source code in this repository (the self-hosted relay in relay/ and the
+documentation) is licensed under the Apache License, Version 2.0 (the "License").
 You may obtain a copy of the License in the LICENSE file at the root of this repository.
+
+The PalmRelay Android app distributed as a compiled APK on GitHub Releases is
+proprietary software and is not covered by the License.
 
 Third-party software notices are listed in THIRD_PARTY_NOTICES.md.
