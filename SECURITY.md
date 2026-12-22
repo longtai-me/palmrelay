@@ -27,7 +27,7 @@ PalmRelay 讓 AI 讀你的手機內容、替你操作手機。拿到存取權的
   - 帳號資料庫每週以**唯讀**金鑰匯出，匯出檔在寫入磁碟前即以營運者的 `age` 公開金鑰加密；伺服器上沒有可解密的私鑰。
   - 官方網站、API 與免費中繼由外部可用性監控每 5 分鐘從三個地區檢查。
 - **手機端保護**：
-  - 內建 4 大類共 12 個細粒度權限群組（支援「一律允許／事先詢問／不允許」三段式控制）；傳訊息、簡訊、電話、shell 指令、安裝 App（先以防 DNS 重綁定 `safeDns` 串流下載並解析套件名、版本、簽章指紋與 SHA-256 後才確認）、執行腳本皆須手機端確認；確認畫面與 `MainActivity`／`ScreenCaptureActivity` 啟用防外部懸浮窗遮蔽（`setHideOverlayWindows(true)`），確認畫面另啟用 `FLAG_SECURE` 與 `filterTouchesWhenObscured`。
+  - 內建 4 大類共 12 個細粒度權限群組（支援「一律允許／事先詢問／不允許」三段式控制）；新安裝時所有群組皆為「不允許」。傳訊息、簡訊、電話、shell 指令、安裝 App（先以防 DNS 重綁定 `safeDns` 串流下載並解析套件名、版本、簽章指紋與 SHA-256 後才確認）、執行腳本在「事先詢問」時每次須手機端確認；使用者將該群組設為「一律允許」（App 先顯示後果說明）時則直接執行，此為使用者自行選擇的風險；確認畫面與 `MainActivity`／`ScreenCaptureActivity` 啟用防外部懸浮窗遮蔽（`setHideOverlayWindows(true)`），確認畫面另啟用 `FLAG_SECURE` 與 `filterTouchesWhenObscured`。
   - PalmRelay 自身、`com.android.settings`、系統權限／安裝器／CredentialManager／USB 與螢幕擷取授權視窗皆受保護；鎖屏時全面拒絕畫面讀取、截圖與剪貼簿存取；螢幕錄影期間即時監控前景，一旦切換至受保護畫面或鎖屏即中止並刪除暫存檔；背景虛擬螢幕截圖與控制檔使用每次會話獨立建立的 `0700` 隨機目錄並於結束時即時清除。
   - 配對金鑰、MCP 網址與內建 ADB 私鑰均以 Android Keystore（AES-256-GCM）加密保存，並透過 `dataExtractionRules` 排除雲端備份與換機轉移。
 

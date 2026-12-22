@@ -1,6 +1,6 @@
 # PalmRelay
 
-讓你自己的 AI（Claude、ChatGPT、Gemini、Cursor⋯⋯）透過 MCP 使用你的 Android 手機：讀通知、看畫面、點擊打字、開 App、回訊息、管理檔案。傳訊息、打電話、執行指令與安裝 App 這類動作，一律要你在手機上確認。
+讓你自己的 AI（Claude、ChatGPT、Gemini、Cursor⋯⋯）透過 MCP 使用你的 Android 手機：讀通知、看畫面、點擊打字、開 App、回訊息、管理檔案。所有權限預設關閉；傳訊息、打電話、執行指令與安裝 App 這類動作，除非你自己設成「一律允許」，否則每次都要你在手機上確認。
 
 *Multi-user, self-hostable MCP relay for the PalmRelay Android app. Docs are in Traditional Chinese; see [relay/README.md](relay/README.md) for an English quick start.*
 
