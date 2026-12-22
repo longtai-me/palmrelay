@@ -32,7 +32,7 @@ import uuid
 from urllib.parse import urlsplit
 
 import websockets
-from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.mcpserver import MCPServer, Image
 
 from e2ee_crypto import E2eeCipher, generate_e2ee_key
 from mcp_defenses import (
@@ -40,6 +40,7 @@ from mcp_defenses import (
     OTP_SCRUB_TOOLS,
     UI_MUTATING_TOOLS,
     enforce_argument_firewall,
+    expose_tool_errors,
     register_extended_phone_tools,
     sanitize_untrusted_data,
 )
@@ -121,7 +122,7 @@ class LocalE2eeProxy:
         self._ui_seq_by_dev: dict[str, int] = {}
         self._last_shot_by_dev: dict[str, tuple[int, tuple, float]] = {}
 
-        self.mcp = FastMCP(
+        self.mcp = MCPServer(
             "phone",
             instructions=(
                 "SECURITY (E2EE BLIND RELAY): Traffic between this local proxy and the user's Android phone is "
@@ -332,7 +333,15 @@ class LocalE2eeProxy:
         return sanitize_untrusted_data(plain.get("result"), scrub_otp=scrub_otp)
 
     def _register_tools(self) -> None:
-        mcp = self.mcp
+        server = self.mcp
+
+        class _Tools:
+            # Same @mcp.tool() call sites, but deliberate error messages still reach the AI.
+            @staticmethod
+            def tool():
+                return lambda fn: server.tool(name=fn.__name__)(expose_tool_errors(fn))
+
+        mcp = _Tools
 
         @mcp.tool()
         async def list_devices() -> list[dict]:
@@ -495,7 +504,7 @@ class LocalE2eeProxy:
             """Run an ADB shell command after confirmation on the phone."""
             return await self.call_phone_e2ee("shell", {"command": command}, device=device, timeout=180)
 
-        register_extended_phone_tools(mcp, self.call_phone_e2ee)
+        register_extended_phone_tools(server, self.call_phone_e2ee)
 
         @mcp.tool()
         async def get_events(since_seq: int = 0, wait_seconds: int = 0) -> dict:

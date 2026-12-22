@@ -928,7 +928,7 @@ async def test_live_e2e_multi_tenant_mcp_and_passkey_oauth():
             code_s2, body_s2 = await asyncio.to_thread(mcp_rpc, mcp_url_a, tok_a, "screenshot")
             assert code_s2 == 200 and "Skipped duplicate screenshot" in body_s2["result"]["content"][0]["text"], body_s2
             code_clk, body_clk = await asyncio.to_thread(mcp_rpc, mcp_url_a, tok_a, "click", {"i": 1})
-            assert code_clk == 200 and '"return_screen": true' in body_clk["result"]["content"][0]["text"].lower(), body_clk
+            assert code_clk == 200 and json.loads(body_clk["result"]["content"][0]["text"])["args"].get("return_screen") is True, body_clk
             code_s3, body_s3 = await asyncio.to_thread(mcp_rpc, mcp_url_a, tok_a, "screenshot")
             assert code_s3 == 200 and body_s3["result"]["content"][0]["type"] == "image", body_s3
 
@@ -1346,8 +1346,9 @@ async def test_run3_security_hardening():
         assert len(full_tools) >= 70 and len(dir_tools) >= 45, (len(full_tools), len(dir_tools))
         for t in (*full_tools, *dir_tools):
             assert t.annotations is not None and t.annotations.title, f"missing ToolAnnotations.title on {t.name}"
-            assert t.annotations.readOnlyHint is not None, f"missing readOnlyHint on {t.name}"
-            assert t.annotations.destructiveHint is not None, f"missing destructiveHint on {t.name}"
+            wire = t.annotations.model_dump(by_alias=True, exclude_none=True)  # field names as sent to clients
+            assert "readOnlyHint" in wire, f"missing readOnlyHint on {t.name}"
+            assert "destructiveHint" in wire, f"missing destructiveHint on {t.name}"
         for excluded in ("shell", "run_script", "batch_actions", "install_apk", "reboot"):
             assert excluded in full_names, f"{excluded} missing from full /u/<slug>/mcp"
             assert excluded not in dir_names, f"{excluded} leaked into curated /mcp"

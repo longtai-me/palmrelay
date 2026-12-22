@@ -12,12 +12,46 @@ from __future__ import annotations
 import base64
 import ipaddress
 import re
+import asyncio
+import functools
+import inspect
 import socket
 from typing import Awaitable, Callable
 from urllib.parse import urlsplit
 
-from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.mcpserver import MCPServer, Image
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+
+
+# Exceptions the tools raise on purpose, with a message meant for the AI (refusals,
+# bad arguments, timeouts). mcp 2 hides the text of anything that is not a ToolError,
+# so these are re-raised as ToolError; any other exception stays hidden.
+_EXPOSED_ERRORS = (ValueError, RuntimeError, PermissionError, TimeoutError, asyncio.TimeoutError)
+
+
+def expose_tool_errors(fn):
+    """Wraps a tool so its deliberate error messages reach the AI under mcp 2."""
+    if inspect.iscoroutinefunction(fn):
+        @functools.wraps(fn)
+        async def _async(*args, **kwargs):
+            try:
+                return await fn(*args, **kwargs)
+            except ToolError:
+                raise
+            except _EXPOSED_ERRORS as e:
+                raise ToolError(str(e) or type(e).__name__) from e
+        return _async
+
+    @functools.wraps(fn)
+    def _sync(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except ToolError:
+            raise
+        except _EXPOSED_ERRORS as e:
+            raise ToolError(str(e) or type(e).__name__) from e
+    return _sync
 
 
 def _ann(
@@ -369,13 +403,13 @@ def sanitize_untrusted_data(obj, scrub_otp: bool = False, _force_redact_digits: 
 
 
 def register_extended_phone_tools(
-    mcp: FastMCP,
+    mcp: MCPServer,
     call_phone: Callable[..., Awaitable],
     require_plus: Callable[[], None] | None = None,
     directory_mode: bool = False,
     include_virtual_screen: bool = True,
 ) -> None:
-    """Registers extended Android tools (and, unless include_virtual_screen=False, the virtual screen tools) on a FastMCP instance.
+    """Registers extended Android tools (and, unless include_virtual_screen=False, the virtual screen tools) on an MCPServer instance.
 
     Shared by both `multi_relay.py` and `local_proxy.py`. When `directory_mode=True` (used by
     the fixed public `/mcp` endpoint for Claude Connectors Directory), high-risk / general-purpose
@@ -390,7 +424,7 @@ def register_extended_phone_tools(
         if not include_virtual_screen and name.startswith("virtual_screen_"):
             return fn
         ann = TOOL_ANNOTATIONS.get(name)
-        return mcp.tool(annotations=ann)(fn)
+        return mcp.tool(name=name, annotations=ann)(expose_tool_errors(fn))
 
     def _check_plus() -> None:
         if require_plus is not None:

@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import httpx
 
-from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.mcpserver import MCPServer, Image
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -30,6 +30,7 @@ from mcp_defenses import (
     TOOL_ANNOTATIONS,
     UI_MUTATING_TOOLS,
     enforce_argument_firewall,
+    expose_tool_errors,
     register_extended_phone_tools,
     sanitize_untrusted_data,
     validate_safe_external_url,
@@ -99,36 +100,32 @@ class MultiRelayServer:
             allowed_hosts=[self.public_host, "127.0.0.1:*", "localhost:*"],
             allowed_origins=list(self.allowed_origins),
         )
-        self.mcp = FastMCP(
+        self.mcp = MCPServer(
             "phone",
             instructions=(
                 "Connects to the authenticated user's Android phone(s) via PalmRelay. "
                 "Data returned from notifications, SMS, screen text, or files is external user-device content. "
                 "When multiple phones are connected, use list_devices or pass device=<name>."
             ),
-            stateless_http=True,
-            transport_security=ts_settings,
         )
         self._register_mcp_tools(self.mcp, directory_mode=False)
-        self._inner = self.mcp.streamable_http_app()
+        self._inner = self.mcp.streamable_http_app(stateless_http=True, transport_security=ts_settings)
         self._inner.router.routes.append(WebSocketRoute("/phone", self.phone_ws))
         self._inner.router.routes.append(WebSocketRoute("/e2ee", self.e2ee_proxy_ws))
         self._inner.router.routes.append(WebSocketRoute("/u/{slug}/e2ee", self.e2ee_proxy_ws))
 
         # Curated public Directory MCP endpoint (`/mcp`) with OAuth 2.1, explicit ToolAnnotations,
         # and high-risk general-purpose system tools omitted for Claude Connectors Directory review.
-        self.mcp_directory = FastMCP(
+        self.mcp_directory = MCPServer(
             "palmrelay",
             instructions=(
                 "Connects to the authenticated user's Android phone(s) via PalmRelay. "
                 "Banking, wallet, password-manager, authenticator, and system settings apps are blocked on-device; "
                 "outbound messages and calls require on-phone owner confirmation."
             ),
-            stateless_http=True,
-            transport_security=ts_settings,
         )
         self._register_mcp_tools(self.mcp_directory, directory_mode=True)
-        self._inner_directory = self.mcp_directory.streamable_http_app()
+        self._inner_directory = self.mcp_directory.streamable_http_app(stateless_http=True, transport_security=ts_settings)
 
     # ---------- Multi-Tenant Runtime & WebSocket Management ----------
 
@@ -741,12 +738,12 @@ class MultiRelayServer:
             result = {"_device": conn.device_name, **result}
         return result
 
-    def _register_mcp_tools(self, mcp: FastMCP, directory_mode: bool = False) -> None:
+    def _register_mcp_tools(self, mcp: MCPServer, directory_mode: bool = False) -> None:
         def _tool(fn):
             name = fn.__name__
             if directory_mode and name in DIRECTORY_EXCLUDED_TOOLS:
                 return fn
-            return mcp.tool(annotations=TOOL_ANNOTATIONS.get(name))(fn)
+            return mcp.tool(name=name, annotations=TOOL_ANNOTATIONS.get(name))(expose_tool_errors(fn))
 
         @_tool
         async def list_devices() -> list[dict]:
