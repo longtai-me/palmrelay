@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.">
+  <title>Trust and privacy: PalmRelay pricing, permission use, data flow and APK verification | PalmRelay</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="canonical" href="https://palmrelay.org/en/trust">
+  <link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/trust">
+  <link rel="alternate" hreflang="en" href="https://palmrelay.org/en/trust">
+  <link rel="alternate" hreflang="x-default" href="https://palmrelay.org/trust">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PalmRelay">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://palmrelay.org/en/trust">
+  <meta property="og:title" content="Trust and privacy: PalmRelay pricing, permission use, data flow and APK verification | PalmRelay">
+  <meta property="og:description" content="PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.">
+  <meta property="og:image" content="https://palmrelay.org/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay trust and privacy","description":"PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.","inLanguage":"en","url":"https://palmrelay.org/en/trust","dateModified":"2026-12-23","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-logo" href="/en">
+        <svg class="logo-mark" viewBox="96 64 320 384" width="22" height="26" aria-hidden="true" focusable="false"><path fill="#0d9488" d="M284 188H412L416 192L288 320H188V292L288 192Z"/><path fill="#2dd4bf" d="M188 64H288L416 192H288L188 92Z"/><path fill="currentColor" d="M96 64H192V448H96Z"/></svg>
+        <span>PalmRelay</span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="/en#features">Features</a></li>
+          <li><a href="/en#pricing">Pricing</a></li>
+          <li><a href="/en/claude">Claude guide</a></li>
+          <li><a href="/trust?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
+          <li><a href="/en#install" class="nav-cta">Get the app</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <div class="container docs-layout">
+    <aside class="docs-toc">
+      <nav aria-label="On this page">
+        <h2>On this page</h2>
+        <ul>
+          <li><a href="#summary">Summary</a></li>
+          <li><a href="#pricing">Plans and prices</a></li>
+          <li><a href="#permissions">Permission use</a></li>
+          <li><a href="#data">Data flow and retention</a></li>
+          <li><a href="#verify">Verify the APK</a></li>
+          <li><a href="#changelog">Changelog</a></li>
+          <li><a href="#contact">Contact and security</a></li>
+        </ul>
+      </nav>
+    </aside>
+    <main class="docs-content">
+      <h1 id="main-content" tabindex="-1">Trust and privacy</h1>
+      <p class="hero-lead">What you should know before you let an AI use your phone.</p>
+
+      <section id="summary">
+        <h2>Summary</h2>
+        <ul>
+          <li><strong>Who makes it</strong>: PalmRelay is an independent open-source project from Taiwan, not affiliated with Anthropic, OpenAI, Google or any other AI service. The relay is Apache 2.0 and <a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">the source is on GitHub</a>.</li>
+          <li><strong>The phone decides what the AI may do</strong>: all 12 permission groups start at “Don’t allow”. Sending texts, calling, replying to messages, shell and installing apps need your tap on the phone each time while set to “Ask first”.</li>
+          <li><strong>The relay keeps no phone content</strong>: screenshots, screen text, notifications, texts, call log, contacts and location go straight to the AI you authorized; the official relay keeps no copy.</li>
+          <li><strong>The app ships only on GitHub Releases</strong>: you can check every release with its SHA-256 and the signing certificate fingerprint.</li>
+        </ul>
+      </section>
+
+      <section id="pricing">
+        <h2>Plans and prices</h2>
+        <p>Only the free plan is open for now. Paid plans are waiting for payment-provider review; they will be monthly or yearly card subscriptions through NewebPay, cancellable in the app at any time. Self-hosting the relay, and connecting the official app to your own relay, are free.</p>
+        <div class="docs-table-wrap">
+          <table>
+            <thead><tr><th scope="col">Plan</th><th scope="col">Price (TWD)</th><th scope="col">Phones / AI grants</th><th scope="col">Tool calls per day</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Free</th><td>0</td><td>1 / 1</td><td>6,000</td></tr>
+              <tr><th scope="row">Lite supporter</th><td>30 / month, 300 / year</td><td>Same as Free</td><td>Same as Free</td></tr>
+              <tr><th scope="row">Plus</th><td>100 / month, 1,000 / year</td><td>4 / 8</td><td>15,000</td></tr>
+              <tr><th scope="row">Pro</th><td>250 / month, 2,500 / year</td><td>10 / 20</td><td>40,000</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>NT$100 is about US$3. Daily quotas reset at 08:00 Taiwan time (00:00 UTC). See <a href="/en#pricing">pricing on the home page</a> for every difference, and <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">section 3 of the terms</a> for refunds.</p>
+      </section>
+
+      <section id="permissions">
+        <h2>What each Android permission is for</h2>
+        <p>The app does not ask for everything at install: it asks when you turn a feature on, and features you leave off never use their permission.</p>
+        <div class="docs-table-wrap">
+          <table>
+            <thead><tr><th scope="col">Android permission</th><th scope="col">Used for</th><th scope="col">How it is granted</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Accessibility service</th><td>Reading screen text, taking screenshots, and tapping, swiping and typing for you. Protected apps and password fields are skipped; everything is blocked while the screen is locked.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">Notification access</th><td>Reading notifications only from apps on your allowlist, and replying when you allow it. Verification codes are masked first.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">SMS, call log, phone calls, contacts</th><td>Looking up texts, calls and contacts. Sending a text or placing a call asks you on the phone each time by default.</td><td>Android permission dialog</td></tr>
+              <tr><th scope="row">Location</th><td>Answering when the AI asks where the phone is.</td><td>Android permission dialog</td></tr>
+              <tr><th scope="row">Calendar, alarms, exact alarms</th><td>Reading and adding events, setting alarms and timers, and running scripts at times you schedule.</td><td>Permission dialog / Settings</td></tr>
+              <tr><th scope="row">Photos, videos, audio</th><td>Reading media files when the AI asks for them.</td><td>Android permission dialog</td></tr>
+              <tr><th scope="row">Usage access, activity recognition</th><td>Reporting the current and recent apps, and sensor data such as steps.</td><td>Settings / permission dialog</td></tr>
+              <tr><th scope="row">Modify system settings</th><td>Changing settings such as brightness.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">Screen capture (MediaProjection)</th><td>Screen recording only; Android asks you to share the screen every time.</td><td>Asked every time</td></tr>
+              <tr><th scope="row">Install apps</th><td>Installing an APK for the AI (the “System” group, off by default).</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">Write secure settings</th><td>Lets the built-in shell switch wireless debugging. Obtained through that shell only after you pair wireless debugging yourself.</td><td>After you pair</td></tr>
+              <tr><th scope="row">Hide overlay windows</th><td>Keeps other apps from drawing over confirmation screens (anti-tapjacking).</td><td>Automatic</td></tr>
+              <tr><th scope="row">Network, foreground service, start at boot, wake lock, battery-optimization exemption, notifications</th><td>Keeping the connection to the relay alive, and showing the “AI is working” indicator and the Pause everything button.</td><td>Automatic / permission dialog</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Password fields, banking and wallet apps, authenticators, system settings, the installer, the notification shade and quick settings are never available to the AI, whatever the settings. More in <a href="/en/docs#permissions">the docs, section 2</a> and the <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">accessibility disclosure</a>.</p>
+      </section>
+
+      <section id="data">
+        <h2>Where data goes and how long it is kept</h2>
+        <div class="docs-table-wrap">
+          <table>
+            <thead><tr><th scope="col">Data</th><th scope="col">Where</th><th scope="col">Kept for</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Screenshots, screen text, notifications, texts, call log, contacts, location, clipboard</th><td>Not stored. Passed live over TLS from the phone to the AI you authorized.</td><td>Not kept</td></tr>
+              <tr><th scope="row">Account (email, password hash, optional TOTP and passkeys)</th><td>Official relay database. Passwords are hashed with scrypt; tokens are stored only as SHA-256 hashes.</td><td>Until you delete the account</td></tr>
+              <tr><th scope="row">Daily tool-call counts</th><td>Official relay database, for the daily quota.</td><td>Reset daily; anonymous totals kept 14 days</td></tr>
+              <tr><th scope="row">Security audit log (sign-ins, grant changes)</th><td>Official relay database.</td><td>180 days; deleted at once if you delete the account</td></tr>
+              <tr><th scope="row">Encrypted backups</th><td>Weekly, encrypted to a public key whose private key only the operator holds.</td><td>Up to 60 days after account deletion</td></tr>
+              <tr><th scope="row">Preferences, allowlists, tool-call log</th><td>Only on your phone, protected by Android Keystore.</td><td>Up to you</td></tr>
+              <tr><th scope="row">Card details</th><td>Handled by NewebPay directly; PalmRelay never sees them.</td><td>Not kept</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Free-plan connections pass through a Google Cloud server in the US, with Cloudflare taking over if it is down; Plus and Pro run on Cloudflare's global network. With a local AI client such as Claude Desktop or Cursor you can turn on end-to-end encryption (AES-256-GCM) so the relay only forwards ciphertext. You can delete your account permanently under “Login management” in the app. Full details: <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">privacy policy</a>.</p>
+      </section>
+
+      <section id="verify">
+        <h2>How to verify the APK you downloaded</h2>
+        <p>PalmRelay publishes the app only on <a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>, not on Google Play or any other store. Before installing you can check it yourself:</p>
+        <ol>
+          <li><strong>SHA-256</strong>: run <code>shasum -a 256 palmrelay-vX.Y.Z.apk</code> (on Windows, <code>certutil -hashfile file.apk SHA256</code>) and compare it with the SHA-256 on that release's page.</li>
+          <li><strong>Signing certificate</strong>: run <code>apksigner verify --print-certs file.apk</code>; the certificate SHA-256 must be:<br><code style="word-break:break-all">D1:CB:1C:A1:5F:32:32:78:CB:72:7C:E1:8B:AC:2A:53:6C:94:B3:AE:67:0A:97:89:21:17:98:B6:81:8D:BA:36</code></li>
+        </ol>
+        <p>Android only accepts updates signed with the same key, so once the official app is installed, an APK with a different signature is refused.</p>
+      </section>
+
+      <section id="changelog">
+        <h2>Changelog</h2>
+        <p>Every release lists its changes on <a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>. The app checks for a new version each time it opens and shows an update banner at the top of the main screen; security updates are marked in red.</p>
+      </section>
+
+      <section id="contact">
+        <h2>Contact and security reports</h2>
+        <ul>
+          <li>Questions and ideas: <a href="mailto:support@palmrelay.org">support@palmrelay.org</a> or <a href="https://github.com/longtai-me/palmrelay/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a></li>
+          <li>Security vulnerabilities: report privately as described in <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>, not in a public issue.</li>
+          <li>Legal: <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">terms</a>, <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">privacy policy</a>, <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCEPTABLE_USE_POLICY.md" target="_blank" rel="noopener noreferrer">acceptable use</a>, <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/DISCLAIMER.md" target="_blank" rel="noopener noreferrer">disclaimer</a> (in Chinese)</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PalmRelay · Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <ul class="footer-links">
+        <li><a href="/en/claude">Claude guide</a></li>
+        <li><a href="/en/compare">Compare tools</a></li>
+        <li><a href="/en/trust">Trust &amp; privacy</a></li>
+        <li><a href="/en/docs">Docs</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">Privacy</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">Terms</a></li>
+        <li><a href="mailto:support@palmrelay.org">Support</a></li>
+        <li><a href="https://glama.ai/mcp/connectors/org.palmrelay/palmrelay" target="_blank" rel="noopener noreferrer">Glama</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。">
+  <title>信任與隱私：PalmRelay 的定價、權限用途、資料流向與 APK 驗證 | PalmRelay</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="canonical" href="https://palmrelay.org/trust">
+  <link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/trust">
+  <link rel="alternate" hreflang="en" href="https://palmrelay.org/en/trust">
+  <link rel="alternate" hreflang="x-default" href="https://palmrelay.org/trust">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PalmRelay">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:url" content="https://palmrelay.org/trust">
+  <meta property="og:title" content="信任與隱私：PalmRelay 的定價、權限用途、資料流向與 APK 驗證 | PalmRelay">
+  <meta property="og:description" content="PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。">
+  <meta property="og:image" content="https://palmrelay.org/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay 信任與隱私資訊","description":"PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。","inLanguage":"zh-Hant","url":"https://palmrelay.org/trust","dateModified":"2026-12-23","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">跳至主要內容</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-logo" href="/">
+        <svg class="logo-mark" viewBox="96 64 320 384" width="22" height="26" aria-hidden="true" focusable="false"><path fill="#0d9488" d="M284 188H412L416 192L288 320H188V292L288 192Z"/><path fill="#2dd4bf" d="M188 64H288L416 192H288L188 92Z"/><path fill="currentColor" d="M96 64H192V448H96Z"/></svg>
+        <span>PalmRelay</span>
+      </a>
+
+      <nav class="site-nav" aria-label="主要導覽">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>選單</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="/">首頁</a></li>
+          <li><a href="/#pricing">方案</a></li>
+          <li><a href="/docs">說明文件</a></li>
+          <li><a href="/console">控制台</a></li>
+          <li><a href="/en/trust?lang=en" hreflang="en" lang="en">English</a></li>
+          <li><a href="/#install" class="nav-cta">下載 App</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+    <div class="container docs-layout">
+    <aside class="docs-toc">
+      <nav aria-label="本頁內容">
+        <h2>本頁內容</h2>
+        <ul>
+          <li><a href="#summary">重點摘要</a></li>
+          <li><a href="#pricing">方案與價格</a></li>
+          <li><a href="#permissions">權限用途</a></li>
+          <li><a href="#data">資料流向與保存</a></li>
+          <li><a href="#verify">驗證 APK</a></li>
+          <li><a href="#changelog">更新紀錄</a></li>
+          <li><a href="#contact">聯絡與安全回報</a></li>
+        </ul>
+      </nav>
+    </aside>
+    <main class="docs-content">
+      <h1 id="main-content" tabindex="-1">信任與隱私</h1>
+      <p class="hero-lead">在決定讓 AI 使用你的手機之前，這頁列出你該知道的事。</p>
+
+      <section id="summary">
+        <h2>重點摘要</h2>
+        <ul>
+          <li><strong>誰在做</strong>：PalmRelay 是台灣的獨立開源專案，與 Anthropic、OpenAI、Google 等 AI 服務沒有從屬關係。中繼程式以 Apache 2.0 授權開源，<a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">原始碼在 GitHub</a>。</li>
+          <li><strong>AI 能做什麼由手機決定</strong>：12 個權限群組新安裝時全部是「不允許」，傳簡訊、打電話、回覆訊息、shell、安裝 App 在「事先詢問」時每次都要你在手機上按允許。</li>
+          <li><strong>中繼不儲存手機內容</strong>：截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位只即時轉給你授權的 AI，官方中繼不留副本。</li>
+          <li><strong>App 只在 GitHub Releases 發佈</strong>：每個版本都可以用 SHA-256 與簽章憑證指紋自行驗證。</li>
+        </ul>
+      </section>
+
+      <section id="pricing">
+        <h2>方案與價格</h2>
+        <p>目前只開放免費方案。付費方案正在等待金流審核，推出後以信用卡定期定額付款（藍新金流），隨時可在 App 取消自動續訂。自架中繼與官方 App 連線自架中繼都免費。</p>
+        <div class="docs-table-wrap">
+          <table>
+            <thead><tr><th scope="col">方案</th><th scope="col">價格（新台幣）</th><th scope="col">手機／AI 授權</th><th scope="col">每日工具呼叫</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">免費</th><td>0</td><td>1 支／1 個</td><td>6,000 次</td></tr>
+              <tr><th scope="row">Lite 支持者</th><td>30／月，300／年</td><td>同免費方案</td><td>同免費方案</td></tr>
+              <tr><th scope="row">Plus</th><td>100／月，1,000／年</td><td>4 支／8 個</td><td>15,000 次</td></tr>
+              <tr><th scope="row">Pro</th><td>250／月，2,500／年</td><td>10 支／20 個</td><td>40,000 次</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>每日額度在臺灣時間 08:00 重置。各方案完整差異見<a href="/#pricing">首頁方案說明</a>，退款規則見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">服務條款第 3 條</a>。</p>
+      </section>
+
+      <section id="permissions">
+        <h2>每個 Android 權限拿來做什麼</h2>
+        <p>App 安裝時不會一次要全部權限：你打開某個功能時才會詢問，沒開的功能不會用到對應權限。下表依用途分組。</p>
+        <div class="docs-table-wrap">
+          <table>
+            <thead><tr><th scope="col">Android 權限</th><th scope="col">用途</th><th scope="col">怎麼取得</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">無障礙服務</th><td>讀取畫面文字、截圖，以及代替你點擊、滑動、輸入。自動跳過受保護 App 與密碼欄位，鎖屏時全部封鎖。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">通知存取</th><td>只讀取你勾選的白名單 App 通知，並在你允許時回覆訊息。驗證碼會先遮蔽。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">簡訊、通話紀錄、撥打電話、通訊錄</th><td>查詢簡訊、通話紀錄與聯絡人；傳簡訊、打電話預設每次都要你在手機上按允許。</td><td>Android 權限視窗</td></tr>
+              <tr><th scope="row">位置</th><td>AI 詢問目前位置時回報定位。</td><td>Android 權限視窗</td></tr>
+              <tr><th scope="row">日曆、鬧鐘、精確鬧鐘</th><td>查詢與新增行程、設定鬧鐘與計時器，以及在你排定的時間執行腳本。</td><td>Android 權限視窗／系統設定</td></tr>
+              <tr><th scope="row">相片、影片、音訊</th><td>AI 要求讀取手機上的媒體檔案時使用。</td><td>Android 權限視窗</td></tr>
+              <tr><th scope="row">使用情形存取、活動辨識</th><td>回報目前與最近使用的 App、步數等感測器資料。</td><td>系統設定／Android 權限視窗</td></tr>
+              <tr><th scope="row">修改系統設定</th><td>調整亮度等系統設定。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">螢幕擷取（MediaProjection）</th><td>只用於螢幕錄影，每次錄影都會跳出 Android 的分享畫面視窗由你同意。</td><td>每次都問</td></tr>
+              <tr><th scope="row">安裝 App</th><td>AI 安裝 APK（「系統」群組，預設不允許）。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">寫入安全設定</th><td>內建 Shell 用來開關無線偵錯。只有在你親自完成無線偵錯配對後，才會透過該 Shell 取得。</td><td>你手動配對後自動取得</td></tr>
+              <tr><th scope="row">隱藏覆蓋視窗</th><td>確認畫面不讓其他 App 疊在上面，防止誘騙點擊。</td><td>自動</td></tr>
+              <tr><th scope="row">網路、前景服務、開機啟動、喚醒鎖、電池最佳化豁免、通知</th><td>保持與中繼的連線，在狀態列顯示 AI 正在操作與「暫停所有動作」按鈕。</td><td>自動／Android 權限視窗</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>密碼欄、銀行與錢包 App、驗證器、系統設定、安裝器、通知欄與快速設定不開放 AI 讀取或操作，這不受任何設定影響。詳細說明見<a href="/docs#permissions">說明文件第 2 節</a>與<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">無障礙權限揭露</a>。</p>
+      </section>
+
+      <section id="data">
+        <h2>資料經過哪裡、保存多久</h2>
+        <div class="docs-table-wrap">
+          <table>
+            <thead><tr><th scope="col">資料</th><th scope="col">存在哪裡</th><th scope="col">保存期間</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位、剪貼簿</th><td>不儲存。經加密連線（TLS）即時從手機轉給你授權的 AI。</td><td>不保存</td></tr>
+              <tr><th scope="row">帳號（Email、密碼雜湊、選用的 TOTP 與 Passkey）</th><td>官方中繼資料庫。密碼以 scrypt 雜湊，權杖只存 SHA-256 雜湊。</td><td>直到你刪除帳號</td></tr>
+              <tr><th scope="row">每日工具呼叫次數</th><td>官方中繼資料庫，用來計算每日額度。</td><td>每日重置；不含帳號的統計保留 14 天</td></tr>
+              <tr><th scope="row">安全稽核紀錄（登入、授權變更）</th><td>官方中繼資料庫。</td><td>180 天，刪除帳號時立即刪除</td></tr>
+              <tr><th scope="row">加密備份</th><td>每週一次，以只有營運者持有私鑰的公開金鑰加密後存放。</td><td>刪除帳號後最長 60 天</td></tr>
+              <tr><th scope="row">偏好設定、白名單、工具呼叫日誌</th><td>只在你的手機上，以 Android Keystore 保護。</td><td>由你決定</td></tr>
+              <tr><th scope="row">信用卡資料</th><td>由藍新金流直接處理，PalmRelay 不會取得。</td><td>不保存</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>免費方案的連線經過美國的 Google Cloud 主機，無法連線時改由 Cloudflare 接手；Plus 與 Pro 使用 Cloudflare 全球節點。用 Claude Desktop、Cursor 等本機 AI 時，可以開啟端對端加密（AES-256-GCM），中繼只轉送密文。在 App「登入管理」可以永久刪除帳號。完整內容見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權政策</a>。</p>
+      </section>
+
+      <section id="verify">
+        <h2>怎麼驗證你下載的 APK</h2>
+        <p>PalmRelay 只在 <a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 發佈 App，不在 Google Play 或其他商店上架。安裝前可以自己核對：</p>
+        <ol>
+          <li><strong>SHA-256</strong>：在電腦執行 <code>shasum -a 256 palmrelay-v版本.apk</code>（Windows 用 <code>certutil -hashfile 檔名 SHA256</code>），結果要和該版 Release 頁面上的 SHA-256 一致。</li>
+          <li><strong>簽章憑證</strong>：執行 <code>apksigner verify --print-certs 檔名.apk</code>，憑證 SHA-256 指紋必須是：<br><code style="word-break:break-all">D1:CB:1C:A1:5F:32:32:78:CB:72:7C:E1:8B:AC:2A:53:6C:94:B3:AE:67:0A:97:89:21:17:98:B6:81:8D:BA:36</code></li>
+        </ol>
+        <p>Android 只接受同一把金鑰簽章的更新，所以裝過正式版後，簽章不同的 APK 會被系統直接拒絕安裝。</p>
+      </section>
+
+      <section id="changelog">
+        <h2>更新紀錄</h2>
+        <p>每個版本的變更都寫在 <a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>。App 每次打開時會檢查新版本，有新版就在主畫面頂端顯示更新提示，安全性更新會以紅色標示。</p>
+      </section>
+
+      <section id="contact">
+        <h2>聯絡與安全回報</h2>
+        <ul>
+          <li>一般問題與建議：<a href="mailto:support@palmrelay.org">support@palmrelay.org</a> 或 <a href="https://github.com/longtai-me/palmrelay/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a></li>
+          <li>安全漏洞：請依 <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a> 私下回報，不要公開發 Issue。</li>
+          <li>法律文件：<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">服務條款</a>、<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權政策</a>、<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCEPTABLE_USE_POLICY.md" target="_blank" rel="noopener noreferrer">可接受使用政策</a>、<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/DISCLAIMER.md" target="_blank" rel="noopener noreferrer">免責聲明</a></li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PalmRelay · Apache 2.0</p>
+      <ul class="footer-links">
+        <li><a href="/">首頁</a></li>
+        <li><a href="/console">控制台</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">條款</a></li>
+        <li><a href="/claude">Claude 教學</a></li>
+        <li><a href="/compare">工具比較</a></li>
+        <li><a href="/trust">信任與隱私</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">更新紀錄</a></li>
+        <li><a href="mailto:support@palmrelay.org">客服信箱</a></li>
+        <li><a href="https://glama.ai/mcp/connectors/org.palmrelay/palmrelay" target="_blank" rel="noopener noreferrer">Glama</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>

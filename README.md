@@ -5,9 +5,9 @@
 <h1 align="center">PalmRelay</h1>
 
 <p align="center">
-  <b>讓你的 AI 安全地使用你的 Android 手機</b><br>
-  Claude、ChatGPT、Gemini、Cursor⋯⋯ 透過 MCP 讀通知、看畫面、點擊打字、開 App、回訊息<br>
-  <sub>An MCP server that lets Claude, ChatGPT and other AI assistants use your Android phone (12+), with on-phone permission controls and an open-source, self-hostable relay.</sub>
+  <b>Let Claude, ChatGPT and other AI assistants use your own Android phone, safely.</b><br>
+  A remote MCP server for people who want cloud AI to read notifications, reply to messages, see the screen and operate apps on their everyday Android 12+ phone, with no computer or USB debugging, and with the phone deciding what the AI may do.<br>
+  <sub>讓你的 AI 安全地使用你的 Android 手機：Claude、ChatGPT、Gemini、Cursor⋯⋯ 透過 MCP 讀通知、看畫面、點擊打字、開 App、回訊息，權限由手機決定。</sub>
 </p>
 
 <p align="center">
@@ -22,8 +22,26 @@
   <a href="https://palmrelay.org/docs">使用說明</a> ·
   <a href="#self-host">自己架中繼</a> ·
   <a href="SECURITY.md">安全說明</a> ·
-  <a href="relay/README.md">English</a>
+  <a href="https://palmrelay.org/trust">信任與隱私</a> ·
+  <a href="#in-english">English</a>
 </p>
+
+---
+
+<a id="in-english"></a>
+## In English
+
+**What it is**: an Android app plus a remote MCP relay. Your phone connects out to the relay, and any MCP client (Claude.ai, Claude Desktop, ChatGPT, Cursor, VS Code…) connects to a personal URL with OAuth.
+
+**Who it is for**: people who want an AI to work on the phone they actually carry: read notifications, reply to messages, look at the screen, tap and type in apps.
+
+**What it solves**: ADB-based MCP servers need a computer, a USB cable and debugging mode, and cloud AI cannot reach them. PalmRelay needs none of that, and every permission group starts at “Don't allow” and is controlled on the phone.
+
+1. Download the APK from [Releases](https://github.com/longtai-me/palmrelay/releases/latest) (Android 12+). On Android 13+, first allow “restricted settings” for PalmRelay in Settings → Apps.
+2. Open the app and sign up with your email; the phone pairs itself.
+3. Paste the app's personal MCP URL into your AI's connector settings and tap “Allow” on the phone. Then choose what the AI may do in “What AI can do”.
+
+More: [Claude setup guide](https://palmrelay.org/en/claude) · [Docs](https://palmrelay.org/en/docs) · [Compare with mobile-mcp, scrcpy, Tasker](https://palmrelay.org/en/compare) · [Trust & privacy](https://palmrelay.org/en/trust) · [Self-host the relay](relay/README.md)
 
 ---
 

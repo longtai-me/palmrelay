@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="PalmRelay manual: quick start, permission boundaries, cloud AI and local end-to-end encrypted blind relay, hardware passkeys and self-hosting the relay.">
+  <title>Docs | PalmRelay</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="canonical" href="https://palmrelay.org/en/docs">
+  <link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/docs">
+  <link rel="alternate" hreflang="en" href="https://palmrelay.org/en/docs">
+  <link rel="alternate" hreflang="x-default" href="https://palmrelay.org/docs">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PalmRelay">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://palmrelay.org/en/docs">
+  <meta property="og:title" content="Docs | PalmRelay">
+  <meta property="og:description" content="PalmRelay manual: quick start, permission boundaries, cloud AI and local end-to-end encrypted blind relay, hardware passkeys and self-hosting the relay.">
+  <meta property="og:image" content="https://palmrelay.org/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PalmRelay docs","description":"PalmRelay manual: quick start, permission boundaries, cloud AI and local end-to-end encrypted blind relay, hardware passkeys and self-hosting the relay.","inLanguage":"en","url":"https://palmrelay.org/en/docs","dateModified":"2026-12-23","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","name":"PalmRelay","operatingSystem":"Android 12+"}}</script>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-logo" href="/en">
+        <svg class="logo-mark" viewBox="96 64 320 384" width="22" height="26" aria-hidden="true" focusable="false"><path fill="#0d9488" d="M284 188H412L416 192L288 320H188V292L288 192Z"/><path fill="#2dd4bf" d="M188 64H288L416 192H288L188 92Z"/><path fill="currentColor" d="M96 64H192V448H96Z"/></svg>
+        <span>PalmRelay</span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="/en#features">Features</a></li>
+          <li><a href="/en#pricing">Pricing</a></li>
+          <li><a href="/en/claude">Claude guide</a></li>
+          <li><a href="/en/docs" aria-current="page">Docs</a></li>
+          <li><a href="/docs?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
+          <li><a href="/en#install" class="nav-cta">Get the app</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <div class="container docs-layout">
+    <aside class="docs-toc">
+      <nav aria-label="Contents">
+        <h2>Contents</h2>
+        <ul>
+          <li><a href="#quickstart">1. Quick start</a></li>
+          <li><a href="#permissions">2. Permissions and safeguards</a></li>
+          <li><a href="#e2ee-proxy">3. Local E2EE blind relay</a></li>
+          <li><a href="#virtual-screen">4. Virtual screen and passkeys</a></li>
+          <li><a href="#selfhost">5. Self-host the relay</a></li>
+          <li><a href="#troubleshooting">6. Troubleshooting</a></li>
+        </ul>
+      </nav>
+    </aside>
+
+    <main class="docs-content">
+      <h1 id="main-content" tabindex="-1">Docs</h1>
+      <p class="hero-lead">From install to self-hosting, only the steps you need.</p>
+
+      <section id="quickstart">
+        <h2>1. Quick start</h2>
+        <ol>
+          <li>Install <strong>PalmRelay</strong> on an Android 12+ phone (<a href="https://github.com/longtai-me/palmrelay/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>).</li>
+          <li>Open the app, then sign up and sign in to the official relay (<code>https://palmrelay.org</code>) with an email code and a password of 12+ characters. To use your own relay, see <a href="#selfhost">below</a>.</li>
+          <li>Under “Permissions”, turn on Accessibility and Notification access as needed, and turn off battery optimization for PalmRelay.</li>
+          <li>In “What AI can do”, decide what the AI may do. Everything starts at “Don’t allow”; turn groups on one by one or tap “Use recommended settings”.</li>
+          <li>Copy your personal MCP URL from the app (<code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code>) into your AI's connector settings, then tap “Allow” on the phone. For Claude, see the step-by-step <a href="/en/claude">Claude setup guide</a>.</li>
+        </ol>
+        <div class="callout">
+          <strong>Required on Android 13+ for a sideloaded APK</strong>
+          First go to Settings → Apps → PalmRelay → top-right menu → “Allow restricted settings”, or Accessibility and Notification access cannot be turned on.
+        </div>
+      </section>
+
+      <section id="permissions">
+        <h2>2. Permissions and safeguards</h2>
+        <ul>
+          <li><strong>12 permission groups</strong>: each can be “Always allow”, “Ask first” or “Don’t allow”. Everything starts at “Don’t allow” on a new install (and so does anything added later). Before you switch a group to “Always allow”, the app explains what the AI could then do without asking.</li>
+          <li><strong>Protected screens are blocked</strong>: password fields, banking, wallet and authenticator apps, system settings, the installer, the notification shade and quick settings are never readable or operable by the AI; everything is blocked while the screen is locked.</li>
+          <li><strong>Protection status</strong>: the top of “What AI can do” shows the current level: “Fully protected” when nothing is set to Always allow, “Partly open” when only low-risk groups are, and “Protection reduced” when a high-risk group (such as operating the phone, files or SMS) is set to Always allow.</li>
+          <li><strong>Screenshots without screen sharing</strong>: screenshots come from the accessibility service. Android's screen-sharing prompt appears only when the AI asks to record the screen, and you approve it every time.</li>
+          <li><strong>High-risk actions</strong>: sending texts, calling, replying to messages, shell commands, installing apps and running scripts need your confirmation on the phone each time while set to “Ask first”; with “Always allow” they run directly, and the app explains the consequences when you choose it. Protected apps, password fields, code masking and the lock-screen block apply whatever the settings.</li>
+          <li><strong>Reading notifications</strong>: the AI only sees notifications from apps on your allowlist. The allowlist and “Allow message replies” are both in “What AI can do”.</li>
+          <li><strong>Emergency stop</strong>: while the AI is working, a pulsing icon shows in the status bar, and the notification has a one-tap “Pause everything”.</li>
+          <li><strong>Relay safeguards</strong>: accounts are fully isolated; private-network URLs and dangerous dial codes are blocked; verification codes (OTP) and prompt-control markers are stripped before results reach the AI.</li>
+          <li><strong>Several phones</strong>: every tool result carries <code>_device</code> (the name of the phone that ran it), so the AI knows which phone it is working on. To pick one, pass the <code>device</code> parameter or call <code>list_devices</code> first.</li>
+          <li><strong>Official relay usage</strong>: every plan has a daily tool-call quota (higher on paid plans) that resets at 08:00 Taiwan time; “Subscription management” in the app shows the percentage used and the reset time. On the free plan, screenshots default to 480 px wide and go up to 720 px (including screenshots from batch actions and scripts, and images read from the phone); files other than images are limited to 2 MB per read, and there is a daily transfer cap. Waiting for notification events (<code>get_events</code>) also counts toward the quota.</li>
+          <li><strong>Built-in shell without Wi-Fi</strong>: “Built-in shell works without Wi-Fi” under “Permissions” is off by default. When on, ADB is switched to port 5555 on connect until the next reboot; turning it off closes the port.</li>
+          <li><strong>Failover</strong>: if the free plan's relay (Google Cloud) cannot be reached, Cloudflare takes over automatically with the same rules and quota.</li>
+        </ul>
+        <p>For the full threat model and compliance documents see <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a> and the <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">accessibility disclosure</a>. What each Android permission is used for is listed on <a href="/en/trust#permissions">Trust &amp; privacy</a>.</p>
+      </section>
+
+      <section id="e2ee-proxy">
+        <h2>3. End-to-end encryption for local AI (blind relay)</h2>
+        <p>With a local AI client such as Claude Desktop, Cursor or Claude Code you can turn on <code>HKDF-SHA256 + AES-256-GCM</code> end-to-end encryption: the relay only forwards ciphertext and never sees plaintext.</p>
+        <ol>
+          <li>In the app, create a token (<code>pmcp_...</code>) and generate an E2EE key (<code>pme2e_...</code>).</li>
+          <li>Optionally turn on “<strong>Require E2EE only</strong>”; the phone and the relay then both refuse plaintext requests.</li>
+          <li>Install on your computer and check the connection:</li>
+        </ol>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="Copy the E2EE check commands">Copy</button>
+          <pre role="region" aria-label="E2EE check commands" tabindex="0"><code>git clone https://github.com/longtai-me/palmrelay.git
+cd palmrelay/relay
+python3 -m venv .venv &amp;&amp; .venv/bin/pip install -r requirements.txt
+
+PALMRELAY_URL="https://palmrelay.org/u/&lt;slug&gt;/mcp" \
+PALMRELAY_TOKEN="pmcp_..." \
+PALMRELAY_E2EE_KEY="pme2e_..." \
+.venv/bin/python local_proxy.py --check</code></pre>
+        </div>
+
+        <p>Once the check passes, add it to your local MCP configuration (a <code>chmod 600</code> key file with <code>PALMRELAY_E2EE_KEY_FILE</code> is recommended):</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="Copy the MCP configuration">Copy</button>
+          <pre role="region" aria-label="MCP configuration" tabindex="0"><code>{
+  "mcpServers": {
+    "palmrelay-e2ee": {
+      "command": "/path/to/palmrelay/relay/.venv/bin/python",
+      "args": ["/path/to/palmrelay/relay/local_proxy.py"],
+      "env": {
+        "PALMRELAY_URL": "https://palmrelay.org/u/&lt;slug&gt;/mcp",
+        "PALMRELAY_TOKEN": "pmcp_...",
+        "PALMRELAY_E2EE_KEY_FILE": "/path/to/e2ee.key"
+      }
+    }
+  }
+}</code></pre>
+        </div>
+      </section>
+
+      <section id="virtual-screen">
+        <h2>4. Background virtual screen and hardware passkeys</h2>
+        <ul>
+          <li><strong>Background virtual screen (Plus / Pro)</strong>: pair “Wireless debugging” in the app once. The AI can then operate apps on a separate virtual screen without disturbing the screen you are using; the lock-screen and protected-app rules still apply. The app turns wireless debugging on only when needed and off again after 10 idle minutes.</li>
+          <li><strong>TOTP and hardware passkeys (optional)</strong>: only physical FIDO2 keys such as YubiKey are accepted, not cloud-synced passkeys. Adding a TOTP or key requires your current password and sends a notification email. With a key registered you can “Use Passkey touch instead of tapping Allow”; removing a key, turning off TOTP, changing or resetting the password, and deleting the account each need another touch.</li>
+        </ul>
+      </section>
+
+      <section id="selfhost">
+        <h2>5. Self-host the relay (Docker Compose)</h2>
+        <p>A minimal Linux VPS with a domain and TCP 80/443 is enough:</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="Copy the Docker deploy commands">Copy</button>
+          <pre role="region" aria-label="Docker deploy commands" tabindex="0"><code>git clone https://github.com/longtai-me/palmrelay.git
+cd palmrelay/relay
+install -m 600 .env.example .env      # set PUBLIC_HOST, RELAY_SECRET (32+ chars) and email
+install -d -m 700 -o 10790 -g 10790 data
+docker compose up -d --build</code></pre>
+        </div>
+
+        <p>Put Caddy in front to handle HTTPS automatically (<code>Caddyfile</code>):</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="Copy the Caddyfile">Copy</button>
+          <pre role="region" aria-label="Caddyfile" tabindex="0"><code>palmrelay.example.com {
+    header -Server
+    reverse_proxy 127.0.0.1:8790 {
+        header_up X-Real-IP {remote_host}
+    }
+}</code></pre>
+        </div>
+
+        <p>A self-hosted relay has no paid plans and no daily call quota (only a per-minute rate limit); “Subscription management” in the app shows “Self-hosted relay”. Official paid features such as the background virtual screen and short AI grants are not available; every other tool works as on the official relay, and results also carry the phone name (<code>_device</code>).</p>
+
+        <h3>Point the app at your relay</h3>
+        <ol>
+          <li>Sign in to the app with an official account and open <strong>“Connection”</strong> from the menu.</li>
+          <li>Under “Relay server”, tap <strong>“Switch to my own relay”</strong> and enter your URL (for example <code>https://relay.example.com</code>).</li>
+          <li>Sign in or sign up with an account on your relay. On success the phone moves to your relay and signs out of the official one; on failure it keeps the current connection.</li>
+          <li>Paste the MCP URL your relay gives you into the AI. To go back, tap “Switch back to the official relay” in the same place.</li>
+        </ol>
+        <p>Connecting to your own relay is free on every plan.</p>
+
+        <h3>Key environment variables</h3>
+        <div class="docs-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Variable</th>
+                <th scope="col">Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>PUBLIC_HOST</code></td><td>Public domain (without <code>https://</code>), for example <code>relay.example.com</code>.</td></tr>
+              <tr><td><code>RELAY_SECRET</code></td><td>High-entropy secret of 32+ characters for signing sessions and OAuth and encrypting TOTP.</td></tr>
+              <tr><td><code>FREE_MAX_DEVICES</code></td><td>Phones each account may have active at once, <code>1</code>–<code>100</code>.</td></tr>
+              <tr><td><code>FREE_MAX_AI_GRANTS</code></td><td>AIs each account may connect at once. Defaults to twice the phone limit (1 if no phone limit is set).</td></tr>
+              <tr><td><code>DEVICE_SWITCH_COOLDOWN_SECONDS</code></td><td>Cooldown after reassigning a phone, default <code>3600</code>; <code>0</code> disables it.</td></tr>
+              <tr><td><code>TRUSTED_PROXY_IPS</code></td><td>Which reverse proxies to trust for <code>X-Real-IP</code>. With Docker, add <code>172.16.0.0/12</code>, or everyone shares one rate limit.</td></tr>
+              <tr><td><code>SMTP_*</code> / <code>CF_EMAIL_*</code></td><td>Email for sign-up codes and sign-in notices (see <code>relay/.env.example</code>).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="troubleshooting">
+        <h2>6. Troubleshooting</h2>
+        <div class="accordion">
+          <details>
+            <summary>“End-to-end encryption is on, plaintext request refused”?</summary>
+            <div class="faq-body">
+              <p>Connect through the local <code>local_proxy.py</code> with your <code>pme2e_...</code> key, or turn off “Require E2EE only” in the app.</p>
+            </div>
+          </details>
+          <details>
+            <summary>E2EE decryption or replay check fails?</summary>
+            <div class="faq-body">
+              <p>Check that the 8-character fingerprint from <code>local_proxy.py --check</code> matches the phone, and that the phone's and computer's clocks are within 2 minutes of each other.</p>
+            </div>
+          </details>
+          <details>
+            <summary>The AI says the phone is offline?</summary>
+            <div class="faq-body">
+              <p>Make sure battery optimization is off for PalmRelay. On a self-hosted relay, check that the reverse proxy allows WebSocket and that <code>PUBLIC_HOST</code> matches the real domain.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Can't turn on “Use Passkey touch instead of tapping Allow”?</summary>
+            <div class="faq-body">
+              <p>Register at least one physical key (such as a YubiKey) first; the switch unlocks after that.</p>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PalmRelay · Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <ul class="footer-links">
+        <li><a href="/en/claude">Claude guide</a></li>
+        <li><a href="/en/compare">Compare tools</a></li>
+        <li><a href="/en/trust">Trust &amp; privacy</a></li>
+        <li><a href="/en/docs">Docs</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">Privacy</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">Terms</a></li>
+        <li><a href="mailto:support@palmrelay.org">Support</a></li>
+        <li><a href="https://glama.ai/mcp/connectors/org.palmrelay/palmrelay" target="_blank" rel="noopener noreferrer">Glama</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>
