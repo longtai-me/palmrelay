@@ -64,6 +64,7 @@
         <ul>
           <li><a href="#table">一張表看差異</a></li>
           <li><a href="#palmrelay">PalmRelay 適合誰</a></li>
+          <li><a href="#claude-android">Claude 內建功能</a></li>
           <li><a href="#mobile-mcp">mobile-mcp</a></li>
           <li><a href="#scrcpy">scrcpy</a></li>
           <li><a href="#tasker">Tasker</a></li>
@@ -103,6 +104,11 @@
         <p><strong>不適合</strong>：iPhone 使用者；需要在 CI 或模擬器上大量跑 App 自動化測試的開發者（ADB 型 MCP 更直接）；完全不想經過任何中繼伺服器的人（可以<a href="/docs#selfhost">自架中繼</a>，但仍是一台伺服器）。</p>
       </section>
 
+      <section id="claude-android">
+        <h2>Claude Android App 的內建功能</h2>
+        <p>Claude 的 Android App 本身就能幫你起草簡訊和 Email、設定鬧鐘與計時器、建立行事曆活動，由你在目標 App 確認後送出（見 <a href="https://support.claude.com/en/articles/11869629-use-claude-with-android-apps" target="_blank" rel="noopener noreferrer">Claude 說明中心</a>）。它不會讀取你已收到的訊息，也不操作其他 App 的畫面。只需要這些功能的話，用內建功能就夠了；要讓 Claude 讀通知、看畫面、操作任意 App，或從電腦和網頁版的 Claude 操作手機，才需要 PalmRelay。</p>
+      </section>
+
       <section id="mobile-mcp">
         <h2>mobile-mcp 等 ADB 型 MCP 伺服器</h2>
         <p>在電腦上執行，透過 ADB 操作接在 USB 上的手機或模擬器，也有支援 iOS 的實作。適合 App 開發與測試。限制是需要電腦與 USB 偵錯，雲端 AI 無法直接連到你口袋裡的手機。</p>
@@ -121,6 +127,7 @@
       <section id="choose">
         <h2>怎麼選</h2>
         <ul>
+          <li>只要 Claude 幫你起草訊息、設鬧鐘 → Claude Android App 內建功能即可</li>
           <li>想對 Claude 說一句話就完成手機上的事 → <a href="/claude">PalmRelay（設定教學）</a></li>
           <li>寫 App、要在模擬器或測試機上讓 AI 跑流程 → mobile-mcp 類工具</li>
           <li>只想在電腦上看手機畫面 → scrcpy</li>
