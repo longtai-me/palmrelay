@@ -26,7 +26,10 @@
 ## 文件 / Docs
 
 - [首頁與常見問題](https://palmrelay.org/)：功能、方案與 FAQ。
+- [用 Claude 控制 Android 手機](https://palmrelay.org/claude)：5 步驟設定教學與常見問題。
+- [比較：PalmRelay、mobile-mcp、scrcpy、Tasker](https://palmrelay.org/compare)：各自適合與不適合誰。
 - [說明文件](https://palmrelay.org/docs)：快速上手、權限與防護、本機 E2EE 盲中繼、虛擬螢幕與 Passkey、自架中繼、常見排錯。
+- [更新紀錄](https://github.com/longtai-me/palmrelay/releases)：每個版本的變更、APK SHA-256 與簽章憑證。
 - [自架中繼原始碼](https://github.com/longtai-me/palmrelay/tree/main/relay)：Docker 部署、一台最小規格 Linux VPS 即可。
 - [安全說明 SECURITY.md](https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md)
 - [隱私權政策](https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md)

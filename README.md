@@ -6,7 +6,8 @@
 
 <p align="center">
   <b>讓你的 AI 安全地使用你的 Android 手機</b><br>
-  Claude、ChatGPT、Gemini、Cursor⋯⋯ 透過 MCP 讀通知、看畫面、點擊打字、開 App、回訊息
+  Claude、ChatGPT、Gemini、Cursor⋯⋯ 透過 MCP 讀通知、看畫面、點擊打字、開 App、回訊息<br>
+  <sub>An MCP server that lets Claude, ChatGPT and other AI assistants use your Android phone (12+), with on-phone permission controls and an open-source, self-hostable relay.</sub>
 </p>
 
 <p align="center">
