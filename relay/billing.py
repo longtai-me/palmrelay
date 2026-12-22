@@ -77,22 +77,14 @@ class VerifiedSubscription:
 
 def effective_max_devices(plan: str, subscription_expires_at: int,
                           extra_devices: int = 0, now: int | None = None) -> int:
-    ts = int(time.time()) if now is None else now
-    base_free = get_free_max_devices()
-    if subscription_expires_at > ts:
-        if plan == "pro":
-            return max(base_free, PRO_MAX_DEVICES)
-        if plan == "plus":
-            return max(base_free, PLUS_MAX_DEVICES)
-    return base_free
+    # Self-hosted relay: no paid plans. Every account gets FREE_MAX_DEVICES, whatever the plan column says.
+    return get_free_max_devices()
 
 
 def effective_max_ai_grants(plan: str, subscription_expires_at: int,
                             extra_devices: int = 0, now: int | None = None) -> int:
     """Free: 1 AI (self-hosters: FREE_MAX_AI_GRANTS). Plus: 8 AI (4*2). Pro: 20 AI (10*2)."""
-    ts = int(time.time()) if now is None else now
-    if plan in ("plus", "pro") and subscription_expires_at > ts:
-        return max(get_free_max_ai_grants(), effective_max_devices(plan, subscription_expires_at, extra_devices, ts) * 2)
+    # Self-hosted relay: no paid plans. Every account gets FREE_MAX_AI_GRANTS, whatever the plan column says.
     return get_free_max_ai_grants()
 
 

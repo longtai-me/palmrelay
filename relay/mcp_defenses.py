@@ -373,8 +373,9 @@ def register_extended_phone_tools(
     call_phone: Callable[..., Awaitable],
     require_plus: Callable[[], None] | None = None,
     directory_mode: bool = False,
+    include_virtual_screen: bool = True,
 ) -> None:
-    """Registers extended Android tools & Plus-only virtual screen tools on a FastMCP instance.
+    """Registers extended Android tools (and, unless include_virtual_screen=False, the virtual screen tools) on a FastMCP instance.
 
     Shared by both `multi_relay.py` and `local_proxy.py`. When `directory_mode=True` (used by
     the fixed public `/mcp` endpoint for Claude Connectors Directory), high-risk / general-purpose
@@ -385,6 +386,8 @@ def register_extended_phone_tools(
     def _tool(fn):
         name = fn.__name__
         if directory_mode and name in DIRECTORY_EXCLUDED_TOOLS:
+            return fn
+        if not include_virtual_screen and name.startswith("virtual_screen_"):
             return fn
         ann = TOOL_ANNOTATIONS.get(name)
         return mcp.tool(annotations=ann)(fn)
@@ -758,7 +761,7 @@ def register_extended_phone_tools(
     @_tool
     async def virtual_screen_start(width: int = 720, height: int = 1280, dpi: int = 240,
                                    device: str | None = None) -> dict:
-        """[Plus plan only] Start an isolated background virtual display on the phone (requires built-in wireless ADB shell)."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Start an isolated background virtual display on the phone (requires built-in wireless ADB shell)."""
         _check_plus()
         return await call_phone(
             "virtual_screen_start",
@@ -772,20 +775,20 @@ def register_extended_phone_tools(
 
     @_tool
     async def virtual_screen_stop(device: str | None = None) -> dict:
-        """[Plus plan only] Stop and remove the active virtual display."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Stop and remove the active virtual display."""
         _check_plus()
         return await call_phone("virtual_screen_stop", device=device)
 
     @_tool
     async def virtual_screen_status(device: str | None = None) -> dict:
-        """[Plus plan only] Check whether a background virtual display is currently active."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Check whether a background virtual display is currently active."""
         _check_plus()
         return await call_phone("virtual_screen_status", device=device)
 
     @_tool
     async def virtual_screen_open_app(app: str | None = None, package: str | None = None,
                                       device: str | None = None) -> dict:
-        """[Plus plan only] Launch an app onto the background virtual display without disturbing the main screen."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Launch an app onto the background virtual display without disturbing the main screen."""
         _check_plus()
         name = app or package
         if not name:
@@ -795,7 +798,7 @@ def register_extended_phone_tools(
     @_tool
     async def virtual_screen_read_screen(max_nodes: int = 300, clickable_only: bool = False,
                                          format: str = "lines", device: str | None = None) -> dict:
-        """[Plus plan only] Read UI elements on the active virtual display as structured text."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Read UI elements on the active virtual display as structured text."""
         _check_plus()
         return await call_phone(
             "virtual_screen_read_screen",
@@ -805,7 +808,7 @@ def register_extended_phone_tools(
 
     @_tool
     async def virtual_screen_screenshot(max_width: int = 540, device: str | None = None):
-        """[Plus plan only] Capture a JPEG screenshot of the active virtual display."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Capture a JPEG screenshot of the active virtual display."""
         _check_plus()
         clamped_w = max(240, min(int(max_width), 1080))
         r = await call_phone("virtual_screen_screenshot", {"max_width": clamped_w}, device=device)
@@ -813,14 +816,14 @@ def register_extended_phone_tools(
 
     @_tool
     async def virtual_screen_tap(x: float, y: float, device: str | None = None) -> dict:
-        """[Plus plan only] Tap coordinates (x, y) on the active virtual display."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Tap coordinates (x, y) on the active virtual display."""
         _check_plus()
         return await call_phone("virtual_screen_tap", {"x": x, "y": y}, device=device)
 
     @_tool
     async def virtual_screen_swipe(x1: float, y1: float, x2: float, y2: float,
                                    ms: int = 300, device: str | None = None) -> dict:
-        """[Plus plan only] Swipe from (x1, y1) to (x2, y2) on the active virtual display."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Swipe from (x1, y1) to (x2, y2) on the active virtual display."""
         _check_plus()
         return await call_phone(
             "virtual_screen_swipe",
@@ -830,12 +833,12 @@ def register_extended_phone_tools(
 
     @_tool
     async def virtual_screen_type_text(text: str, device: str | None = None) -> dict:
-        """[Plus plan only] Type text into the focused input on the active virtual display (password fields refused)."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Type text into the focused input on the active virtual display (password fields refused)."""
         _check_plus()
         return await call_phone("virtual_screen_type_text", {"text": text}, device=device)
 
     @_tool
     async def virtual_screen_press(key: str, device: str | None = None) -> dict:
-        """[Plus plan only] Press a navigation/editing key (back, home, enter, del, tab, recents) on the virtual display."""
+        """[Official relay Plus/Pro only; not on self-hosted relays] Press a navigation/editing key (back, home, enter, del, tab, recents) on the virtual display."""
         _check_plus()
         return await call_phone("virtual_screen_press", {"key": key}, device=device)

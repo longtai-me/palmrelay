@@ -9,7 +9,7 @@ Features:
 - Login notification email on every login (web, social+MFA, Android app auto-pair).
 - Automatic pairing of Android app to the user's own isolated MCP endpoint (`/u/<slug>/mcp` and `/mcp`),
   with multi-tenant MCP-side defense-in-depth (rate limits, SSRF/USSD/Bidi firewall, LLM delimiter & OTP scrubbing).
-- Device quota: 1 phone per free account (self-host configurable); Plus NT$90/mo (4 phones); Pro NT$150/mo (10 phones, no switch cooldown).
+- Device quota: FREE_MAX_DEVICES phones and FREE_MAX_AI_GRANTS AIs per account (default 1 each). No paid plans.
 - Editable device name synced from the Android app's Settings tab.
 """
 import asyncio, base64, collections, contextvars, dataclasses, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time, uuid
@@ -898,17 +898,18 @@ class MultiRelayServer:
             ctx = self._ctx_user.get()
             if not ctx:
                 raise PermissionError("unauthenticated")
-            acct = self.auth.account_summary(ctx["user_id"])
-            if acct.get("plan") not in ("plus", "pro"):
-                raise PermissionError(
-                    "plus_required: 虛擬螢幕功能僅限 Plus 或 Pro 方案，請先升級"
-                )
+            # Self-hosted relay: the background virtual screen is a paid feature of the official relay
+            # and is never offered here, whatever the account's plan column says.
+            raise PermissionError(
+                "self_hosted_no_virtual_screen: 自架中繼不提供背景虛擬螢幕（官方中繼 Plus / Pro 方案功能）"
+            )
 
         register_extended_phone_tools(
             mcp,
             self.call_user_phone,
             require_plus=_require_plus_for_virtual_screen,
             directory_mode=directory_mode,
+            include_virtual_screen=False,  # self-hosted: no paid-plan features
         )
 
         @_tool
@@ -967,8 +968,12 @@ class MultiRelayServer:
         try:
             peer_ip = ipaddress.ip_address(peer)
             if peer_ip.is_loopback or any(peer_ip in net for net in cls._trusted_proxy_nets()):
+                # REAL_IP_HEADER: the header the trusted proxy sets to the client address. X-Real-IP for
+                # Caddy/Nginx; CF-Connecting-IP behind a Cloudflare Tunnel (cloudflared passes client
+                # headers through, so X-Real-IP is unset there and every client would share one bucket).
+                want = (os.environ.get("REAL_IP_HEADER", "x-real-ip").strip().lower() or "x-real-ip").encode("latin-1")
                 for k, v in (scope.get("headers") or []):
-                    if k.lower() == b"x-real-ip":
+                    if k.lower() == want:
                         cand = v.decode("latin-1").strip()
                         cand = cand[7:] if cand.startswith("::ffff:") else cand
                         ipaddress.ip_address(cand)
@@ -1497,8 +1502,8 @@ class MultiRelayServer:
             '<details class="fold"><summary>連結效期與輪替</summary>'
             '<div class="fold-body">'
             '<p id="a-mcp-exp" class="muted"></p>'
-            '<div class="slider-meta"><span id="mcp-days-lbl" class="slider-val">永久</span><span class="muted">1小時(Plus) ← → 永久</span></div>'
-            '<input id="mcp-days" class="ttl-slider" type="range" min="0" max="900" step="1" value="900">'
+            '<div class="slider-meta"><span id="mcp-days-lbl" class="slider-val">永久</span><span class="muted">1 個月 ← → 永久</span></div>'
+            '<input id="mcp-days" class="ttl-slider" type="range" min="300" max="900" step="1" value="900">'
             '<div class="actions">'
             '<button id="btn-mcp-ttl" class="sec sm" type="button">套用時限</button>'
             '<button id="btn-mcp-rotate" class="sec sm" type="button">換新連結</button>'
@@ -1510,8 +1515,8 @@ class MultiRelayServer:
             '<div class="fold-body">'
             '<form id="tok-form">'
             '<input id="tok-name" type="text" placeholder="權杖名稱（例：Claude CLI）">'
-            '<div class="slider-meta"><span id="tok-days-lbl" class="slider-val">1 個月</span><span class="muted">1小時(Plus) ← → 永久</span></div>'
-            '<input id="tok-days" class="ttl-slider" type="range" min="0" max="900" step="1" value="300">'
+            '<div class="slider-meta"><span id="tok-days-lbl" class="slider-val">1 個月</span><span class="muted">1 個月 ← → 永久</span></div>'
+            '<input id="tok-days" class="ttl-slider" type="range" min="300" max="900" step="1" value="300">'
             '<div class="actions"><button type="submit" class="sec sm">產生權杖</button></div></form>'
             '<pre id="tok-out" hidden></pre></div></details></div>'
             '<div class="card"><h2>驗證與密碼</h2>'
@@ -1573,7 +1578,7 @@ class MultiRelayServer:
             "const po=await api('POST','/account/stepup/options',{purpose,context_id:context_id||''});return await runPkGet(po);}"
             "const fmtDate=s=>s>0?new Date(s*1000).toISOString().slice(0,10):'—';"
             "const fmtExp=s=>s>0?('到期 '+fmtDate(s)):'永久';"
-            "const TTL_STOPS=[[0,0.0417,'1 小時（Plus）'],[38,0.25,'6 小時（Plus）'],[76,0.5,'12 小時（Plus）'],[114,1,'1 天（Plus）'],[152,7,'7 天（Plus）'],[190,14,'14 天（Plus）'],[228,21,'21 天（Plus）'],[266,27,'27 天（Plus）'],"
+            "const TTL_STOPS=["
             "[300,30,'1 個月'],[420,90,'3 個月'],[540,180,'6 個月'],[660,270,'9 個月'],[780,360,'12 個月'],[900,0,'永久']];"
             "let IS_PLUS=false,HAS_PK=false;"
             "function snapStop(val,allowPlus){const plus=allowPlus??IS_PLUS;const v=Math.max(plus?0:300,Math.min(900,Number(val)||300));"
@@ -1608,21 +1613,21 @@ class MultiRelayServer:
             "$('nav-badge').textContent='已登入';$('nav-badge').className='pill ok';"
             "$('a-email').textContent=a.email;"
             "const pills=$('a-pills');pills.textContent='';"
-            "[[a.plan==='pro'?'Pro 方案':(a.plan==='plus'?'Plus 方案':'免費方案'),a.plan==='plus'||a.plan==='pro'],"
+            "[['自架中繼',true],"
             "['裝置 '+a.device_count+'/'+a.max_devices,a.device_count>0],"
             "['AI '+a.ai_count+'/'+a.max_ai_grants,a.ai_count>0],"
             "[a.totp_enabled?'TOTP 已啟用':'TOTP 未綁定',a.totp_enabled],"
             "['硬體 Passkey '+a.passkey_count+' 把',a.passkey_count>0]].forEach(([t,ok])=>{"
             "const el=document.createElement('span');el.className='pill'+(ok?' ok':'');el.textContent=t;pills.appendChild(el);});"
-            "IS_PLUS=(a.plan==='plus'||a.plan==='pro');"
+            "IS_PLUS=false;"
             "$('a-ai-quota').textContent='AI 配額：'+a.ai_count+' / '+a.max_ai_grants;"
             "$('tok-days').dispatchEvent(new Event('input'));"
             "$('mcp-days').dispatchEvent(new Event('input'));"
             "$('a-mcp-exp').textContent='連結效期：'+fmtExp(a.mcp_url_expires_at);"
-            "$('a-plan').textContent='已啟用 '+(a.active_device_count??a.device_count)+' / '+a.max_devices+' 支（共登入 '+a.device_count+' 支）'+(a.device_switch_cooldown_exempt?' · Pro 免冷卻':(a.device_switch_cooldown_until>0?' · 切換冷卻剩 '+Math.max(1,Math.ceil((a.device_switch_cooldown_until-Date.now()/1000)/60))+' 分鐘':''));"
-            "$('s-official').textContent=(a.plan==='pro'?'Pro 方案（有效至 '+fmtDate(a.subscription_expires_at)+'）':(a.plan==='plus'?'Plus 方案（有效至 '+fmtDate(a.subscription_expires_at)+'）':'免費方案（自架免費）'));"
+            "$('a-plan').textContent='已啟用 '+(a.active_device_count??a.device_count)+' / '+a.max_devices+' 支（共登入 '+a.device_count+' 支）'+((a.device_switch_cooldown_until>0?' · 切換冷卻剩 '+Math.max(1,Math.ceil((a.device_switch_cooldown_until-Date.now()/1000)/60))+' 分鐘':''));"
+            "$('s-official').textContent='自架中繼：沒有付費方案，上限由管理者在 .env 設定';"
             "$('s-slots').textContent='手機槽位 '+(a.active_device_count??a.device_count)+' / '+a.max_devices+' · AI 配額 '+a.ai_count+' / '+a.max_ai_grants;"
-            "$('s-lite').textContent=a.lite_active?('Lite 贊助有效至 '+fmtDate(a.lite_expires_at)):'';"
+            "$('s-lite').textContent='';"
             "$('a-mcp').textContent=a.mcp_url;"
             "const dl=$('a-devs');dl.textContent='';(a.devices||[]).forEach(d=>{"
             "const row=makeRow(d.device_name+(d.is_active?'（使用中）':'（待命中）'),d.device_id,'移除','danger sm',async()=>{"
@@ -2474,8 +2479,8 @@ class MultiRelayServer:
         if acct["ai_count"] >= acct["max_ai_grants"]:
             return await self._page(
                 send, 403, "已達 AI 綁定數量上限",
-                f"<p>目前方案最多可綁定 <b>{acct['max_ai_grants']}</b> 個 AI（已綁定 {acct['ai_count']} 個）。</p>"
-                "<p class='muted'>免費版最多綁定 1 個 AI、Plus 8 個、Pro 20 個。請先於帳號頁撤銷既有 AI 或升級方案。</p>",
+                f"<p>這台中繼最多可綁定 <b>{acct['max_ai_grants']}</b> 個 AI（已綁定 {acct['ai_count']} 個）。</p>"
+                "<p class='muted'>請先在帳號頁撤銷不用的 AI；上限可由管理者在 .env 的 FREE_MAX_AI_GRANTS 調整。</p>",
             )
         rid = secrets.token_urlsafe(24)
         grant_id = secrets.token_hex(8)
@@ -2501,21 +2506,21 @@ class MultiRelayServer:
         if acct["passkey_replace_allow"] and acct["passkey_count"] > 0:
             assertion_opts = self.auth.start_passkey_assertion(uid, purpose="oauth_approve", context_id=rid)
             req_entry["passkey_options"] = assertion_opts
-            is_plus = acct["plan"] in ("plus", "pro")
+            is_plus = False  # self-hosted: no short-lived grants
             opts_json = json.dumps({"req": rid, "csrf": web_user["csrf"], "publicKey": assertion_opts, "isPlus": is_plus})
             body = (
                 f"<p>帳號：<b>{html.escape(acct['email'])}</b></p>"
                 f"<p><b>{html.escape(client['name'])}</b> 想連線至你的手機 MCP（完成後回到 <b>{html.escape(label)}</b>）。</p>"
                 '<div style="margin:.75rem 0">'
-                '<div style="display:flex;justify-content:space-between;font-size:.86rem"><span id="ttl-lbl" style="font-weight:700">1 個月</span><span class="muted">1小時(Plus) ← → 永久</span></div>'
-                '<input id="ttl" class="ttl-slider" type="range" min="0" max="900" step="1" value="300"></div>'
+                '<div style="display:flex;justify-content:space-between;font-size:.86rem"><span id="ttl-lbl" style="font-weight:700">1 個月</span><span class="muted">1 個月 ← → 永久</span></div>'
+                '<input id="ttl" class="ttl-slider" type="range" min="300" max="900" step="1" value="300"></div>'
                 "<p>你已開啟「<b>用硬體 Passkey 觸碰代替按允許</b>」，請插入並觸碰你的硬體安全金鑰（不需輸入 PIN）：</p>"
                 '<div class="actions"><button id="pkbtn" type="button">觸碰硬體 Passkey 允許授權</button></div>'
                 '<p class="muted" id="s">等待硬體金鑰觸碰…</p>'
             )
             script = (
                 f"const CFG={opts_json};"
-                "const STOPS=[[0,0.0417,'1 小時（Plus）'],[38,0.25,'6 小時（Plus）'],[76,0.5,'12 小時（Plus）'],[114,1,'1 天（Plus）'],[152,7,'7 天（Plus）'],[190,14,'14 天（Plus）'],[228,21,'21 天（Plus）'],[266,27,'27 天（Plus）'],"
+                "const STOPS=["
                 "[300,30,'1 個月'],[420,90,'3 個月'],[540,180,'6 個月'],[660,270,'9 個月'],[780,360,'12 個月'],[900,0,'永久']];"
                 "const sl=document.getElementById('ttl'),lb=document.getElementById('ttl-lbl');let lastY=null;"
                 "sl.addEventListener('pointermove',e=>{lastY=e.clientY;});sl.addEventListener('pointerdown',e=>{lastY=e.clientY;});"
@@ -2636,7 +2641,7 @@ class MultiRelayServer:
         try:
             raw_days = body.get("ttl_days", DEFAULT_GRANT_DAYS)
             acct = self.auth.account_summary(user["id"])
-            ttl_days = normalize_grant_days(raw_days, is_plus=(acct["plan"] in ("plus", "pro")))
+            ttl_days = normalize_grant_days(raw_days, is_plus=False)  # self-hosted: no short-lived grants
             self.auth.verify_passkey_touch(
                 user["id"], body.get("assertion") or {},
                 purpose="oauth_approve", context_id=rid, ip=self._client_ip(scope),

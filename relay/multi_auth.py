@@ -41,7 +41,7 @@ def normalize_grant_days(days: int | float | str | None = DEFAULT_GRANT_DAYS, is
     try:
         f = float(days)
     except (TypeError, ValueError):
-        raise ValueError("授權時限無效（支援 1/3/6/9/12 個月或永久，Plus 另可選 1 / 6 / 12 小時與 1 / 7 / 14 / 21 / 27 天）")
+        raise ValueError("授權時限無效（支援 1/3/6/9/12 個月或永久）")
     if abs(f - ONE_HOUR_DAYS) < 0.001:
         n: int | float = ONE_HOUR_DAYS
     elif f in (0.25, 0.5):
@@ -49,16 +49,16 @@ def normalize_grant_days(days: int | float | str | None = DEFAULT_GRANT_DAYS, is
     elif f.is_integer():
         n = int(f)
     else:
-        raise ValueError("授權時限無效（支援 1/3/6/9/12 個月或永久，Plus 另可選 1 / 6 / 12 小時與 1 / 7 / 14 / 21 / 27 天）")
+        raise ValueError("授權時限無效（支援 1/3/6/9/12 個月或永久）")
     if n == 0:
         return 0
     if n in PLUS_SHORT_GRANT_DAYS:
         if not is_plus:
-            raise PermissionError("plus_required_for_short_ttl: 1 / 6 / 12 小時與 1 / 7 / 14 / 21 / 27 天短效授權僅限 Plus 以上方案")
+            raise PermissionError("plus_required_for_short_ttl: 自架中繼不提供 1 個月以下的短效授權（官方中繼 Plus / Pro 方案功能）")
         return n
     if n in FREE_MONTH_GRANT_DAYS:
         return n
-    raise ValueError("授權時限無效（支援 1/3/6/9/12 個月或永久，Plus 另可選 1 / 6 / 12 小時與 1 / 7 / 14 / 21 / 27 天）")
+    raise ValueError("授權時限無效（支援 1/3/6/9/12 個月或永久）")
 WEAK_PASSWORDS = {
     "123456789012", "1234567890ab", "password1234", "password12345", "qwertyuiop12",
     "qwerty123456", "admin1234567", "iloveyou1234", "welcome12345", "changeme1234",
@@ -1138,7 +1138,7 @@ class MultiUserAuth:
             try:
                 fresh = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
                 extra_dev = int(fresh["extra_devices"] or 0)
-                pro_active = fresh["plan"] == "pro" and int(fresh["subscription_expires_at"]) > now
+                pro_active = False  # self-hosted: no paid plans, cooldown is DEVICE_SWITCH_COOLDOWN_SECONDS for all
                 max_dev = effective_max_devices(
                     fresh["plan"], int(fresh["subscription_expires_at"]), 0, now
                 )
@@ -1287,7 +1287,7 @@ class MultiUserAuth:
                              deactivate_device_id: str = "", ip: str = "",
                              current_device_id: str = "") -> tuple[dict, list[str]]:
         """Switches an active phone slot to `activate_device_id`.
-        1-hour cooldown applies to Free & Plus; Pro plan (10 devices) has NO cooldown.
+        The cooldown (DEVICE_SWITCH_COOLDOWN_SECONDS, default 1 hour) applies to every account.
         Returns (account_summary, deactivated_device_ids).
         """
         target_id = (activate_device_id or "").strip()
@@ -1312,7 +1312,7 @@ class MultiUserAuth:
                     raise ValueError("找不到指定裝置")
 
                 extra_dev = int(u["extra_devices"] or 0)
-                pro_active = u["plan"] == "pro" and int(u["subscription_expires_at"]) > now
+                pro_active = False  # self-hosted: no paid plans
                 max_dev = effective_max_devices(u["plan"], int(u["subscription_expires_at"]), 0, now)
                 cooldown_exempt = pro_active
                 last_sw = int(u["last_device_switch_at"] or 0)
@@ -1331,7 +1331,7 @@ class MultiUserAuth:
                     mins = max(1, (rem + 59) // 60)
                     self._conn.execute("ROLLBACK")
                     raise CooldownError(
-                        f"device_switch_cooldown: 切換分配手機冷卻中，請於 {mins} 分鐘後再試（Pro 方案無冷卻時間）",
+                        f"device_switch_cooldown: 切換分配手機冷卻中，請於 {mins} 分鐘後再試（冷卻時間由管理者在 .env 的 DEVICE_SWITCH_COOLDOWN_SECONDS 設定）",
                         retry_after=rem,
                     )
 
@@ -1413,7 +1413,7 @@ class MultiUserAuth:
                         (user_id,),
                     ).fetchone()
                     if u is not None:
-                        pro_active = u["plan"] == "pro" and int(u["subscription_expires_at"]) > now
+                        pro_active = False  # self-hosted: no paid plans
                         cooldown_exempt = pro_active
                         if not cooldown_exempt:
                             self._active_delete_cooldown[user_id] = now
@@ -1875,7 +1875,7 @@ class MultiUserAuth:
         ).fetchone()
         if u is None:
             raise ValueError("unknown user")
-        paid_active = u["plan"] in ("plus", "pro") and int(u["subscription_expires_at"]) > now
+        paid_active = False  # self-hosted: no paid plans
         max_dev = effective_max_devices(u["plan"], int(u["subscription_expires_at"]), 0, now)
         max_ai = effective_max_ai_grants(u["plan"], int(u["subscription_expires_at"]), 0, now)
         return paid_active, max_dev, max_ai
@@ -1914,7 +1914,7 @@ class MultiUserAuth:
             cur_ai = self._prune_and_count_ai_locked(user_id, now)
             if cur_ai >= max_ai:
                 raise PermissionError(
-                    f"ai_limit_reached: 目前方案最多可綁定 {max_ai} 個 AI（免費版 1 個、Plus 8 個、Pro 20 個）"
+                    f"ai_limit_reached: 這台中繼最多可綁定 {max_ai} 個 AI（管理者可在 .env 的 FREE_MAX_AI_GRANTS 調整）"
                 )
             exp = 0 if days == 0 else (now + int(round(days * 86400)))
             self._conn.execute(
@@ -1962,7 +1962,7 @@ class MultiUserAuth:
             cur_ai = self._prune_and_count_ai_locked(user_id, now, exclude_grant_id=grant_id)
             if cur_ai >= max_ai:
                 raise PermissionError(
-                    f"ai_limit_reached: 目前方案最多可綁定 {max_ai} 個 AI（免費版 1 個、Plus 8 個、Pro 20 個）"
+                    f"ai_limit_reached: 這台中繼最多可綁定 {max_ai} 個 AI（管理者可在 .env 的 FREE_MAX_AI_GRANTS 調整）"
                 )
             exp = 0 if days == 0 else (now + int(round(days * 86400)))
             self._conn.execute(
@@ -2133,8 +2133,8 @@ class MultiUserAuth:
                 ).fetchall()
             ]
             now = int(time.time())
-            paid_active = u["plan"] in ("plus", "pro") and int(u["subscription_expires_at"]) > now
-            pro_active = u["plan"] == "pro" and int(u["subscription_expires_at"]) > now
+            paid_active = False  # self-hosted: no paid plans
+            pro_active = False  # self-hosted: no paid plans
             active_plan = u["plan"] if paid_active else "free"
             max_dev = effective_max_devices(active_plan, int(u["subscription_expires_at"]), 0, now)
             max_ai = effective_max_ai_grants(active_plan, int(u["subscription_expires_at"]), 0, now)

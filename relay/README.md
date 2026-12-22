@@ -26,7 +26,7 @@ docker compose up -d --build
 
 4. Point the PalmRelay Android app at `https://<PUBLIC_HOST>` (see below), register your account, and copy your personal MCP URL (`/u/<slug>/mcp`) into Claude / ChatGPT / Cursor.
 
-The reverse proxy must overwrite `X-Real-IP` with the client address. With Docker, the proxy reaches the container through the bridge network, so keep `172.16.0.0/12` in `TRUSTED_PROXY_IPS` (see `.env.example`); otherwise every client shares one rate-limit bucket.
+The reverse proxy must overwrite `X-Real-IP` with the client address. With Docker, the proxy reaches the container through the bridge network, so keep `172.16.0.0/12` in `TRUSTED_PROXY_IPS` (see `.env.example`); otherwise every client shares one rate-limit bucket. Behind a Cloudflare Tunnel (`cloudflared`), set `REAL_IP_HEADER=CF-Connecting-IP` instead, since cloudflared does not set `X-Real-IP`.
 
 ### Point the app at your relay
 

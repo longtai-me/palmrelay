@@ -377,7 +377,8 @@ async def _run_e2ee_integration() -> None:
                 },
             )
             assert vs_resp.status_code == 200
-            assert "plus_required" in vs_resp.text, vs_resp.text
+            # Self-hosted relay: virtual screen tools are not offered at all (paid feature of the official relay).
+            assert "Unknown tool: virtual_screen_start" in vs_resp.text, vs_resp.text
 
         # 11. Zero-knowledge proof: none of the sensitive plaintexts ever appeared on the wire!
         joined_wire = "\n".join(observed_wire_payloads)

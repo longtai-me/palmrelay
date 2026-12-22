@@ -583,11 +583,23 @@ async def test_auth_social_passkey_and_quota():
             st_u, _, b_u = await asgi_req(srv, "GET", "/api/app/usage",
                                           headers=[("authorization", f"Bearer {pair1['device_token']}")])
             assert st_u == 200 and json.loads(b_u)["unlimited"] is True, (st_u, b_u)
-            # An operator can still raise an account's plan in the database (as before, 4 phones on Plus).
+            # The plan column has no effect on a self-hosted relay: even "pro" in the database keeps the
+            # .env limits (1 phone here) and the switch cooldown.
+            alice_uid = pair1["account"]["user_id"]
             auth._conn.execute(
-                "UPDATE users SET plan = 'plus', subscription_expires_at = ? WHERE id = ?",
-                (int(real_time()) + 86400 * 30, pair1["account"]["user_id"]),
+                "UPDATE users SET plan = 'pro', subscription_expires_at = ? WHERE id = ?",
+                (int(real_time()) + 86400 * 30, alice_uid),
             )
+            acct_pro = auth.account_summary(alice_uid)
+            assert acct_pro["plan"] == "free" and acct_pro["max_devices"] == 1, acct_pro
+            st_sw3, _, b_sw3 = await asgi_req(
+                srv, "POST", "/api/app/devices/switch",
+                json_body={"activate_device_id": "pixel10_dev_01"},
+                headers=[("authorization", f"Bearer {pair1['device_token']}")],
+            )
+            assert st_sw3 == 429 and "device_switch_cooldown" in b_sw3.decode(), (st_sw3, b_sw3)
+            # More phones come only from the operator's FREE_MAX_DEVICES.
+            os.environ["FREE_MAX_DEVICES"] = "4"
 
             # Pair devices 3, 4 (plus existing 1 & 2 -> 4 active); 5th device logs in as standby (device_active=False)!
             # Re-activate device 1 (now that max_devices=4, slots are open, or login device 1 refreshes token)
@@ -603,39 +615,14 @@ async def test_auth_social_passkey_and_quota():
             pair5 = json.loads(b_p5)
             assert pair5["device_active"] is False and pair5["account"]["active_device_count"] == 4
 
-            # Plus (4 phones) STILL has 1-hour cooldown when switching
-            st_sw_plus_cd, _, _ = await asgi_req(
+            # The 1-hour switch cooldown applies to every account (no Pro exemption on a self-hosted relay).
+            st_sw_cd, _, b_sw_cd = await asgi_req(
                 srv, "POST", "/api/app/devices/switch",
                 json_body={"activate_device_id": "pixel10_dev_05", "deactivate_device_id": "pixel10_dev_04"},
                 headers=[("authorization", f"Bearer {pair5['device_token']}")],
             )
-            assert st_sw_plus_cd == 429
-
-            # Pro (10 phones) has NO switch cooldown!
-            alice_uid = pair1["account"]["user_id"]
-            auth._conn.execute("UPDATE users SET plan = 'pro', extra_devices = 0 WHERE id = ?", (alice_uid,))
-            # Fill up to 10 active slots and add an 11th standby device to test back-to-back cooldown-free switch
-            st_p5b, _, _ = await app_login_both("pixel10_dev_05", "Pixel #5")
-            assert st_p5b == 200
-            for idx in range(6, 11):
-                st_px, _, _ = await app_login_both(f"pixel10_dev_{idx:02d}", f"Pixel #{idx}")
-                assert st_px == 200, idx
-            st_p11, _, b_p11 = await app_login_both("pixel10_dev_11", "Pixel #11")
-            assert st_p11 == 200 and json.loads(b_p11)["device_active"] is False
-            pair11 = json.loads(b_p11)
-            st_ex1, _, b_ex1 = await asgi_req(
-                srv, "POST", "/api/app/devices/switch",
-                json_body={"activate_device_id": "pixel10_dev_11", "deactivate_device_id": "pixel10_dev_04"},
-                headers=[("authorization", f"Bearer {pair11['device_token']}")],
-            )
-            assert st_ex1 == 200 and json.loads(b_ex1)["device_switch_cooldown_exempt"] is True
-            st_ex2, _, b_ex2 = await asgi_req(
-                srv, "POST", "/api/app/devices/switch",
-                json_body={"activate_device_id": "pixel10_dev_04", "deactivate_device_id": "pixel10_dev_11"},
-                headers=[("authorization", f"Bearer {pair11['device_token']}")],
-            )
-            assert st_ex2 == 200, b_ex2
-            auth._conn.execute("UPDATE users SET plan = 'plus', extra_devices = 0 WHERE id = ?", (alice_uid,))
+            assert st_sw_cd == 429 and b"exempt\": true" not in b_sw_cd, (st_sw_cd, b_sw_cd)
+            os.environ.pop("FREE_MAX_DEVICES", None)
 
             # Rename device 1 from Settings tab API
             st_rn, _, b_rn = await asgi_req(
@@ -1029,7 +1016,8 @@ async def test_billing_addons_lite_and_free_override():
         ],
     }, "a" * 64, now=now)
     assert v_plus.active and v_plus.plan == "plus"
-    assert effective_max_devices("plus", v_plus.expires_at, now=now) == 4
+    # Self-hosted relay: a paid plan (even a valid Play record) never raises the phone limit.
+    assert effective_max_devices("plus", v_plus.expires_at, now=now) == 1
 
     v_pro = parse_subscriptionsv2_response({
         "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
@@ -1038,7 +1026,7 @@ async def test_billing_addons_lite_and_free_override():
         ],
     }, "c" * 64, now=now)
     assert v_pro.active and v_pro.plan == "pro" and v_pro.base_plan_id == "yearly"
-    assert effective_max_devices("pro", v_pro.expires_at, now=now) == 10
+    assert effective_max_devices("pro", v_pro.expires_at, now=now) == 1
 
     # 2. Lite voluntary sponsor subscription (NT$10/mo or NT$100/yr)
     v_lite = parse_subscriptionsv2_response({
@@ -1056,7 +1044,7 @@ async def test_billing_addons_lite_and_free_override():
         assert effective_max_devices("free", 0, now=now) == 10
     finally:
         os.environ.pop("FREE_MAX_DEVICES", None)
-    print("ok  Play Billing Plus (4), Pro (10), Lite sponsor monthly/yearly, and FREE_MAX_DEVICES override")
+    print("ok  self-hosted ignores paid plans; FREE_MAX_DEVICES sets the phone limit")
 
 
 async def test_run3_security_hardening():
@@ -1160,43 +1148,30 @@ async def test_run3_security_hardening():
         st, _, _ = await asgi_req(srv, "POST", "/account/revoke-all", headers=auth_hdrs)
         assert st == 200
 
-        # Upgrade user to Plus (4 devices -> 8 AI grants) and then Pro (10 devices -> 20 AI grants)
+        # The plan column has no effect: "plus"/"pro" in the database neither raises the AI limit nor
+        # unlocks short-lived grants on a self-hosted relay.
         now_ts = int(time.time())
-        auth._conn.execute(
-            "UPDATE users SET plan = 'plus', subscription_expires_at = ?, extra_devices = 0 WHERE id = ?",
-            (now_ts + 86400 * 30, uid),
-        )
-        assert auth.account_summary(uid)["max_ai_grants"] == 8
-        for ok_days in (0.5, 1, 7, 14, 21, 27):
-            st, _, b = await asgi_req(srv, "POST", "/account/tokens",
-                                      json_body={"name": f"PlusAI-{ok_days}d", "ttl_days": ok_days}, headers=auth_hdrs)
-            assert st == 201, b
-            ti = json.loads(b)
-            assert ti["ttl_days"] == ok_days
-            assert 0 < ti["expires_at"] - int(time.time()) <= int(round(ok_days * 86400)) + 5
-        # Add 2 more to reach 8/8, then 9th must be rejected (403)
-        for k in range(2):
-            st, _, _ = await asgi_req(srv, "POST", "/account/tokens",
-                                      json_body={"name": f"PlusAI-extra-{k}", "ttl_days": 7}, headers=auth_hdrs)
-            assert st == 201
-        st, _, _ = await asgi_req(srv, "POST", "/account/tokens",
-                                  json_body={"name": "PlusAI-9th", "ttl_days": 7}, headers=auth_hdrs)
-        assert st == 403, f"expected 403 for 9th AI on 4-device Plus plan, got {st}"
-        # Upgrade to Pro (10 devices -> 20 AI grants)
-        auth._conn.execute("UPDATE users SET plan = 'pro', extra_devices = 0 WHERE id = ?", (uid,))
-        assert auth.account_summary(uid)["max_ai_grants"] == 20
-        st, _, _ = await asgi_req(srv, "POST", "/account/tokens",
-                                  json_body={"name": "ProAI-9th-ok", "ttl_days": 1}, headers=auth_hdrs)
-        assert st == 201
+        for fake_plan in ("plus", "pro"):
+            auth._conn.execute(
+                "UPDATE users SET plan = ?, subscription_expires_at = ?, extra_devices = 0 WHERE id = ?",
+                (fake_plan, now_ts + 86400 * 30, uid),
+            )
+            summ = auth.account_summary(uid)
+            assert summ["plan"] == "free" and summ["max_ai_grants"] == 1, summ
+            for short_days in (0.5, 1, 7, 27):
+                st, _, b = await asgi_req(srv, "POST", "/account/tokens",
+                                          json_body={"name": f"Short-{short_days}", "ttl_days": short_days}, headers=auth_hdrs)
+                assert st == 403 and b"plus_required_for_short_ttl" in b, (fake_plan, short_days, st, b)
+        auth._conn.execute("UPDATE users SET plan = 'free', subscription_expires_at = 0 WHERE id = ?", (uid,))
 
         # Force-expire a client token and verify resolve_mcp_bearer rejects it
-        tok_1d = auth.create_mcp_client_token(uid, "ShortLived", ttl_days=1)
+        tok_1d = auth.create_mcp_client_token(uid, "ShortLived", ttl_days=30)
         assert auth.resolve_mcp_bearer(f"Bearer {tok_1d['token']}") is not None
         auth._conn.execute("UPDATE mcp_client_tokens SET expires_at = ? WHERE token_sha256 = ?",
                            (int(time.time()) - 10, tok_1d["sha256"]))
         assert auth.resolve_mcp_bearer(f"Bearer {tok_1d['token']}") is None
         # Force-expire an OAuth grant and verify both access and refresh are rejected
-        auth.record_mcp_oauth_grant(uid, "aabbccddeeff0011", "pmc2_exp", "ExpAI", "claude.ai", ttl_days=7)
+        auth.record_mcp_oauth_grant(uid, "aabbccddeeff0011", "pmc2_exp", "ExpAI", "claude.ai", ttl_days=30)
         exp_acc = auth.issue_mcp_access_token(uid, "aabbccddeeff0011")
         exp_ref = auth.issue_mcp_refresh_token(uid, "aabbccddeeff0011", "pmc2_exp", 0)
         auth._conn.execute("UPDATE mcp_oauth_grants SET expires_at = ? WHERE grant_id = ?",
