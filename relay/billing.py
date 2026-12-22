@@ -46,6 +46,24 @@ def get_free_max_devices() -> int:
     return FREE_MAX_DEVICES
 
 
+def get_free_max_ai_grants() -> int:
+    """AI grants per free account. FREE_MAX_AI_GRANTS wins; otherwise 2 per phone when FREE_MAX_DEVICES is set, else 1."""
+    raw = os.environ.get("FREE_MAX_AI_GRANTS", "").strip()
+    if raw.isdigit():
+        return max(1, min(200, int(raw)))
+    if os.environ.get("FREE_MAX_DEVICES", "").strip().isdigit():
+        return get_free_max_devices() * 2
+    return 1
+
+
+def get_device_switch_cooldown_seconds() -> int:
+    """Wait after switching or removing an active phone (default 1 hour; 0 turns it off)."""
+    raw = os.environ.get("DEVICE_SWITCH_COOLDOWN_SECONDS", "").strip()
+    if raw.isdigit():
+        return min(7 * 86400, int(raw))
+    return 3600
+
+
 @dataclasses.dataclass
 class VerifiedSubscription:
     active: bool
@@ -71,11 +89,11 @@ def effective_max_devices(plan: str, subscription_expires_at: int,
 
 def effective_max_ai_grants(plan: str, subscription_expires_at: int,
                             extra_devices: int = 0, now: int | None = None) -> int:
-    """Free: max 1 AI. Plus: 8 AI (4*2). Pro: 20 AI (10*2)."""
+    """Free: 1 AI (self-hosters: FREE_MAX_AI_GRANTS). Plus: 8 AI (4*2). Pro: 20 AI (10*2)."""
     ts = int(time.time()) if now is None else now
     if plan in ("plus", "pro") and subscription_expires_at > ts:
-        return effective_max_devices(plan, subscription_expires_at, extra_devices, ts) * 2
-    return 1
+        return max(get_free_max_ai_grants(), effective_max_devices(plan, subscription_expires_at, extra_devices, ts) * 2)
+    return get_free_max_ai_grants()
 
 
 _PURCHASE_TOKEN_RE = re.compile(r"^[A-Za-z0-9._\-:]{16,512}$")

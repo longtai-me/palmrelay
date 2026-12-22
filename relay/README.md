@@ -10,7 +10,7 @@ No Cloudflare Tunnel required — phones connect outbound over `wss://`, and AI 
 - **MCP-side defenses**: Blocks SSRF (`169.254.169.254`, private IPs), USSD dialer codes, scrubs OTPs from notifications, and neutralizes prompt-injection control tokens.
 - **Transactional email**: Supports Cloudflare Worker `send_email` bridge (`cf-email-bridge/`), Cloudflare Email Service REST API, or standard SMTP (587 STARTTLS / 465 SSL).
 - **End-to-end encrypted blind relay (`/e2ee` & `/u/<slug>/e2ee`)**: For local AI clients (Claude Desktop, Cursor, CLI), run `local_proxy.py` (stdio MCP) with a `pme2e_...` key generated on the phone. All notifications, screen trees, and screenshots are encrypted with `HKDF-SHA256 + AES-256-GCM` before leaving the phone so the relay only forwards opaque ciphertext.
-- **Self-host friendly**: Set `FREE_MAX_DEVICES=10` (or up to `100`) in `.env` — no Google Play Billing configuration required for self-hosted deployments.
+- **Self-host friendly**: Set limits in `.env`: `FREE_MAX_DEVICES` (phones, up to `100`), `FREE_MAX_AI_GRANTS` (AI grants, default 2 per phone), and `DEVICE_SWITCH_COOLDOWN_SECONDS` (default `3600`, `0` turns it off). No billing configuration is needed for self-hosted deployments.
 
 ## Quick Start (Docker Compose)
 

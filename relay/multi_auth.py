@@ -12,7 +12,7 @@ from billing import (
     RTDN_REVERIFY_TYPES, LITE_MONTHLY_PRICE_TWD, LITE_PRODUCT_ID,
     LITE_YEARLY_PRICE_TWD, SUBSCRIPTION_PRICE_TWD,
     SUBSCRIPTION_YEARLY_PRICE_TWD, GooglePlaySubscriptionVerifier,
-    effective_max_ai_grants, effective_max_devices, hash_purchase_token,
+    effective_max_ai_grants, effective_max_devices, get_device_switch_cooldown_seconds, hash_purchase_token,
 )
 from mailer import Mailer, clean_header, normalize_email
 from webauthn_hw import HardwareWebAuthn
@@ -26,7 +26,6 @@ FREE_MONTH_GRANT_DAYS = (30, 90, 180, 270, 360)  # 1 / 3 / 6 / 9 / 12 months
 ALL_GRANT_DAYS = PLUS_SHORT_GRANT_DAYS + FREE_MONTH_GRANT_DAYS + (0,)  # 0 = permanent
 DEFAULT_GRANT_DAYS = 30
 MAX_GRANT_DAYS = 360
-DEVICE_SWITCH_COOLDOWN_SECONDS = 3600  # 1 hour; exempt for Pro plan (10 devices)
 
 
 class CooldownError(Exception):
@@ -1107,7 +1106,7 @@ class MultiUserAuth:
         if len(ids) < limit:
             now = int(time.time())
             del_at = int(self._active_delete_cooldown.get(user_id, 0))
-            in_del_cooldown = del_at > 0 and (del_at + DEVICE_SWITCH_COOLDOWN_SECONDS > now)
+            in_del_cooldown = del_at > 0 and (del_at + get_device_switch_cooldown_seconds() > now)
             if not in_del_cooldown:
                 # Auto-fill open slots from standby devices so a user is never stuck with 0 active phones
                 # when slots are empty (e.g. after kicking an old device or upgrading plan).
@@ -1145,7 +1144,7 @@ class MultiUserAuth:
                 )
                 cooldown_exempt = pro_active
                 del_at = int(self._active_delete_cooldown.get(user_id, 0))
-                in_cooldown = (not cooldown_exempt) and del_at > 0 and (del_at + DEVICE_SWITCH_COOLDOWN_SECONDS > now)
+                in_cooldown = (not cooldown_exempt) and del_at > 0 and (del_at + get_device_switch_cooldown_seconds() > now)
                 existing = self._conn.execute(
                     "SELECT device_id, is_active FROM devices WHERE user_id = ? AND device_id = ?",
                     (user_id, clean_dev_id),
@@ -1317,7 +1316,7 @@ class MultiUserAuth:
                 max_dev = effective_max_devices(u["plan"], int(u["subscription_expires_at"]), 0, now)
                 cooldown_exempt = pro_active
                 last_sw = int(u["last_device_switch_at"] or 0)
-                cooldown_until = 0 if cooldown_exempt else (last_sw + DEVICE_SWITCH_COOLDOWN_SECONDS if last_sw > 0 else 0)
+                cooldown_until = 0 if cooldown_exempt else (last_sw + get_device_switch_cooldown_seconds() if last_sw > 0 else 0)
 
                 active_ids = self._effective_active_ids_locked(user_id, max_dev)
                 if target_id in active_ids:
@@ -2142,7 +2141,7 @@ class MultiUserAuth:
             active_ids = self._effective_active_ids_locked(user_id, max_dev)
             cooldown_exempt = pro_active
             last_sw = int(u["last_device_switch_at"] or 0)
-            raw_cd_until = 0 if cooldown_exempt else (last_sw + DEVICE_SWITCH_COOLDOWN_SECONDS if last_sw > 0 else 0)
+            raw_cd_until = 0 if cooldown_exempt else (last_sw + get_device_switch_cooldown_seconds() if last_sw > 0 else 0)
             cooldown_until = raw_cd_until if raw_cd_until > now else 0
             devices = [
                 {"device_id": r["device_id"], "device_name": r["device_name"],
