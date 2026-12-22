@@ -83,6 +83,8 @@
           <li><strong>自動封鎖受保護介面</strong>：密碼欄、銀行／錢包／驗證器、系統設定、安裝器、通知欄與快速設定皆不開放 AI 讀取或操作；鎖屏時全面阻斷。</li>
           <li><strong>即時急停</strong>：AI 操作期間狀態列會顯示動態脈動圖示，通知欄可直接一鍵「暫停所有動作」。</li>
           <li><strong>中繼防護</strong>：不同帳號完全隔離；封鎖內網網址與危險撥號碼；回傳給 AI 前先移除驗證碼（OTP）與提示詞控制標記。</li>
+          <li><strong>多支手機</strong>：每次工具呼叫的結果都附上 <code>_device</code>（執行操作的手機名稱），AI 可以分辨正在操作哪一支；要指定手機時，傳入 <code>device</code> 參數或先呼叫 <code>list_devices</code>。</li>
+          <li><strong>官方中繼用量</strong>：免費版每日 6,000 次工具呼叫、Plus 15,000 次、Pro 45,000 次，每天臺灣時間 08:00 重置；App「訂閱管理」會顯示已用百分比與重置時間。免費版截圖預設寬 480 像素、最多 720 像素。</li>
         </ul>
         <p>完整威脅模型與合規文件見 <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a> 與 <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">無障礙權限揭露</a>。</p>
       </section>
@@ -177,7 +179,15 @@ docker compose up -d --build</code></pre>
               </tr>
               <tr>
                 <td><code>FREE_MAX_DEVICES</code></td>
-                <td>裝置上限（自架可設為 <code>10</code>～<code>100</code>）。</td>
+                <td>每個帳號可同時啟用的手機數，範圍 <code>1</code>～<code>100</code>。</td>
+              </tr>
+              <tr>
+                <td><code>FREE_MAX_AI_GRANTS</code></td>
+                <td>每個帳號可同時綁定幾個 AI。不填時為手機上限的 2 倍（沒設手機上限則為 1）。</td>
+              </tr>
+              <tr>
+                <td><code>DEVICE_SWITCH_COOLDOWN_SECONDS</code></td>
+                <td>切換分配手機後的冷卻秒數，預設 <code>3600</code>，設 <code>0</code> 為不冷卻。</td>
               </tr>
               <tr>
                 <td><code>TRUSTED_PROXY_IPS</code></td>

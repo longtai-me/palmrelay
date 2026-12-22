@@ -1,7 +1,7 @@
 # 無障礙服務與敏感權限揭露聲明（Accessibility & Prominent Disclosure）
 
-**最後更新日期**：2026 年 12 月 21 日  
-**用途**：提供使用者與 Google Play 審核清楚了解 PalmRelay 為何使用 Android `AccessibilityService` 及其他敏感權限。
+**最後更新日期**：2026 年 12 月 22 日  
+**用途**：讓使用者清楚了解 PalmRelay 為何使用 Android `AccessibilityService` 及其他敏感權限。
 
 ---
 
@@ -20,7 +20,7 @@ PalmRelay 是一款個人 AI 輔助操作工具。當您主動要求已授權的
 
 ---
 
-## English Disclosure (For Google Play Console & In-App Prominent Disclosure)
+## English Disclosure (In-App Prominent Disclosure)
 
 ### Why PalmRelay Uses the AccessibilityService API
 PalmRelay is a personal AI device-bridge assistant that lets you control your own Android device through an AI client you explicitly authorize (via Model Context Protocol). When you explicitly enable the Accessibility Service, PalmRelay uses Android's **AccessibilityService API** strictly to:

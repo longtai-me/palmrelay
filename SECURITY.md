@@ -21,6 +21,11 @@ PalmRelay 讓 AI 讀你的手機內容、替你操作手機。拿到存取權的
 - **帳號認證與 MFA**：密碼使用 `scrypt(N=16384, r=8, p=1)`；註冊、登入與 MFA 完成端點皆具 IP／帳號／票證 `nonce` 速率限制（連續錯誤 5 次作廢票證）與帳號防列舉保護；TOTP 密鑰於 SQLite 以 AES-256-GCM（綁定 `user_id` AAD）加密；硬體 Passkey 強制 `cross-platform`、`attestation="direct"` 與 X.509 憑證鏈驗證（深度上限 8、CBOR 嚴格邊界檢查），拒絕雲端同步軟體金鑰（`BE=1`）。綁定新的 TOTP 或硬體 Passkey 都必須輸入目前密碼（官方中繼另寄通知信），避免被盜用的登入狀態偷偷綁上攻擊者的驗證因子。一旦綁定硬體 Passkey，刪除金鑰、關閉「用觸碰代替允許」、變更／重設密碼與永久刪除帳號皆強制要求硬體金鑰 Step-Up 二次驗證。登入、MFA 與驗證碼的嘗試次數以原子方式計數，並行請求無法突破上限。
 - **OAuth 2.1 與多租戶 MCP**：強制 PKCE（S256）、`redirect_uri` 嚴格比對並拒絕反斜線／userinfo／危險協定；授權碼 2 分鐘單次有效；Access Token 1 小時；Refresh Token 最長 30 天並採輪替機制（重放舊 Refresh Token 立即撤銷整筆授權）；每位使用者獨立 `/u/<slug>/mcp` 端點，跨租戶呼叫回 `403`。
 - **中繼與容器防禦**：SQL 全數參數化；嚴格 nonce-only CSP、HSTS、`X-Frame-Options: DENY`、`nosniff`、`CORP: same-origin`、`Permissions-Policy`；MCP 層內建 SSRF／USSD 參數防火牆（涵蓋非標準 IPv4 格式與 `batch_actions`／`save_script` 巢狀步驟）、LLM 控制標記與五語系 OTP 清洗；Google Play RTDN Webhook 僅接受 `Authorization: Bearer` 標頭；Docker 容器以非 root UID `10790`、唯讀根目錄、`cap_drop: ALL`、`no-new-privileges`、`noexec` tmpfs、記憶體與 PIDs 上限運行。
+- **官方中繼維運**：
+  - 付款通知只接受藍新金流以商店金鑰加密的內容，並核對商店代號、金額與委託編號；格式錯誤的通知一律只回 `ERR`，不透露原因。
+  - 免費方案的請求由 Cloudflare 以 HMAC 簽章轉送到 Google Cloud 主機，未簽章的請求一律拒絕。
+  - 帳號資料庫每週以**唯讀**金鑰匯出，匯出檔在寫入磁碟前即以營運者的 `age` 公開金鑰加密；伺服器上沒有可解密的私鑰。
+  - 官方網站、API 與免費中繼由外部可用性監控每 5 分鐘從三個地區檢查。
 - **手機端保護**：
   - 內建 4 大類共 12 個細粒度權限群組（支援「一律允許／事先詢問／不允許」三段式控制）；傳訊息、簡訊、電話、shell 指令、安裝 App（先以防 DNS 重綁定 `safeDns` 串流下載並解析套件名、版本、簽章指紋與 SHA-256 後才確認）、執行腳本皆須手機端確認；確認畫面與 `MainActivity`／`ScreenCaptureActivity` 啟用防外部懸浮窗遮蔽（`setHideOverlayWindows(true)`），確認畫面另啟用 `FLAG_SECURE` 與 `filterTouchesWhenObscured`。
   - PalmRelay 自身、`com.android.settings`、系統權限／安裝器／CredentialManager／USB 與螢幕擷取授權視窗皆受保護；鎖屏時全面拒絕畫面讀取、截圖與剪貼簿存取；螢幕錄影期間即時監控前景，一旦切換至受保護畫面或鎖屏即中止並刪除暫存檔；背景虛擬螢幕截圖與控制檔使用每次會話獨立建立的 `0700` 隨機目錄並於結束時即時清除。
