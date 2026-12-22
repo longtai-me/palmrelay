@@ -76,6 +76,7 @@
 
   // 2. Copy-to-clipboard buttons for code blocks with polite live-region announcement
   const announcer = document.getElementById("live-announcer");
+  const en = document.documentElement.lang.startsWith("en");
   document.addEventListener("click", async (ev) => {
     const btn = ev.target.closest(".copy-btn");
     if (!btn) return;
@@ -86,13 +87,13 @@
     try {
       await navigator.clipboard.writeText(text);
       const prev = btn.textContent;
-      btn.textContent = "已複製";
-      if (announcer) announcer.textContent = "程式碼已複製到剪貼簿";
+      btn.textContent = en ? "Copied" : "已複製";
+      if (announcer) announcer.textContent = en ? "Copied to the clipboard" : "程式碼已複製到剪貼簿";
       setTimeout(() => {
         btn.textContent = prev;
       }, 1800);
     } catch {
-      btn.textContent = "請手動複製";
+      btn.textContent = en ? "Copy manually" : "請手動複製";
     }
   });
 

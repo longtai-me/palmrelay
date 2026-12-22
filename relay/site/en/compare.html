@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="An honest comparison of PalmRelay, mobile-mcp, scrcpy and Tasker: whether you need a computer or USB debugging, whether cloud AI can call it, on-phone permission control, iPhone support and price, and who each one is not for.">
+  <title>PalmRelay vs mobile-mcp vs scrcpy vs Tasker: which to use for AI control of Android | PalmRelay</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="canonical" href="https://palmrelay.org/en/compare">
+  <link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/compare">
+  <link rel="alternate" hreflang="en" href="https://palmrelay.org/en/compare">
+  <link rel="alternate" hreflang="x-default" href="https://palmrelay.org/compare">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PalmRelay">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://palmrelay.org/en/compare">
+  <meta property="og:title" content="PalmRelay vs mobile-mcp vs scrcpy vs Tasker: which to use for AI control of Android | PalmRelay">
+  <meta property="og:description" content="An honest comparison of PalmRelay, mobile-mcp, scrcpy and Tasker: whether you need a computer or USB debugging, whether cloud AI can call it, on-phone permission control, iPhone support and price, and who each one is not for.">
+  <meta property="og:image" content="https://palmrelay.org/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"PalmRelay vs mobile-mcp vs scrcpy vs Tasker","description":"Tools for letting AI control an Android phone, compared, including who each one is not for.","inLanguage":"en","url":"https://palmrelay.org/en/compare","image":"https://palmrelay.org/assets/og.png","dateModified":"2026-12-23","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-logo" href="/en">
+        <svg class="logo-mark" viewBox="96 64 320 384" width="22" height="26" aria-hidden="true" focusable="false"><path fill="#0d9488" d="M284 188H412L416 192L288 320H188V292L288 192Z"/><path fill="#2dd4bf" d="M188 64H288L416 192H288L188 92Z"/><path fill="currentColor" d="M96 64H192V448H96Z"/></svg>
+        <span>PalmRelay</span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="/en#features">Features</a></li>
+          <li><a href="/en#pricing">Pricing</a></li>
+          <li><a href="/en/claude">Claude guide</a></li>
+          <li><a href="/compare" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
+          <li><a href="/en#install" class="nav-cta">Get the app</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <div class="container docs-layout">
+    <aside class="docs-toc">
+      <nav aria-label="On this page">
+        <h2>On this page</h2>
+        <ul>
+          <li><a href="#table">At a glance</a></li>
+          <li><a href="#palmrelay">Who PalmRelay is for</a></li>
+          <li><a href="#claude-android">Claude Android app</a></li>
+          <li><a href="#mobile-mcp">mobile-mcp</a></li>
+          <li><a href="#scrcpy">scrcpy</a></li>
+          <li><a href="#tasker">Tasker</a></li>
+          <li><a href="#choose">How to choose</a></li>
+        </ul>
+      </nav>
+    </aside>
+    <main class="docs-content">
+      <h1 id="main-content" tabindex="-1">PalmRelay vs mobile-mcp vs scrcpy vs Tasker</h1>
+      <p class="hero-lead">An honest comparison, including who each tool is not for.</p>
+      <p><strong>Short answer:</strong> pick PalmRelay if you want cloud Claude or ChatGPT to operate <strong>the Android phone you use every day</strong>, with the phone deciding what the AI may do. Pick an ADB-based MCP server such as mobile-mcp to test apps or emulators from a computer, or if you also need iPhone. Use scrcpy to view and control the phone from your computer yourself. Use Tasker for fixed-rule automation that needs no AI judgment.</p>
+
+      <section id="table">
+        <h2>At a glance</h2>
+        <div class="docs-table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col"></th><th scope="col">PalmRelay</th><th scope="col">mobile-mcp (ADB-based MCP)</th><th scope="col">scrcpy</th><th scope="col">Tasker</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">What it is</th><td>Phone app + remote MCP relay</td><td>MCP server on your computer that drives a phone or emulator over ADB</td><td>Mirror and control the phone from a computer with mouse and keyboard</td><td>Rule-based automation app on the phone</td></tr>
+              <tr><th scope="row">AI can call it directly</th><td>Yes, cloud and local AI (remote MCP)</td><td>Yes, with the AI client running on the computer</td><td>No MCP of its own</td><td>Not an MCP server</td></tr>
+              <tr><th scope="row">Needs a computer</th><td>No, the phone connects out</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+              <tr><th scope="row">Needs USB debugging</th><td>No (built-in shell is optional)</td><td>Yes (or an emulator)</td><td>Yes (except OTG mode)</td><td>No</td></tr>
+              <tr><th scope="row">iPhone</th><td>No</td><td>Yes</td><td>No</td><td>No</td></tr>
+              <tr><th scope="row">Permission control on the phone</th><td>12 permission groups, per-action confirmation, protected apps, code masking, one-tap pause</td><td>Depends on ADB authorization and your computer</td><td>You operate it yourself</td><td>Decided by the rules you write</td></tr>
+              <tr><th scope="row">Price</th><td>Free plan; paid plans coming soon</td><td>Free, open source</td><td>Free, open source</td><td>Paid app</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><small>Compiled December 2026. For the other projects, their official pages are authoritative: <a href="https://github.com/mobile-next/mobile-mcp" target="_blank" rel="noopener noreferrer">mobile-mcp</a>, <a href="https://github.com/Genymobile/scrcpy" target="_blank" rel="noopener noreferrer">scrcpy</a>, <a href="https://tasker.joaoapps.com/" target="_blank" rel="noopener noreferrer">Tasker</a>.</small></p>
+      </section>
+
+      <section id="palmrelay">
+        <h2>Who PalmRelay is for, and who it is not for</h2>
+        <p><strong>For</strong>: people who want Claude.ai, ChatGPT and other cloud AI to work on their main phone at any time (read notifications, reply to messages, use apps) while deciding on the phone, group by group, what the AI may do; and people who do not want USB debugging or a computer left running.</p>
+        <p><strong>Not for</strong>: iPhone users; developers running lots of app tests in CI or on emulators (an ADB-based MCP is more direct); anyone who wants no relay server at all (you can <a href="https://github.com/longtai-me/palmrelay/tree/main/relay" target="_blank" rel="noopener noreferrer">self-host the relay</a>, but it is still a server).</p>
+      </section>
+
+      <section id="claude-android">
+        <h2>What the Claude Android app already does</h2>
+        <p>The Claude Android app can draft texts and emails, set alarms and timers, and create calendar events, which you confirm in the target app (see the <a href="https://support.claude.com/en/articles/11869629-use-claude-with-android-apps" target="_blank" rel="noopener noreferrer">Claude Help Center</a>). It does not read messages you have received or operate other apps' screens. If that is all you need, the built-in features are enough. PalmRelay is for when Claude should read notifications, see the screen, operate any app, or work on the phone from Claude on your computer or the web.</p>
+      </section>
+
+      <section id="mobile-mcp">
+        <h2>mobile-mcp and other ADB-based MCP servers</h2>
+        <p>They run on your computer and drive a USB-connected phone or emulator over ADB; some also support iOS. They suit app development and testing. The limits: you need a computer and USB debugging, and a cloud AI cannot reach the phone in your pocket directly.</p>
+      </section>
+
+      <section id="scrcpy">
+        <h2>scrcpy</h2>
+        <p>An open-source screen mirroring and control tool with low latency and nothing to install on the phone. It is made for a person sitting at a computer and has no AI interface of its own; letting an AI drive it takes another layer.</p>
+      </section>
+
+      <section id="tasker">
+        <h2>Tasker</h2>
+        <p>A long-standing Android automation app built on “condition → action” rules for fixed routines, such as turning on Wi-Fi when you get home. Recent versions add an AI helper to build tasks, but each run still follows your rules rather than an AI looking at the screen and deciding. It works fine alongside PalmRelay.</p>
+      </section>
+
+      <section id="choose">
+        <h2>How to choose</h2>
+        <ul>
+          <li>Only want Claude to draft messages or set alarms → the Claude Android app's built-in features</li>
+          <li>Want to tell Claude one sentence and have it done on your phone → <a href="/en/claude">PalmRelay (setup guide)</a></li>
+          <li>Building an app and want AI to run flows on an emulator or test phone → mobile-mcp and similar tools</li>
+          <li>Just want to see the phone screen on your computer → scrcpy</li>
+          <li>Fixed-time, fixed-condition automation → Tasker</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PalmRelay · Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <ul class="footer-links">
+        <li><a href="/en/claude">Claude guide</a></li>
+        <li><a href="/en/compare">Compare tools</a></li>
+        <li><a href="/docs" hreflang="zh-Hant">Docs (中文)</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">Privacy</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">Terms</a></li>
+        <li><a href="mailto:support@palmrelay.org">Support</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>

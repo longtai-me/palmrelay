@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Let Claude control your Android phone through MCP: install PalmRelay, copy your personal MCP URL, add it to Claude as a custom connector and approve on the phone. No computer or USB debugging needed.">
+  <title>Control an Android phone with Claude: setup guide | PalmRelay</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="canonical" href="https://palmrelay.org/en/claude">
+  <link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/claude">
+  <link rel="alternate" hreflang="en" href="https://palmrelay.org/en/claude">
+  <link rel="alternate" hreflang="x-default" href="https://palmrelay.org/claude">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PalmRelay">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://palmrelay.org/en/claude">
+  <meta property="og:title" content="Control an Android phone with Claude: setup guide | PalmRelay">
+  <meta property="og:description" content="Let Claude control your Android phone through MCP: install PalmRelay, copy your personal MCP URL, add it to Claude as a custom connector and approve on the phone. No computer or USB debugging needed.">
+  <meta property="og:image" content="https://palmrelay.org/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"HowTo","name":"Control an Android phone with Claude","description":"Install PalmRelay on an Android phone, add your personal MCP URL to Claude as a custom connector, and approve the sign-in on the phone.","inLanguage":"en","url":"https://palmrelay.org/en/claude","image":"https://palmrelay.org/assets/og.png","totalTime":"PT5M","supply":[{"@type":"HowToSupply","name":"An Android 12+ phone"},{"@type":"HowToSupply","name":"A Claude account"}],"tool":[{"@type":"HowToTool","name":"PalmRelay app"}],"step":[{"@type":"HowToStep","position":1,"name":"Install the app","text":"Download the APK from GitHub Releases. On Android 13+, allow restricted settings for PalmRelay."},{"@type":"HowToStep","position":2,"name":"Sign up and pair","text":"Sign up with an email code and a 12+ character password; the phone pairs automatically."},{"@type":"HowToStep","position":3,"name":"Choose permissions","text":"In “What AI can do”, set each group to Deny, Ask first or Always allow."},{"@type":"HowToStep","position":4,"name":"Add to Claude","text":"Tap Claude in the app to open Claude's Add custom connector dialog with the MCP URL filled in, then Add and Connect."},{"@type":"HowToStep","position":5,"name":"Allow on the phone","text":"Tap “Review and allow” on the phone notification, check the 4-digit code matches the browser, and tap Allow."}],"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-logo" href="/en">
+        <svg class="logo-mark" viewBox="96 64 320 384" width="22" height="26" aria-hidden="true" focusable="false"><path fill="#0d9488" d="M284 188H412L416 192L288 320H188V292L288 192Z"/><path fill="#2dd4bf" d="M188 64H288L416 192H288L188 92Z"/><path fill="currentColor" d="M96 64H192V448H96Z"/></svg>
+        <span>PalmRelay</span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="/en#features">Features</a></li>
+          <li><a href="/en#pricing">Pricing</a></li>
+          <li><a href="/en/claude">Claude guide</a></li>
+          <li><a href="/claude" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
+          <li><a href="/en#install" class="nav-cta">Get the app</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <div class="container docs-layout">
+    <aside class="docs-toc">
+      <nav aria-label="On this page">
+        <h2>On this page</h2>
+        <ul>
+          <li><a href="#before">What you need</a></li>
+          <li><a href="#steps">Connect in 5 steps</a></li>
+          <li><a href="#desktop">Claude Desktop and Code</a></li>
+          <li><a href="#examples">Things to ask</a></li>
+          <li><a href="#safety">Safety limits</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </nav>
+    </aside>
+    <main class="docs-content">
+      <h1 id="main-content" tabindex="-1">Control an Android phone with Claude</h1>
+      <p class="hero-lead">Five steps to let Claude read notifications, see the screen and use apps, without a computer.</p>
+      <p><strong>Short answer:</strong> install the PalmRelay app on an Android 12+ phone, sign in, add the personal MCP URL the app gives you to Claude as a custom connector, and tap “Allow” on the phone. Claude can then read notifications, see the screen, tap, type and use apps. No computer, no USB debugging, and no open ports on the phone.</p>
+
+      <section id="before">
+        <h2>What you need</h2>
+        <ul>
+          <li>An Android 12 or later phone. iPhone is not supported: iOS does not let other apps operate the screen through accessibility.</li>
+          <li>A Claude account: Claude.ai on the web or in the app, Claude Desktop, or Claude Code.</li>
+          <li>The PalmRelay app, published only on <a href="https://github.com/longtai-me/palmrelay/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a> (not on Google Play).</li>
+        </ul>
+      </section>
+
+      <section id="steps">
+        <h2>Connect Claude.ai in 5 steps</h2>
+        <ol>
+          <li><strong>Install the app.</strong> Download and install the APK. On Android 13+, open Settings → Apps → PalmRelay → ⋮ → “Allow restricted settings” so you can turn on the accessibility and notification permissions.</li>
+          <li><strong>Sign up and pair.</strong> Open the app and sign up with an email verification code and a password of 12+ characters. The phone pairs automatically once you are signed in.</li>
+          <li><strong>Choose what Claude may do.</strong> In “What AI can do”, set each group to Deny, Ask first or Always allow. A fresh install starts with everything on Deny; “Apply recommended settings” is a quick start.</li>
+          <li><strong>Add it to Claude.</strong> Tap “Claude” on the app's home screen. It opens Claude's “Add custom connector” dialog with your MCP URL (<code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code>) filled in. Tap Add, then Connect.</li>
+          <li><strong>Allow on the phone.</strong> The browser asks you to sign in to PalmRelay, then the phone shows a confirmation notification. Tap “Review and allow”, check that the 4-digit code matches the browser, and tap Allow.</li>
+        </ol>
+        <div class="callout">
+          <strong>Claude says “login denied” or “not connected”?</strong>
+          Usually nobody tapped Allow on the phone within 2 minutes, Deny was tapped, or the app is on “Pause all actions”. The waiting page shows which one. Fix it, then tap Connect in Claude again.
+        </div>
+      </section>
+
+      <section id="desktop">
+        <h2>Claude Desktop and Claude Code</h2>
+        <p>Claude Code needs one command (the app's Quick connect can copy it for you):</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="Copy the Claude Code command">Copy</button>
+          <pre role="region" aria-label="Claude Code command" tabindex="0"><code>claude mcp add --transport http palmrelay https://palmrelay.org/u/&lt;slug&gt;/mcp</code></pre>
+        </div>
+        <p>To keep the relay from seeing any content, use the local end-to-end encrypted blind relay instead: see <a href="https://github.com/longtai-me/palmrelay/tree/main/relay" target="_blank" rel="noopener noreferrer">the relay README</a>.</p>
+      </section>
+
+      <section id="examples">
+        <h2>Things to ask Claude</h2>
+        <ul>
+          <li>“What important notifications did I get today?” Claude reads notifications from apps on your allow-list; one-time codes are removed first.</li>
+          <li>“Reply to Mom that I'll be late.” Claude replies through the notification's reply box in WhatsApp, LINE, Messages and similar apps.</li>
+          <li>“Open Maps and find the nearest gas station.” Claude opens apps, reads the screen, taps and types.</li>
+          <li>“Show me the photos I took yesterday.” Claude lists and reads photos and files.</li>
+          <li>“Wake me up at 7 tomorrow.” Claude sets alarms, timers and calendar events.</li>
+        </ul>
+      </section>
+
+      <section id="safety">
+        <h2>Safety limits</h2>
+        <ul>
+          <li>You turn on each kind of action yourself. On “Ask first”, sending SMS, calling, replying to messages, shell commands and installing apps need your confirmation on the phone every time.</li>
+          <li>Password fields, banking, wallet and authenticator apps, system settings and the notification shade are off-limits; reading pauses while the phone is locked.</li>
+          <li>“Pause all actions” in the app stops everything at once, and you can revoke Claude's access in Connection management.</li>
+          <li>The relay forwards in real time and does not store screens or notifications. Details: <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.</li>
+        </ul>
+      </section>
+
+      <section id="faq">
+        <h2>FAQ</h2>
+        <h3>Does it cost anything?</h3>
+        <p>No. The free plan covers 1 phone and 1 AI authorization with every phone tool except the background virtual screen. Paid plans are coming soon; see <a href="/en#pricing">pricing</a>.</p>
+        <h3>Does my computer need to stay on?</h3>
+        <p>No. The phone connects to the relay by itself, and Claude connects to the same relay from the cloud.</p>
+        <h3>Can I use ChatGPT or Gemini instead?</h3>
+        <p>Yes. Any client that supports remote MCP with OAuth 2.1 can connect with the same URL.</p>
+        <h3>How is this different from other phone-control tools?</h3>
+        <p>See <a href="/en/compare">PalmRelay vs mobile-mcp vs scrcpy vs Tasker</a>.</p>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PalmRelay · Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <ul class="footer-links">
+        <li><a href="/en/claude">Claude guide</a></li>
+        <li><a href="/en/compare">Compare tools</a></li>
+        <li><a href="/docs" hreflang="zh-Hant">Docs (中文)</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">Privacy</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">Terms</a></li>
+        <li><a href="mailto:support@palmrelay.org">Support</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>
