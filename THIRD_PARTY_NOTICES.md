@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-PalmRelay includes or depends on the following open-source components. All bundled Android App dependencies are licensed under permissive licenses (Apache-2.0, MIT-style Bouncy Castle License); no GPL/LGPL libraries are linked into the Android App.
+PalmRelay includes or depends on the following open-source components. All bundled Android App dependencies are licensed under permissive licenses (Apache-2.0); no GPL/LGPL libraries are linked into the Android App.
 
 ## Android App (APK)
 
@@ -8,25 +8,21 @@ PalmRelay includes or depends on the following open-source components. All bundl
    - License: Apache License 2.0
    - Copyright: Square, Inc.
 
-2. **Bouncy Castle (`org.bouncycastle:bcpkix-jdk15to18:1.81`, `bcprov-jdk15to18`, `bcutil-jdk15to18`)**
-   - License: MIT-style Bouncy Castle License
-   - Copyright: The Legion of the Bouncy Castle Inc.
-
-3. **AndroidHiddenApiBypass (`org.lsposed.hiddenapibypass:hiddenapibypass:6.1`)**
+2. **AndroidHiddenApiBypass (`org.lsposed.hiddenapibypass:hiddenapibypass:6.1`)**
    - License: Apache License 2.0
    - Copyright: LSPosed Contributors
 
-4. **Kotlin Standard Library (`org.jetbrains.kotlin:kotlin-stdlib`) & Kotlinx Coroutines**
+3. **Kotlin Standard Library (`org.jetbrains.kotlin:kotlin-stdlib`) & Kotlinx Coroutines**
    - License: Apache License 2.0
    - Copyright: JetBrains s.r.o.
 
-5. **AndroidX Credentials (`androidx.credentials:credentials:1.3.0`, `androidx.credentials:credentials-play-services-auth:1.3.0`) & AndroidX Core/Annotation Libraries**
+4. **AndroidX Credentials (`androidx.credentials:credentials:1.3.0`, `androidx.credentials:credentials-play-services-auth:1.3.0`) & AndroidX Core/Annotation Libraries**
    - License: Apache License 2.0
    - Copyright: The Android Open Source Project
    - Note: `credentials-play-services-auth` integrates with Google Play services Auth (`com.google.android.gms:play-services-auth`), which is distributed under the Android Software Development Kit License, not an open-source license.
 
-6. **Built-in ADB & SPAKE25519 Protocol Support**
-   - Clean-room pure-Kotlin implementation (`AdbClient.kt`, `Spake25519.kt`) written against the public AOSP `packages/modules/adb` and BoringSSL `spake25519` protocol specifications (both Apache License 2.0).
+5. **Built-in ADB, SPAKE25519 & X.509 Certificate Support**
+   - Clean-room pure-Kotlin implementation (`AdbClient.kt`, `Spake25519.kt`, `X509Gen.kt`) written against the public AOSP `packages/modules/adb` and BoringSSL `spake25519` protocol specifications (both Apache License 2.0) and the X.509/DER (RFC 5280) format. No third-party cryptography library is linked into the APK.
 
 ## Python Relay (`relay/`)
 

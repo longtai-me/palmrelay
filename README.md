@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Let Claude, ChatGPT and other AI assistants use your own Android phone, safely.</b><br>
-  A remote MCP server for people who want cloud AI to read notifications, reply to messages, see the screen and operate apps on their everyday Android 12+ phone, with no computer or USB debugging, and with the phone deciding what the AI may do.<br>
+  A remote MCP server for people who want cloud AI to read notifications, reply to messages, see the screen and operate apps on their everyday Android 12+ phone — with no computer, no USB cable, no debugging mode, and with the phone always deciding what the AI may do.<br>
   <sub>讓你的 AI 安全地使用你的 Android 手機：Claude、ChatGPT、Gemini、Cursor⋯⋯ 透過 MCP 讀通知、看畫面、點擊打字、開 App、回訊息，權限由手機決定。</sub>
 </p>
 
@@ -32,15 +32,19 @@
 <a id="in-english"></a>
 ## In English
 
-**What it is**: an Android app plus a remote MCP relay. Your phone connects out to the relay, and any MCP client (Claude.ai, Claude Desktop, ChatGPT, Cursor, VS Code…) connects to a personal URL with OAuth.
+**What it is** — an Android app plus a remote MCP relay. Your phone connects *out* to the relay over `wss://`, and any MCP client (Claude.ai, Claude Desktop, ChatGPT, Cursor, VS Code…) connects to your own personal URL with OAuth.
 
-**Who it is for**: people who want an AI to work on the phone they actually carry: read notifications, reply to messages, look at the screen, tap and type in apps.
+**Who it is for** — people who want an AI to work on the phone they actually carry: triage notifications, reply to messages, look at the screen, tap and type in apps, find a file and send it to a computer.
 
-**What it solves**: ADB-based MCP servers need a computer, a USB cable and debugging mode, and cloud AI cannot reach them. PalmRelay needs none of that, and every permission group starts at “Don't allow” and is controlled on the phone.
+**What it solves** — ADB-based phone-control MCP servers need a computer, a USB cable and debugging mode, and cloud AI cannot reach them at all. PalmRelay needs none of that. Every permission group starts at **“Don’t allow”** and is controlled on the phone, not by the AI.
 
-1. Download the APK from [Releases](https://github.com/longtai-me/palmrelay/releases/latest) (Android 12+). On Android 13+, first allow “restricted settings” for PalmRelay in Settings → Apps.
-2. Open the app and sign up with your email; the phone pairs itself.
-3. Paste the app's personal MCP URL into your AI's connector settings and tap “Allow” on the phone. Then choose what the AI may do in “What AI can do”.
+### Get started in three steps
+
+1. Download the APK from [Releases](https://github.com/longtai-me/palmrelay/releases/latest) (Android 12+). On Android 13+, first allow **“restricted settings”** for PalmRelay in **Settings → Apps → PalmRelay → ⋮ menu**, so you can turn on the accessibility and notification access it uses.
+2. Open the app, sign up with your email, and the phone pairs itself.
+3. Copy the app’s **personal MCP URL** into your AI’s connector settings, tap **“Allow”** on the phone, then choose what the AI may do in **“What AI can do.”**
+
+Everything is off at install. Turn groups on one at a time, or tap **“Apply recommended settings.”**
 
 More: [Claude setup guide](https://palmrelay.org/en/claude) · [Docs](https://palmrelay.org/en/docs) · [Compare with mobile-mcp, scrcpy, Tasker](https://palmrelay.org/en/compare) · [Trust & privacy](https://palmrelay.org/en/trust) · [Self-host the relay](relay/README.md)
 
@@ -50,10 +54,10 @@ More: [Claude setup guide](https://palmrelay.org/en/claude) · [Docs](https://pa
 
 把手機交給 AI 當幫手，例如：
 
-- 📬 **整理通知**：「幫我看看今天有哪些重要通知」
-- 💬 **回訊息**：「回覆媽媽說我晚點到」
-- 📱 **操作 App**：開 App、看畫面、點按鈕、打字
-- 📁 **管理檔案**：找照片、把檔案傳到電腦
+- 📬 **整理通知** —「幫我看看今天有哪些重要通知」
+- 💬 **回訊息** —「回覆媽媽說我晚點到」
+- 📱 **操作 App** — 開 App、看畫面、點按鈕、打字
+- 📁 **管理檔案** — 找照片、把檔案傳到電腦
 
 AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cursor、Claude Code）都能用。
 
@@ -73,7 +77,7 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 
 | 保護 | 說明 |
 |---|---|
-| 🔒 **預設全關** | 每一類動作都要你自己打開，AI 才能使用。 |
+| 🔒 **預設全關** | 每一類動作都要你自己打開，AI 才能使用；新安裝時全部是「不允許」。 |
 | ✋ **重要動作要你確認** | 傳訊息、打電話、執行指令、安裝 App，除非你設成「一律允許」，否則每次都要在手機上按確認。 |
 | 🏦 **保護敏感 App** | 套件名稱含 bank、wallet、pay 等字樣的 App，以及常見驗證器與密碼管理器，會自動列入「受保護 App」；名稱不含這些字樣的（例如部分支付、通訊或加密貨幣 App）請自己加入。AI 不能讀取或操作受保護的 App。 |
 | 🔒 **鎖定時停止** | 手機鎖定時不能讀取或操作畫面，也不執行 shell；讀取通知、簡訊、檔案、定位等預設也會停止，可在「其他選項」改為允許。 |
@@ -81,6 +85,8 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 | 🗂️ **通知紀錄** | 白名單 App 的通知會存在手機上，清掉後 AI 仍能用 `notification_history` 讀到。官方免費方案不開放本機歷史紀錄（仍可即時讀取目前通知列）；Lite 保留 1 天；Plus 可選 7／14／21／30 天；Pro 與自架中繼另可選永久，也可關閉。分包讀取，每包算一次工具呼叫。 |
 | 🔐 **端對端加密（選用）** | 用電腦上的 AI 時，中繼只看得到密文。 |
 | 🧹 **隨時撤銷** | 在 App 或網頁一鍵撤銷 AI 授權，也能永久刪除帳號。 |
+
+**關於 App 本身**：Android App 的密碼學不依賴任何第三方套件——ADB 配對（SPAKE25519）、連線憑證（X.509／RSA）、端對端加密（HKDF-SHA256 + AES-256-GCM）全部以 Android 內建加密或自研 clean-room Kotlin 實作完成（`AdbClient.kt`、`Spake25519.kt`、`X509Gen.kt`、`E2eeCrypto.kt`）。正式版 APK 以 R8 全模式壓縮、混淆並重新打包，降低被反編譯與分析的難度。
 
 完整的威脅模型和限制請看 [SECURITY.md](SECURITY.md)。
 
