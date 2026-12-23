@@ -304,6 +304,7 @@ class MultiUserAuth:
                     mcp_slug TEXT NOT NULL UNIQUE,
                     mcp_slug_expires_at INTEGER NOT NULL DEFAULT 0,
                     last_device_switch_at INTEGER NOT NULL DEFAULT 0,
+                    active_delete_cooldown_at INTEGER NOT NULL DEFAULT 0,
                     created_at INTEGER NOT NULL,
                     updated_at INTEGER NOT NULL
                 );
@@ -400,6 +401,8 @@ class MultiUserAuth:
                 c.execute("ALTER TABLE users ADD COLUMN mcp_slug_expires_at INTEGER NOT NULL DEFAULT 0")
             if "last_device_switch_at" not in cols:
                 c.execute("ALTER TABLE users ADD COLUMN last_device_switch_at INTEGER NOT NULL DEFAULT 0")
+            if "active_delete_cooldown_at" not in cols:
+                c.execute("ALTER TABLE users ADD COLUMN active_delete_cooldown_at INTEGER NOT NULL DEFAULT 0")
             dev_cols = {r[1] for r in c.execute("PRAGMA table_info(devices)").fetchall()}
             if "is_active" not in dev_cols:
                 c.execute("ALTER TABLE devices ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1")
@@ -586,7 +589,7 @@ class MultiUserAuth:
                 (clean_dev_id, uid, safe_dev_name, tok_sha, now, now),
             )
             self._audit(uid, "register_and_paired", ip, f"{clean_dev_id}:{safe_dev_name}")
-        await self.mailer.send_login_notification(
+        await self._send_login_notification_safe(
             row["email"], method="Android App 註冊並自動配對", ip=ip,
             user_agent=user_agent, device_name=safe_dev_name,
         )
@@ -642,10 +645,24 @@ class MultiUserAuth:
             self.record_failure(key)
             raise PermissionError("password_required: 綁定新的驗證因子須輸入目前密碼")
 
-    def verify_totp_setup(self, user_id: str, totp_code: str, password: str = "", ip: str = "") -> dict:
+    async def _send_login_notification_safe(self, *args, **kwargs) -> None:
+        try:
+            await self.mailer.send_login_notification(*args, **kwargs)
+        except Exception as exc:
+            log.warning("login notification email failed (non-fatal): %s", exc)
+
+    def verify_totp_setup(self, user_id: str, totp_code: str, password: str = "", ip: str = "",
+                          passkey_assertion: dict | None = None) -> dict:
         self.consume_rate_limit(f"totp_verify:{user_id}", limit=5, window=300.0)
         with self._lock:
             self._require_current_password_locked(user_id, password)
+            pk_cnt = self._conn.execute(
+                "SELECT COUNT(*) AS c FROM passkeys WHERE user_id = ?", (user_id,)
+            ).fetchone()["c"]
+            if pk_cnt > 0:
+                if not isinstance(passkey_assertion, dict):
+                    raise PermissionError("passkey_required: 帳號已綁定硬體 Passkey，新增軟體金鑰須觸碰硬體金鑰驗證")
+                self._verify_user_passkey_locked(user_id, passkey_assertion, purpose="add_totp", context_id="")
             u = self._conn.execute("SELECT pending_totp_enc, totp_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
             if u is None:
                 raise ValueError("帳號不存在")
@@ -777,20 +794,24 @@ class MultiUserAuth:
         self.check_rate_limit(f"login_acct:{norm_email}", limit=50, window=3600.0)
 
         with self._lock:
-            user = self._conn.execute("SELECT * FROM users WHERE email = ?", (norm_email,)).fetchone()
-            if user is None:
-                verify_password(password, None)
+            row = self._conn.execute("SELECT * FROM users WHERE email = ?", (norm_email,)).fetchone()
+            user = dict(row) if row is not None else None
+        # Run CPU-intensive scrypt outside self._lock so concurrent DB operations never stall.
+        if user is None:
+            verify_password(password, None)
+            with self._lock:
                 self.record_failure(f"login_ip:{ip}")
                 self.record_failure(f"login_acct_ip:{norm_email}:{ip}")
                 self.record_failure(f"login_acct:{norm_email}")
-                raise PermissionError("帳號或密碼錯誤")
-            if not verify_password(password, user["password_hash"]):
+            raise PermissionError("帳號或密碼錯誤")
+        if not verify_password(password, user["password_hash"]):
+            with self._lock:
                 self.record_failure(f"login_ip:{ip}")
                 self.record_failure(f"login_acct_ip:{norm_email}:{ip}")
                 self.record_failure(f"login_acct:{norm_email}")
                 self._audit(user["id"], "login_failed_pw", ip)
-                raise PermissionError("帳號或密碼錯誤")
-            return dict(user)
+            raise PermissionError("帳號或密碼錯誤")
+        return user
 
     def _user_bound_keys(self, user_id: str) -> tuple[bool, list[str]]:
         """Returns (totp_enabled, hardware_passkey_cred_ids)."""
@@ -869,7 +890,7 @@ class MultiUserAuth:
 
     async def login_web(self, email: str, password: str, totp_code: str = "",
                         ip: str = "", user_agent: str = "") -> dict:
-        user = self._authenticate_password(email, password, ip)
+        user = await asyncio.to_thread(self._authenticate_password, email, password, ip)
         need_totp, cred_ids = self._user_bound_keys(user["id"])
         need_pk = bool(cred_ids)
         if need_pk or (need_totp and not re.sub(r"[\s\-]", "", totp_code or "")):
@@ -885,7 +906,7 @@ class MultiUserAuth:
         sess, csrf = self.issue_web_session(user["id"])
         method_label = f"Email + 密碼{method_suffix}"
         self._audit(user["id"], "login_web", ip, method_label)
-        await self.mailer.send_login_notification(
+        await self._send_login_notification_safe(
             user["email"], method=method_label, ip=ip, user_agent=user_agent
         )
         return {"session": sess, "csrf_token": csrf, "account": self.account_summary(user["id"])}
@@ -914,7 +935,7 @@ class MultiUserAuth:
             method_label = f"Email + 密碼 + {suffix}" if suffix else "Email + 密碼"
             self._audit(uid, "login_web", ip, method_label)
         sess, csrf = self.issue_web_session(uid)
-        await self.mailer.send_login_notification(
+        await self._send_login_notification_safe(
             user["email"], method=method_label, ip=ip, user_agent=user_agent
         )
         return {"session": sess, "csrf_token": csrf, "account": self.account_summary(uid)}
@@ -1110,7 +1131,11 @@ class MultiUserAuth:
         ids = {r["device_id"] for r in rows}
         if len(ids) < limit:
             now = int(time.time())
-            del_at = int(self._active_delete_cooldown.get(user_id, 0))
+            row_del = self._conn.execute(
+                "SELECT active_delete_cooldown_at FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+            db_del_at = int(row_del["active_delete_cooldown_at"] or 0) if row_del is not None else 0
+            del_at = max(db_del_at, int(self._active_delete_cooldown.get(user_id, 0)))
             in_del_cooldown = del_at > 0 and (del_at + get_device_switch_cooldown_seconds() > now)
             if not in_del_cooldown:
                 # Auto-fill open slots from standby devices so a user is never stuck with 0 active phones
@@ -1147,7 +1172,7 @@ class MultiUserAuth:
                     fresh["plan"], int(fresh["subscription_expires_at"]), 0, now
                 )
                 cooldown_exempt = pro_active
-                del_at = int(self._active_delete_cooldown.get(user_id, 0))
+                del_at = max(int(fresh["active_delete_cooldown_at"] or 0), int(self._active_delete_cooldown.get(user_id, 0)))
                 in_cooldown = (not cooldown_exempt) and del_at > 0 and (del_at + get_device_switch_cooldown_seconds() > now)
                 existing = self._conn.execute(
                     "SELECT device_id, is_active FROM devices WHERE user_id = ? AND device_id = ?",
@@ -1181,7 +1206,7 @@ class MultiUserAuth:
             email = fresh["email"]
             mcp_slug = fresh["mcp_slug"]
 
-        await self.mailer.send_login_notification(
+        await self._send_login_notification_safe(
             email, method=method_label, ip=ip,
             user_agent=user_agent, device_name=safe_dev_name,
         )
@@ -1208,7 +1233,7 @@ class MultiUserAuth:
         if len(clean_dev_id) < 6:
             raise ValueError("device_id 無效")
         safe_dev_name = clean_device_name(device_name)
-        user = self._authenticate_password(email, password, ip)
+        user = await asyncio.to_thread(self._authenticate_password, email, password, ip)
         need_totp, cred_ids = self._user_bound_keys(user["id"])
         need_pk = bool(cred_ids)
         if need_pk or (need_totp and not re.sub(r"[\s\-]", "", totp_code or "")):
@@ -1326,11 +1351,14 @@ class MultiUserAuth:
                     self._conn.execute("COMMIT")
                     return self.account_summary(user_id, current_device_id=current_device_id), []
 
-                # Only enforce switch cooldown when swapping out an occupied slot;
-                # if an open slot exists (len(active_ids) < max_dev), allow activating immediately.
+                # Enforce switch cooldown when swapping out an occupied slot OR while an active-device
+                # deletion cooldown is active (prevents delete + manual switch bypass).
                 needs_swap = len(active_ids) >= max_dev
-                if needs_swap and not cooldown_exempt and cooldown_until > now:
-                    rem = cooldown_until - now
+                del_at = max(int(u["active_delete_cooldown_at"] or 0), int(self._active_delete_cooldown.get(user_id, 0)))
+                del_until = 0 if cooldown_exempt else (del_at + get_device_switch_cooldown_seconds() if del_at > 0 else 0)
+                eff_until = max(cooldown_until, del_until)
+                if (needs_swap or del_until > now) and not cooldown_exempt and eff_until > now:
+                    rem = eff_until - now
                     mins = max(1, (rem + 59) // 60)
                     self._conn.execute("ROLLBACK")
                     raise CooldownError(
@@ -1370,9 +1398,16 @@ class MultiUserAuth:
                 )
                 if needs_swap and not cooldown_exempt:
                     self._conn.execute(
-                        "UPDATE users SET last_device_switch_at = ?, updated_at = ? WHERE id = ?",
+                        "UPDATE users SET last_device_switch_at = ?, active_delete_cooldown_at = 0, updated_at = ? WHERE id = ?",
                         (now, now, user_id),
                     )
+                    self._active_delete_cooldown.pop(user_id, None)
+                elif del_at > 0:
+                    self._conn.execute(
+                        "UPDATE users SET active_delete_cooldown_at = 0, updated_at = ? WHERE id = ?",
+                        (now, user_id),
+                    )
+                    self._active_delete_cooldown.pop(user_id, None)
                 self._conn.execute("COMMIT")
             except Exception:
                 if self._conn.in_transaction:
@@ -1421,8 +1456,8 @@ class MultiUserAuth:
                         if not cooldown_exempt:
                             self._active_delete_cooldown[user_id] = now
                             self._conn.execute(
-                                "UPDATE users SET last_device_switch_at = ?, updated_at = ? WHERE id = ?",
-                                (now, now, user_id),
+                                "UPDATE users SET last_device_switch_at = ?, active_delete_cooldown_at = ?, updated_at = ? WHERE id = ?",
+                                (now, now, now, user_id),
                             )
                 self._conn.execute("COMMIT")
             except Exception:
@@ -1531,7 +1566,7 @@ class MultiUserAuth:
             sess, csrf = self.issue_web_session(bound["id"])
             method_label = f"{provider.capitalize()} 綁定登入"
             self._audit(bound["id"], f"login_social:{provider}", ip, method_label)
-            await self.mailer.send_login_notification(bound["email"], method=method_label, ip=ip)
+            await self._send_login_notification_safe(bound["email"], method=method_label, ip=ip)
             return {"action": "logged_in", "session": sess, "csrf_token": csrf, "account": self.account_summary(bound["id"])}
         return self._issue_login_mfa_challenge(
             bound["id"], "social", need_totp, cred_ids, extra={"prv": provider}
@@ -1564,7 +1599,7 @@ class MultiUserAuth:
             self._audit(uid, f"login_social:{provider}", ip, method_label)
 
         sess, csrf = self.issue_web_session(uid)
-        await self.mailer.send_login_notification(
+        await self._send_login_notification_safe(
             user["email"], method=method_label, ip=ip, user_agent=user_agent
         )
         return {"session": sess, "csrf_token": csrf, "account": self.account_summary(uid)}
@@ -1948,6 +1983,22 @@ class MultiUserAuth:
             self._audit(user_id, "mcp_link_updated", ip, f"days={days}:rotate={rotate}")
         return self.account_summary(user_id)
 
+    def extend_mcp_client_token(self, user_id: str, token_sha256: str,
+                                ttl_days: int | float | str | None = 0, ip: str = "") -> dict:
+        now = int(time.time())
+        with self._lock:
+            plus_active, _, _ = self._user_plan_limits_locked(user_id, now)
+            days = normalize_grant_days(ttl_days, is_plus=plus_active)
+            exp = 0 if days == 0 else (now + int(round(days * 86400)))
+            cur = self._conn.execute(
+                "UPDATE mcp_client_tokens SET expires_at = ? WHERE user_id = ? AND token_sha256 = ?",
+                (exp, user_id, token_sha256),
+            )
+            if cur.rowcount == 0:
+                raise ValueError("找不到指定權杖")
+            self._audit(user_id, "mcp_token_extended", ip, f"{token_sha256[:8]}:{days}d")
+        return self.account_summary(user_id)
+
     def revoke_mcp_client_token(self, user_id: str, token_sha256: str, ip: str = "") -> None:
         with self._lock:
             self._conn.execute(
@@ -2076,10 +2127,13 @@ class MultiUserAuth:
                 grant_exp = int(row["expires_at"])
                 if grant_exp > 0 and grant_exp <= now:
                     return None
+                tok_exp = int(obj.get("exp") or 0)
+                exp_candidates = [t for t in (tok_exp, grant_exp) if t > 0]
                 return {
                     "user_id": row["user_id"], "mcp_slug": row["mcp_slug"],
                     "mcp_slug_expires_at": int(row["mcp_slug_expires_at"] or 0),
                     "caller": f"oauth:{obj['gid'][:8]}",
+                    "expires_at": min(exp_candidates) if exp_candidates else 0,
                 }
 
         tok_sha = hashlib.sha256(tok.encode("utf-8")).hexdigest()
@@ -2098,6 +2152,7 @@ class MultiUserAuth:
                     "user_id": row["user_id"], "mcp_slug": row["mcp_slug"],
                     "mcp_slug_expires_at": int(row["mcp_slug_expires_at"] or 0),
                     "caller": f"token:{tok_sha[:8]}",
+                    "expires_at": tok_exp,
                 }
 
         # Also support tokens generated locally on one of the user's connected phones

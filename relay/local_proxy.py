@@ -351,7 +351,16 @@ class LocalE2eeProxy:
         scrub_otp = plain.get("otp_visible") is not True and needs_otp_scrub(tool, args, plain.get("result"))
         result = sanitize_untrusted_data(plain.get("result"), scrub_otp=scrub_otp)
         # A list goes back as {"items": [...]}, as on the relays, so an empty list still reads as "nothing found".
-        return {"items": result} if isinstance(result, list) else result
+        out = {"items": result} if isinstance(result, list) else (dict(result) if isinstance(result, dict) else {"result": result})
+        dev_name = reply.get("device_name")
+        if not dev_name:
+            for d in self.devices:
+                if d.get("device_id") == dev_id and d.get("device_name"):
+                    dev_name = d["device_name"]
+                    break
+        if isinstance(dev_name, str) and dev_name:
+            out["_device"] = dev_name
+        return out
 
     def _register_tools(self) -> None:
         server = self.mcp
@@ -431,14 +440,22 @@ class LocalE2eeProxy:
 
         @mcp.tool()
         async def screenshot(
-            max_width: int = 540,
+            max_width: int = 480,
             crop: str | None = None,
             grid: int = 0,
             force: bool = False,
             device: str | None = None,
         ):
             """LAST RESORT visual capture (E2EE). Prefer read_screen first."""
-            dev_key = device or (self.devices[0]["device_id"] if self.devices else "default")
+            dev_key = None
+            if device:
+                sel = device.strip().lower()
+                for d in self.devices:
+                    if d.get("device_id") == device.strip() or str(d.get("device_name", "")).lower() == sel:
+                        dev_key = d.get("device_id")
+                        break
+            if not dev_key:
+                dev_key = device or (self.devices[0]["device_id"] if self.devices else "default")
             safe_crop = (crop or "").strip()[:64]
             safe_grid = max(0, min(int(grid), 20))
             shot_key = (safe_crop, safe_grid)
@@ -607,6 +624,10 @@ def main() -> None:
     if args.check:
         async def _check() -> None:
             await proxy.wait_connected(timeout=15.0)
+            # Wait briefly for the initial `devices` frame from the relay before checking.
+            wait_end = time.monotonic() + 2.0
+            while not proxy.devices and time.monotonic() < wait_end:
+                await asyncio.sleep(0.05)
             print(f"Connected to: {ws_url}")
             print(f"E2EE Key FP:  {cipher.fingerprint}")
             print(f"Devices:      {json.dumps(proxy.devices, ensure_ascii=False)}")

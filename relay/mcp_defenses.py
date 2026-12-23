@@ -211,7 +211,7 @@ _BIDI_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\x00]")
 # A code-like number. Not the coordinates read_screen appends ("@871,1650"), which must stay usable.
 _OTP_DIGITS_RE = re.compile(
     r"(?<![\d@])(?<!@\d,)(?<!@\d\d,)(?<!@\d\d\d,)(?<!@\d\d\d\d,)(?<!@\d\d\d\d\d,)"
-    r"(?:\d{4,10}|\d{3}[\s\-]\d{3,4}|(?:\d[\s\-]){3,7}\d|(?:\d{2}[\s\-]){2,3}\d{2}|[A-Za-z]{1,3}[\-\s]?\d{4,8})(?!\d)"
+    r"(?:\d{4,8}|\d{3}[\s\-]\d{3,4}|(?:\d[\s\-]){3,7}\d|(?:\d{2}[\s\-]){2,3}\d{2}|[A-Za-z]{1,3}[\-\s]?\d{4,8})(?!\d)"
 )
 OTP_MASK = "[REDACTED-OTP]"
 # Precision OTP keywords: avoids over-matching generic "code"/"pin" in order or logistics notifications.
@@ -257,7 +257,7 @@ def validate_safe_external_url(url: str, allow_http: bool = False) -> None:
     if u.username is not None or u.password is not None:
         raise ValueError("URL userinfo is not allowed")
     host = u.hostname.lower().strip("[]").rstrip(".")
-    if not host or host in ("localhost", "metadata.google.internal", "metadata") or host.endswith((".local", ".internal")):
+    if not host or host in ("localhost", "metadata.google.internal", "metadata") or host.endswith((".localhost", ".local", ".internal")):
         raise ValueError("internal host is blocked (SSRF protection)")
     try:
         ip = ipaddress.ip_address(host)
@@ -334,7 +334,7 @@ def _sanitize_nested_steps(steps, _depth: int = 0) -> list:
                 if stype == "go_to" and k == "uri" and val.lower().startswith("tg://"):
                     _validate_tg_uri(val)
                 elif stype == "install_apk" and k == "uri" and val.lower().startswith("content://"):
-                    if len(val) > 2048 or any(ord(c) < 32 or ord(c) == 127 for c in val):
+                    if len(val) > 2048 or "\\" in val or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in val):
                         raise ValueError("invalid content:// URI")
                 else:
                     validate_safe_external_url(val, allow_http=(stype in ("open_url", "go_to")))
@@ -371,7 +371,7 @@ def enforce_argument_firewall(tool: str, args: dict, _depth: int = 0) -> dict:
         apk_uri = clean_args.get("uri")
         if isinstance(apk_uri, str) and apk_uri:
             if apk_uri.lower().startswith("content://"):
-                if len(apk_uri) > 2048 or any(ord(c) < 32 or ord(c) == 127 for c in apk_uri):
+                if len(apk_uri) > 2048 or "\\" in apk_uri or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in apk_uri):
                     raise ValueError("invalid content:// URI")
             else:
                 validate_safe_external_url(apk_uri, allow_http=False)
@@ -386,7 +386,7 @@ def enforce_argument_firewall(tool: str, args: dict, _depth: int = 0) -> dict:
     return clean_args
 
 
-_OTP_INSPECT_KEYS = ("title", "text", "body", "subText", "bigText", "message", "content", "snippet", "lines")
+_OTP_INSPECT_KEYS = ("title", "text", "body", "subText", "bigText", "message", "content", "snippet", "lines", "candidates", "header", "subject")
 _OTP_SKIP_REDACT_KEYS = frozenset({"key", "id", "device_id", "evt_id", "package", "package_name", "pkg", "uri", "_device",
                                    "next_cursor", "cursor", "from", "to", "time", "timezone"})
 
@@ -509,11 +509,11 @@ def sanitize_untrusted_data(obj, scrub_otp: bool = False):
 
 def needs_otp_scrub(tool: str, args: dict, result) -> bool:
     """Same rule as the TypeScript relays: reading tools, multi-step calls, and anything carrying screen text."""
-    if tool in OTP_SCRUB_TOOLS or tool in ("batch_actions", "run_script"):
+    if tool in OTP_SCRUB_TOOLS or tool in ("batch_actions", "run_script", "click_text", "read_list"):
         return True
     if isinstance(args, dict) and (args.get("return_screen") or args.get("screen_text")):
         return True
-    return isinstance(result, dict) and any(k in result for k in ("screen", "screen_text", "steps", "nodes"))
+    return isinstance(result, dict) and any(k in result for k in ("screen", "screen_text", "steps", "nodes", "candidates", "lines"))
 
 
 def register_extended_phone_tools(
@@ -667,7 +667,7 @@ def register_extended_phone_tools(
         )
 
     @_tool
-    async def list_apps(device: str | None = None) -> list:
+    async def list_apps(device: str | None = None) -> dict:
         """List launchable installed apps on the phone (name & package)."""
         return await call_phone("list_apps", device=device)
 
@@ -686,7 +686,7 @@ def register_extended_phone_tools(
     # ---- Files, Media, Contacts, Location, Clipboard ----
 
     @_tool
-    async def list_files(kind: str = "photos", limit: int = 20, device: str | None = None) -> list:
+    async def list_files(kind: str = "photos", limit: int = 20, device: str | None = None) -> dict:
         """List recent files on the phone (kind: photos, screenshots, downloads, videos, audio, documents)."""
         return await call_phone("list_files", {"kind": kind, "limit": max(1, min(int(limit), 200))}, device=device)
 
@@ -719,12 +719,12 @@ def register_extended_phone_tools(
         return await call_phone("get_location", device=device)
 
     @_tool
-    async def search_contacts(query: str, limit: int = 10, device: str | None = None) -> list:
+    async def search_contacts(query: str, limit: int = 10, device: str | None = None) -> dict:
         """Search contacts by name or phone number."""
         return await call_phone("search_contacts", {"query": query, "limit": max(1, min(int(limit), 50))}, device=device)
 
     @_tool
-    async def call_log(limit: int = 20, device: str | None = None) -> list:
+    async def call_log(limit: int = 20, device: str | None = None) -> dict:
         """Read recent call log entries."""
         return await call_phone("call_log", {"limit": max(1, min(int(limit), 200))}, device=device)
 
@@ -747,7 +747,7 @@ def register_extended_phone_tools(
     # ---- Calendar, Alarms, Timers, System Controls & Sensors ----
 
     @_tool
-    async def list_events(days: int = 7, query: str = "", device: str | None = None) -> list:
+    async def list_events(days: int = 7, query: str = "", device: str | None = None) -> dict:
         """List upcoming calendar events."""
         return await call_phone("list_events", {"days": max(1, min(int(days), 365)), "query": query}, device=device)
 
@@ -821,7 +821,7 @@ def register_extended_phone_tools(
         return await call_phone("network_info", device=device)
 
     @_tool
-    async def app_traffic(hours: int = 24, limit: int = 15, device: str | None = None) -> list:
+    async def app_traffic(hours: int = 24, limit: int = 15, device: str | None = None) -> dict:
         """Inspect per-app network traffic usage."""
         return await call_phone("app_traffic", {"hours": max(1, min(int(hours), 720)), "limit": max(1, min(int(limit), 50))}, device=device)
 
@@ -856,7 +856,7 @@ def register_extended_phone_tools(
         return await call_phone("reboot", device=device)
 
     @_tool
-    async def get_action_log(limit: int = 30, device: str | None = None) -> list:
+    async def get_action_log(limit: int = 30, device: str | None = None) -> dict:
         """Read recent on-phone redacted AI action audit log."""
         return await call_phone("get_action_log", {"limit": max(1, min(int(limit), 300))}, device=device)
 
@@ -868,7 +868,7 @@ def register_extended_phone_tools(
         return await call_phone("save_script", {"name": name, "steps": steps, "note": note}, device=device)
 
     @_tool
-    async def list_scripts(device: str | None = None) -> list:
+    async def list_scripts(device: str | None = None) -> dict:
         """List saved automation scripts on the phone."""
         return await call_phone("list_scripts", device=device)
 
@@ -899,7 +899,7 @@ def register_extended_phone_tools(
         )
 
     @_tool
-    async def list_schedules(device: str | None = None) -> list:
+    async def list_schedules(device: str | None = None) -> dict:
         """List scheduled scripts."""
         return await call_phone("list_schedules", device=device)
 

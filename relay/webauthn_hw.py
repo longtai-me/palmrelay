@@ -134,7 +134,10 @@ def _cbor_item(buf: memoryview, pos: int, depth: int, max_depth: int) -> tuple[o
         for _ in range(n):
             k, pos = _cbor_item(buf, pos, depth + 1, max_depth)
             v, pos = _cbor_item(buf, pos, depth + 1, max_depth)
-            mp[k] = v
+            try:
+                mp[k] = v
+            except TypeError as exc:
+                raise ValueError("CBOR map key is not hashable") from exc
         return mp, pos
     if major == 7:
         if info == 20:
@@ -225,8 +228,11 @@ def verify_attestation_chain(x5c_ders: list[bytes], trusted_roots: list[x509.Cer
         if bc.ca:
             raise ValueError("attestation leaf certificate must not be a CA")
     except x509.ExtensionNotFound:
-        pass
+        if fmt == "packed":
+            raise ValueError("packed attestation leaf certificate missing BasicConstraints(CA=false)")
     if fmt == "packed":
+        if leaf.version != x509.Version.v3:
+            raise ValueError("packed attestation leaf certificate must be X.509 v3")
         ous = [attr.value for attr in leaf.subject.get_attributes_for_oid(x509.NameOID.ORGANIZATIONAL_UNIT_NAME)]
         if "Authenticator Attestation" not in ous:
             raise ValueError("packed attestation leaf certificate missing OU=Authenticator Attestation")
@@ -363,6 +369,8 @@ class HardwareWebAuthn:
         att_obj_bytes = b64u_decode(resp.get("attestationObject", ""))
 
         client_data = json.loads(client_data_bytes.decode("utf-8"))
+        if not isinstance(client_data, dict):
+            raise ValueError("clientDataJSON must be an object")
         if client_data.get("type") != "webauthn.create":
             raise ValueError("unexpected clientData type")
         if client_data.get("origin") not in self.allowed_origins:
@@ -471,6 +479,8 @@ class HardwareWebAuthn:
         sig = b64u_decode(resp.get("signature", ""))
 
         client_data = json.loads(client_data_bytes.decode("utf-8"))
+        if not isinstance(client_data, dict):
+            raise ValueError("clientDataJSON must be an object")
         if client_data.get("type") != "webauthn.get":
             raise ValueError("unexpected clientData type")
         if client_data.get("origin") not in self.allowed_origins:

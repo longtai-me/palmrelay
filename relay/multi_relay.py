@@ -75,6 +75,8 @@ class UserRuntime:
     e2ee_events: collections.deque = dataclasses.field(default_factory=lambda: collections.deque(maxlen=200))
     e2ee_event_seq: int = 0
     e2ee_calls: collections.deque = dataclasses.field(default_factory=collections.deque)
+    e2ee_event_polls: collections.deque = dataclasses.field(default_factory=collections.deque)
+    event_waiters: int = 0
     tool_calls: collections.deque = dataclasses.field(default_factory=collections.deque)
     risky_calls: collections.deque = dataclasses.field(default_factory=collections.deque)
     window_start: float = 0.0   # rolling 24-hour usage window, opened by the first call (0 = none open)
@@ -86,8 +88,7 @@ def _env_int(name: str, default: int) -> int:
     return int(raw) if raw.lstrip("-").isdigit() else default
 
 
-# Same defaults as the official relay's Free plan (relay-worker free_tier.ts / plans.ts), so a self-hosted relay
-# behaves like the official service out of the box. An operator can change or turn off each one in .env.
+# Configurable self-hosted relay defaults (override or set to 0 in .env to disable).
 DAILY_TOOL_CALLS = max(0, _env_int("DAILY_TOOL_CALLS", 6000))          # per account per 24-hour window; 0 = no limit
 USAGE_WINDOW_SECONDS = 24 * 3600   # like AI chat apps: the window opens with the first call, the allowance returns 24 h later
 
@@ -401,7 +402,8 @@ class MultiRelayServer:
                         acct_info = self.auth.account_summary(uid, current_device_id=dev_id)
                         max_ai = int(acct_info.get("max_ai_grants", 1))
                         oauth_used = len(acct_info.get("oauth_grants") or [])
-                        allowed_phone_tokens = max(0, max_ai - oauth_used)
+                        tok_used = len(acct_info.get("client_tokens") or [])
+                        allowed_phone_tokens = max(0, max_ai - oauth_used - tok_used)
                     except Exception:
                         allowed_phone_tokens = 1
                     conn.client_hashes = set(valid_hs[:allowed_phone_tokens])
@@ -521,9 +523,11 @@ class MultiRelayServer:
         possessing the decryption key.
         """
         proxied = self._verify_internal_proxy({k.lower(): v for k, v in ws.headers.items()}, expected_kind="e2ee")
+        expires_at = 0
         if proxied is not None:
             uid = str(proxied.get("user_id") or "")
             caller = str(proxied.get("caller") or "local-e2ee-proxy")
+            expires_at = int(proxied.get("expires_at") or 0)
             if not uid:
                 await ws.close(code=4401)
                 return
@@ -545,6 +549,14 @@ class MultiRelayServer:
 
             uid = resolved["user_id"]
             caller = str(resolved.get("caller") or "local-e2ee-proxy")
+            cand_exps = [
+                int(x) for x in (resolved.get("expires_at"), resolved.get("mcp_slug_expires_at"))
+                if x and int(x) > 0
+            ]
+            expires_at = min(cand_exps) if cand_exps else 0
+        if expires_at > 0 and time.time() >= expires_at:
+            await ws.close(code=4401)
+            return
         rt = self._runtime(uid)
         if len(rt.e2ee_proxies) >= 8:
             await ws.close(code=4429)
@@ -583,6 +595,21 @@ class MultiRelayServer:
 
             try:
                 conn = self._select_device(rt, device_sel)
+            except Exception as e:
+                await self._safe_ws_send(ws, json.dumps({
+                    "type": "e2ee_err", "id": client_req_id, "error": str(e),
+                }, ensure_ascii=False))
+                return
+
+            if conn.paused:
+                await self._safe_ws_send(ws, json.dumps({
+                    "type": "e2ee_err", "id": client_req_id,
+                    "error": "The phone is paused: every remote action is refused until the owner resumes it. / 手機已暫停 AI 存取",
+                }, ensure_ascii=False))
+                return
+
+            try:
+                self._charge_daily_call(rt)
             except Exception as e:
                 await self._safe_ws_send(ws, json.dumps({
                     "type": "e2ee_err", "id": client_req_id, "error": str(e),
@@ -632,6 +659,7 @@ class MultiRelayServer:
                     "type": "e2ee_res",
                     "id": client_req_id,
                     "device_id": conn.device_id,
+                    "device_name": conn.device_name,
                     "iv": reply["iv"],
                     "ct": reply["ct"],
                 }, ensure_ascii=False))
@@ -649,6 +677,9 @@ class MultiRelayServer:
             }, ensure_ascii=False))
             while True:
                 raw = await ws.receive_text()
+                if expires_at > 0 and time.time() >= expires_at:
+                    await ws.close(code=4401)
+                    break
                 if len(raw) > 28_000_000:
                     continue
                 try:
@@ -666,12 +697,37 @@ class MultiRelayServer:
                         "devices": self._e2ee_device_list(rt),
                     }, ensure_ascii=False))
                 elif mtype == "get_e2ee_events":
+                    now_m = time.monotonic()
+                    while rt.e2ee_event_polls and now_m - rt.e2ee_event_polls[0] > 60.0:
+                        rt.e2ee_event_polls.popleft()
+                    if len(rt.e2ee_event_polls) >= 30:
+                        await self._safe_ws_send(ws, json.dumps({
+                            "type": "e2ee_events",
+                            "id": msg.get("id", ""),
+                            "events": [],
+                            "last_seq": rt.e2ee_event_seq,
+                            "error": "rate_limited",
+                        }, ensure_ascii=False))
+                        continue
+                    rt.e2ee_event_polls.append(now_m)
                     since = msg.get("since_seq", 0)
                     try:
                         since = int(since)
                     except (TypeError, ValueError):
                         since = 0
                     evs = [e for e in rt.e2ee_events if e["seq"] > since]
+                    if evs:
+                        try:
+                            self._charge_daily_call(rt)
+                        except Exception as e:
+                            await self._safe_ws_send(ws, json.dumps({
+                                "type": "e2ee_events",
+                                "id": msg.get("id", ""),
+                                "events": [],
+                                "last_seq": since,
+                                "error": str(e),
+                            }, ensure_ascii=False))
+                            continue
                     await self._safe_ws_send(ws, json.dumps({
                         "type": "e2ee_events",
                         "id": msg.get("id", ""),
@@ -735,6 +791,20 @@ class MultiRelayServer:
             raise ValueError(f"Several phones match \"{sel}\" ({names}); give the full name or the device_id. / 有多支手機名稱符合「{sel}」：{names}，請提供完整名稱或 device_id")
         raise ValueError(f"No online phone matches \"{sel}\". / 找不到已連線的手機：{sel}")
 
+    def _charge_daily_call(self, rt: UserRuntime) -> None:
+        if not DAILY_TOOL_CALLS:
+            return
+        wall = time.time()
+        _active_window(rt, wall)
+        if rt.window_count >= DAILY_TOOL_CALLS:
+            when = _fmt_reset(rt.window_start + USAGE_WINDOW_SECONDS)
+            raise RuntimeError(
+                f"Tool-call allowance used up ({DAILY_TOOL_CALLS} per 24 hours, counted from the first call of the window); "
+                f"it comes back at {when}. / 工具呼叫額度已用完（每 24 小時 {DAILY_TOOL_CALLS} 次，從這段時間的第一次呼叫起算），將於 {when} 恢復。")
+        if not rt.window_start:
+            rt.window_start = wall
+        rt.window_count += 1
+
     def _enforce_mcp_defenses(self, rt: UserRuntime, tool: str, args: dict) -> dict:
         now = time.monotonic()
         while rt.tool_calls and now - rt.tool_calls[0] > 60.0:
@@ -743,17 +813,8 @@ class MultiRelayServer:
             raise RuntimeError("Too many tool calls: the limit is 120 per minute. Try again shortly. / MCP 工具呼叫頻率超過每分鐘上限（120 次）")
         rt.tool_calls.append(now)
 
-        if DAILY_TOOL_CALLS and tool != "approve_client":
-            wall = time.time()
-            _active_window(rt, wall)
-            if rt.window_count >= DAILY_TOOL_CALLS:
-                when = _fmt_reset(rt.window_start + USAGE_WINDOW_SECONDS)
-                raise RuntimeError(
-                    f"Tool-call allowance used up ({DAILY_TOOL_CALLS} per 24 hours, counted from the first call of the window); "
-                    f"it comes back at {when}. / 工具呼叫額度已用完（每 24 小時 {DAILY_TOOL_CALLS} 次，從這段時間的第一次呼叫起算），將於 {when} 恢復。")
-            if not rt.window_start:
-                rt.window_start = wall
-            rt.window_count += 1
+        if tool != "approve_client":
+            self._charge_daily_call(rt)
 
         if tool in HIGH_RISK_TOOLS:
             while rt.risky_calls and now - rt.risky_calls[0] > 60.0:
@@ -885,7 +946,7 @@ class MultiRelayServer:
             )
 
         @_tool
-        async def screenshot(max_width: int = 540, crop: str | None = None,
+        async def screenshot(max_width: int = 480, crop: str | None = None,
                              grid: int = 0, force: bool = False,
                              device: str | None = None):
             """Capture a JPEG image of the current phone screen through accessibility (no screen-sharing prompt; protected apps and the lock screen are blocked)."""
@@ -1030,18 +1091,31 @@ class MultiRelayServer:
                         "手機端將「read」權限設為「事先詢問」，因此不自動背景推送通知；請改用 list_notifications 或將「讀取」改為「一律允許」"
                     )
                 raise RuntimeError("Reading notifications is turned off on the phone. / 手機端已關閉「read」權限群組")
+            now_m = time.monotonic()
+            while rt.tool_calls and now_m - rt.tool_calls[0] > 60.0:
+                rt.tool_calls.popleft()
+            if len(rt.tool_calls) >= 120:
+                raise RuntimeError("Too many tool calls: the limit is 120 per minute. Try again shortly. / MCP 工具呼叫頻率超過每分鐘上限（120 次）")
+            rt.tool_calls.append(now_m)
+            self._charge_daily_call(rt)
             deadline = time.monotonic() + max(0, min(wait_seconds, 60))
-            while True:
-                if not rt.devices or all(d.paused or not d.read_enabled or d.e2ee_only for d in rt.devices.values()):
-                    raise RuntimeError("The phone disconnected or reading was turned off. / 手機連線中斷或讀取權限已關閉")
-                new = [e for e in rt.events if e["seq"] > since_seq]
-                if new or time.monotonic() >= deadline:
-                    return {"events": new, "last_seq": rt.event_seq}
-                rt.event_signal.clear()
-                try:
-                    await asyncio.wait_for(rt.event_signal.wait(), max(0.1, deadline - time.monotonic()))
-                except asyncio.TimeoutError:
-                    pass
+            if wait_seconds > 0 and rt.event_waiters >= 16:
+                raise RuntimeError("Too many requests are waiting for events. Try again shortly. / 同時等待事件的請求過多，請稍後再試")
+            rt.event_waiters += 1
+            try:
+                while True:
+                    if not rt.devices or all(d.paused or not d.read_enabled or d.e2ee_only for d in rt.devices.values()):
+                        raise RuntimeError("The phone disconnected or reading was turned off. / 手機連線中斷或讀取權限已關閉")
+                    new = [e for e in rt.events if e["seq"] > since_seq]
+                    if new or time.monotonic() >= deadline:
+                        return {"events": new, "last_seq": rt.event_seq}
+                    rt.event_signal.clear()
+                    try:
+                        await asyncio.wait_for(rt.event_signal.wait(), max(0.1, deadline - time.monotonic()))
+                    except asyncio.TimeoutError:
+                        pass
+            finally:
+                rt.event_waiters = max(0, rt.event_waiters - 1)
 
     # ---------- HTTP Helpers ----------
 
@@ -1157,7 +1231,7 @@ class MultiRelayServer:
         extra = [
             (b"content-security-policy",
              b"default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; "
-             b"font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),
+             b"font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),
             (b"cache-control", cache_ctl),
         ]
         if method == "HEAD":
@@ -1421,25 +1495,54 @@ class MultiRelayServer:
         if method == "OPTIONS" and not path.startswith("/mcp") and not path.startswith("/u/"):
             return await self._send(send, 204, b"", b"text/plain", self._cors_headers(scope))
 
-        # 0a. Official Website (`GET /`), Docs (`GET /docs`), Static Assets (`GET /assets/*`), and Web Account Portal (`GET /console`)
-        if path == "/" and method in ("GET", "HEAD"):
-            if await self._serve_site_file(send, "index.html", b"text/html; charset=utf-8", method=method):
-                return
-            return await self._handle_web_portal(scope, send)
-
-        if path in ("/docs", "/docs/", "/docs.html") and method in ("GET", "HEAD"):
-            if await self._serve_site_file(send, "docs.html", b"text/html; charset=utf-8", method=method):
-                return
-            return await self._json(send, 404, {"error": "not_found"}, scope)
-
+        # 0a. Official Website (`GET /`), Docs & Public Pages, Static Assets (`GET /assets/*`), and Web Account Portal (`GET /console`)
         if path in ("/console", "/console/", "/portal") and method in ("GET", "HEAD"):
             return await self._handle_web_portal(scope, send)
+
+        if method in ("GET", "HEAD"):
+            site_pages = {
+                "/": ("index.html", b"text/html; charset=utf-8"),
+                "/docs": ("docs.html", b"text/html; charset=utf-8"),
+                "/docs/": ("docs.html", b"text/html; charset=utf-8"),
+                "/docs.html": ("docs.html", b"text/html; charset=utf-8"),
+                "/claude": ("claude.html", b"text/html; charset=utf-8"),
+                "/claude/": ("claude.html", b"text/html; charset=utf-8"),
+                "/compare": ("compare.html", b"text/html; charset=utf-8"),
+                "/compare/": ("compare.html", b"text/html; charset=utf-8"),
+                "/connect": ("connect.html", b"text/html; charset=utf-8"),
+                "/connect/": ("connect.html", b"text/html; charset=utf-8"),
+                "/trust": ("trust.html", b"text/html; charset=utf-8"),
+                "/trust/": ("trust.html", b"text/html; charset=utf-8"),
+                "/en": ("en/index.html", b"text/html; charset=utf-8"),
+                "/en/": ("en/index.html", b"text/html; charset=utf-8"),
+                "/en/docs": ("en/docs.html", b"text/html; charset=utf-8"),
+                "/en/docs/": ("en/docs.html", b"text/html; charset=utf-8"),
+                "/en/claude": ("en/claude.html", b"text/html; charset=utf-8"),
+                "/en/claude/": ("en/claude.html", b"text/html; charset=utf-8"),
+                "/en/compare": ("en/compare.html", b"text/html; charset=utf-8"),
+                "/en/compare/": ("en/compare.html", b"text/html; charset=utf-8"),
+                "/en/connect": ("en/connect.html", b"text/html; charset=utf-8"),
+                "/en/connect/": ("en/connect.html", b"text/html; charset=utf-8"),
+                "/en/trust": ("en/trust.html", b"text/html; charset=utf-8"),
+                "/en/trust/": ("en/trust.html", b"text/html; charset=utf-8"),
+                "/llms.txt": ("llms.txt", b"text/plain; charset=utf-8"),
+                "/sitemap.xml": ("sitemap.xml", b"application/xml; charset=utf-8"),
+            }
+            page_item = site_pages.get(path)
+            if page_item:
+                if await self._serve_site_file(send, page_item[0], page_item[1], method=method):
+                    return
+                if path == "/":
+                    return await self._handle_web_portal(scope, send)
+                return await self._json(send, 404, {"error": "not_found"}, scope)
 
         if path.startswith("/assets/") and method in ("GET", "HEAD"):
             asset_types = {
                 "/assets/styles.css": ("assets/styles.css", b"text/css; charset=utf-8"),
                 "/assets/site.js": ("assets/site.js", b"application/javascript; charset=utf-8"),
                 "/assets/favicon.svg": ("assets/favicon.svg", b"image/svg+xml"),
+                "/assets/og.png": ("assets/og.png", b"image/png"),
+                "/assets/mail-logo.png": ("assets/mail-logo.png", b"image/png"),
             }
             item = asset_types.get(path)
             if item and await self._serve_site_file(send, item[0], item[1], method=method, cache_ctl=b"public, max-age=300"):
@@ -1469,8 +1572,10 @@ class MultiRelayServer:
         if path == "/.well-known/oauth-protected-resource" or path.startswith("/.well-known/oauth-protected-resource/"):
             if method not in ("GET", "HEAD"):
                 return await self._json(send, 405, {"error": "method_not_allowed"}, scope, [(b"allow", b"GET, HEAD")])
+            suffix = path.removeprefix("/.well-known/oauth-protected-resource")
+            res_path = suffix if re.fullmatch(r"/u/[a-f0-9]{16,64}/mcp", suffix) else "/mcp"
             return await self._json(send, 200, {
-                "resource": f"{self.base_url}/mcp",
+                "resource": f"{self.base_url}{res_path}",
                 "authorization_servers": [self.base_url],
                 "bearer_methods_supported": ["header"],
                 "scopes_supported": ["phone"],
@@ -1624,6 +1729,9 @@ class MultiRelayServer:
             '<p id="a-pk-hint" class="muted"></p>'
             '<div id="a-pks"></div>'
             '<div class="actions"><button id="btn-bind-pk" class="sm" type="button">綁定硬體 Passkey</button></div>'
+            '<form id="bind-pk-form" class="subform" hidden>'
+            '<input id="pk-pw" type="password" placeholder="目前密碼（綁定新硬體金鑰須驗證）" required autocomplete="current-password">'
+            '<div class="actions"><button type="submit" class="sm">觸碰硬體金鑰並綁定</button></div></form>'
             '<hr class="divider">'
             '<p id="a-totp-info" class="muted"></p>'
             '<div class="actions">'
@@ -1631,8 +1739,9 @@ class MultiRelayServer:
             '<button id="btn-open-disable-totp" class="danger sm" type="button" hidden>解除 TOTP</button>'
             '<button id="btn-open-chpw" class="sec sm" type="button">變更密碼</button></div>'
             '<div id="totp-box" class="subform" hidden>'
-            '<p class="muted">將密鑰加入驗證器後輸入 6 位數驗證碼：</p>'
+            '<p class="muted">將密鑰加入驗證器後輸入目前密碼與 6 位數驗證碼：</p>'
             '<pre id="t-secret"></pre>'
+            '<input id="t-pw" type="password" placeholder="目前密碼" required autocomplete="current-password">'
             '<div class="otp-wrap"><input id="t-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" aria-label="6 位數 TOTP 驗證碼"></div>'
             '<div class="actions"><button id="btn-verify-totp" class="sm" type="button">啟用 TOTP</button></div></div>'
             '<form id="disable-totp-form" class="subform" hidden>'
@@ -1647,8 +1756,6 @@ class MultiRelayServer:
             '<div class="card"><h2>方案與帳號</h2>'
             '<p id="s-official"></p><p id="s-slots" class="muted"></p><p id="s-lite" class="muted"></p>'
             '<div class="actions">'
-            '<a href="https://play.google.com/store/account/subscriptions?package=org.palmrelay" target="_blank" rel="noopener noreferrer">'
-            '<button class="sec sm" type="button">管理訂閱</button></a>'
             '<button id="btn-open-del-acct" class="danger sm" type="button">永久刪除帳號</button></div>'
             '<form id="del-acct-form" class="subform" hidden>'
             '<p class="muted">此操作無法復原，將清除所有裝置、授權與帳號資料。</p>'
@@ -1778,8 +1885,10 @@ class MultiRelayServer:
             "$('reg-step2').hidden=true;msg('註冊成功！現在可以直接於上方用 Email + 密碼登入。');}catch(err){msg(err.message);}});"
             "$('btn-setup-totp').addEventListener('click',async()=>{try{const r=await api('POST','/account/totp/setup');"
             "$('t-secret').textContent=r.totp_secret;$('totp-box').hidden=false;msg('請加入驗證器並輸入 6 碼完成綁定');}catch(e){msg(e.message);}});"
-            "$('btn-verify-totp').addEventListener('click',async()=>{try{const a=await api('POST','/account/totp/verify',{totp_code:$('t-code').value,password:prompt('請輸入目前密碼以啟用 TOTP')||''});"
-            "$('totp-box').hidden=true;$('t-code').value='';renderAccount(a);msg('已啟用軟體金鑰（TOTP）！');}catch(e){msg(e.message);}});"
+            "$('btn-verify-totp').addEventListener('click',async()=>{try{const payload={totp_code:$('t-code').value,password:$('t-pw').value};"
+            "if(HAS_PK)payload.passkey_assertion=await stepupPk('add_totp','');"
+            "const a=await api('POST','/account/totp/verify',payload);"
+            "$('totp-box').hidden=true;$('t-code').value='';$('t-pw').value='';renderAccount(a);msg('已啟用軟體金鑰（TOTP）！');}catch(e){msg(e.message);}});"
             "$('btn-open-disable-totp').addEventListener('click',()=>{$('disable-totp-form').hidden=!$('disable-totp-form').hidden;});"
             "$('disable-totp-form').addEventListener('submit',async e=>{e.preventDefault();try{"
             "const payload={password:$('dt-pw').value,totp_code:$('dt-code').value};"
@@ -1817,17 +1926,18 @@ class MultiRelayServer:
             "$('a-pk-sw').addEventListener('change',async()=>{const next=$('a-pk-sw').checked;try{"
             "const payload={passkey_replace_allow:next};if(!next&&HAS_PK)payload.passkey_assertion=await stepupPk('passkey_policy','disable');"
             "renderAccount(await api('PATCH','/account/passkey-policy',payload));msg('已更新設定');}catch(e){$('a-pk-sw').checked=!next;msg(e.message);}});"
-            "$('btn-bind-pk').addEventListener('click',async()=>{try{"
+            "$('btn-bind-pk').addEventListener('click',()=>{$('bind-pk-form').hidden=!$('bind-pk-form').hidden;if(!$('bind-pk-form').hidden)$('pk-pw').focus();});"
+            "$('bind-pk-form').addEventListener('submit',async e=>{e.preventDefault();try{"
+            "const PK_PW=$('pk-pw').value;if(!PK_PW){msg('請輸入目前密碼');return;}"
             "let step_up_assertion=null;if(HAS_PK)step_up_assertion=await stepupPk('add_passkey','');"
             "msg('請插入並觸碰硬體金鑰…');"
-            "const PK_PW=prompt('請輸入目前密碼以綁定新的硬體金鑰')||'';if(!PK_PW){msg('已取消');return;}"
             "const opts=await api('POST','/account/passkeys/register/options');"
             "const pk=Object.assign({},opts,{challenge:b64uToBuf(opts.challenge),user:Object.assign({},opts.user,{id:b64uToBuf(opts.user.id)}),"
             "excludeCredentials:(opts.excludeCredentials||[]).map(c=>Object.assign({},c,{id:b64uToBuf(c.id)}))});"
             "const c=await navigator.credentials.create({publicKey:pk});"
             "const res=await api('POST','/account/passkeys/register/verify',{name:'Hardware Key',password:PK_PW,step_up_assertion,credential:{id:c.id,type:c.type,"
             "response:{clientDataJSON:bufToB64u(c.response.clientDataJSON),attestationObject:bufToB64u(c.response.attestationObject)}}});"
-            "renderAccount(res);msg('已綁定實體硬體 Passkey！');}catch(e){msg(e.message||'綁定失敗');}});"
+            "$('pk-pw').value='';$('bind-pk-form').hidden=true;renderAccount(res);msg('已綁定實體硬體 Passkey！');}catch(e){msg(e.message||'綁定失敗');}});"
             "$('btn-sub-refresh').addEventListener('click',async()=>{try{renderAccount(await api('GET','/account'));msg('已更新訂閱狀態');}catch(e){msg(e.message);}});"
             "boot();"
         )
@@ -1923,10 +2033,11 @@ class MultiRelayServer:
                 body = await self._read_json(receive)
                 if not body:
                     return await self._json(send, 400, {"error": "invalid_json"}, scope)
-                self.auth.change_password(
+                await asyncio.to_thread(
+                    self.auth.change_password,
                     user["id"], str(body.get("old_password", "")),
                     str(body.get("new_password", "")), str(body.get("totp_code", "")),
-                    passkey_assertion=body.get("passkey_assertion"), ip=ip,
+                    body.get("passkey_assertion"), ip,
                 )
                 clear = f"{SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
                 return await self._json(send, 200, {"status": "password_changed"}, scope,
@@ -2041,8 +2152,11 @@ class MultiRelayServer:
                     return await self._json(send, 401, {"error": "unauthorized"}, scope)
                 body = await self._read_json(receive) or {}
                 return await self._json(
-                    send, 200, self.auth.verify_totp_setup(user["id"], str(body.get("totp_code", "")),
-                                                         password=str(body.get("password", "")), ip=ip), scope
+                    send, 200,
+                    await asyncio.to_thread(
+                        self.auth.verify_totp_setup, user["id"], str(body.get("totp_code", "")),
+                        str(body.get("password", "")), ip, body.get("passkey_assertion"),
+                    ), scope
                 )
 
             if path == "/account/totp/disable" and method == "POST":
@@ -2052,9 +2166,10 @@ class MultiRelayServer:
                 body = await self._read_json(receive) or {}
                 return await self._json(
                     send, 200,
-                    self.auth.disable_totp(
+                    await asyncio.to_thread(
+                        self.auth.disable_totp,
                         user["id"], str(body.get("password", "")), str(body.get("totp_code", "")),
-                        passkey_assertion=body.get("passkey_assertion"), ip=ip,
+                        body.get("passkey_assertion"), ip,
                     ),
                     scope,
                 )
@@ -2085,7 +2200,7 @@ class MultiRelayServer:
                     return await self._json(send, 401, {"error": "unauthorized"}, scope)
                 body = await self._read_json(receive) or {}
                 purpose = str(body.get("purpose", "")).strip()
-                if purpose not in ("delete_passkey", "passkey_policy", "delete_account", "change_password", "disable_totp", "add_passkey"):
+                if purpose not in ("delete_passkey", "passkey_policy", "delete_account", "change_password", "disable_totp", "add_passkey", "add_totp"):
                     return await self._json(send, 400, {"error": "invalid_stepup_purpose"}, scope)
                 ctx_id = str(body.get("context_id", ""))[:128]
                 return await self._json(
@@ -2155,6 +2270,15 @@ class MultiRelayServer:
                 self.auth.revoke_mcp_oauth_grant(user["id"], gid, ip=ip)
                 self.kick_e2ee(user["id"], caller=f"oauth:{gid[:8]}")
                 return await self._json(send, 200, self.auth.account_summary(user["id"]), scope)
+
+            if path.startswith("/account/tokens/") and method == "POST":
+                user = self._require_web_user(scope, check_csrf=True)
+                if not user:
+                    return await self._json(send, 401, {"error": "unauthorized"}, scope)
+                sha = unquote(path.removeprefix("/account/tokens/").strip())
+                body = await self._read_json(receive) or {}
+                summary = self.auth.extend_mcp_client_token(user["id"], sha, ttl_days=body.get("ttl_days", 0), ip=ip)
+                return await self._json(send, 200, summary, scope)
 
             if path.startswith("/account/tokens/") and method == "DELETE":
                 user = self._require_web_user(scope, check_csrf=True)
@@ -2247,9 +2371,9 @@ class MultiRelayServer:
                 return await self._json(send, 200, res, scope)
 
             if path == "/api/app/version" and method == "GET":
-                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "35").strip()
-                latest_code = int(raw_code) if raw_code.isdigit() else 34
-                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.1.3"), 32) or "1.1.3"
+                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "42").strip()
+                latest_code = int(raw_code) if raw_code.isdigit() else 42
+                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.0"), 32) or "1.2.0"
                 gh_latest = "https://github.com/longtai-me/palmrelay/releases/latest"
                 dl_url = os.environ.get("APP_DOWNLOAD_URL", gh_latest).strip()
                 if not dl_url.startswith("https://"):
@@ -2293,7 +2417,7 @@ class MultiRelayServer:
                 body = await self._read_json(receive) or {}
                 purpose = str(body.get("purpose", "")).strip()
                 allowed_purposes = ("delete_account",) if not dev.get("is_active", True) else (
-                    "delete_passkey", "passkey_policy", "delete_account", "change_password", "disable_totp", "add_passkey"
+                    "delete_passkey", "passkey_policy", "delete_account", "change_password", "disable_totp", "add_passkey", "add_totp"
                 )
                 if purpose not in allowed_purposes:
                     return await self._json(send, 400, {"error": "invalid_stepup_purpose"}, scope)
@@ -2319,17 +2443,21 @@ class MultiRelayServer:
             if path == "/api/app/totp/verify" and method == "POST":
                 body = await self._read_json(receive) or {}
                 return await self._json(
-                    send, 200, self.auth.verify_totp_setup(uid, str(body.get("totp_code", "")),
-                                                         password=str(body.get("password", "")), ip=ip), scope
+                    send, 200,
+                    await asyncio.to_thread(
+                        self.auth.verify_totp_setup, uid, str(body.get("totp_code", "")),
+                        str(body.get("password", "")), ip, body.get("passkey_assertion"),
+                    ), scope
                 )
 
             if path == "/api/app/totp/disable" and method == "POST":
                 body = await self._read_json(receive) or {}
                 return await self._json(
                     send, 200,
-                    self.auth.disable_totp(
+                    await asyncio.to_thread(
+                        self.auth.disable_totp,
                         uid, str(body.get("password", "")), str(body.get("totp_code", "")),
-                        passkey_assertion=body.get("passkey_assertion"), ip=ip,
+                        body.get("passkey_assertion"), ip,
                     ),
                     scope,
                 )
@@ -2342,6 +2470,7 @@ class MultiRelayServer:
                 rt = self.users.get(uid)
                 if rt and dev_id in rt.devices:
                     rt.devices[dev_id].device_name = new_name
+                self._schedule_e2ee_devices_broadcast(uid)
                 return await self._json(
                     send, 200,
                     {"device_name": new_name, "account": self.auth.account_summary(uid, current_device_id=dev_id)},
@@ -2431,6 +2560,12 @@ class MultiRelayServer:
                 res = {**res, "account": self.auth.account_summary(uid, current_device_id=dev_id)}
                 return await self._json(send, 201, res, scope)
 
+            if path.startswith("/api/app/tokens/") and method == "POST":
+                sha = unquote(path.removeprefix("/api/app/tokens/").strip())
+                body = await self._read_json(receive) or {}
+                self.auth.extend_mcp_client_token(uid, sha, ttl_days=body.get("ttl_days", 0), ip=ip)
+                return await self._json(send, 200, self.auth.account_summary(uid, current_device_id=dev_id), scope)
+
             if path.startswith("/api/app/tokens/") and method == "DELETE":
                 sha = unquote(path.removeprefix("/api/app/tokens/").strip())
                 self.auth.revoke_mcp_client_token(uid, sha, ip=ip)
@@ -2455,7 +2590,7 @@ class MultiRelayServer:
                     self.kick_user(uid, device_id=d_id)
                 return await self._json(send, 200, summary, scope)
 
-            if path == "/api/app/mcp-link" and method == "POST":
+            if path in ("/api/app/mcp-link", "/api/app/mcp-links/primary") and method == "POST":
                 body = await self._read_json(receive) or {}
                 rotate = bool(body.get("rotate", False))
                 summary = self.auth.update_mcp_link(

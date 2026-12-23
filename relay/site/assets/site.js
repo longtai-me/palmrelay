@@ -45,14 +45,17 @@
     }
     updateNavLayout();
 
-    // Close mobile popover when clicking an in-page hash link
+    // Close mobile popover when clicking a same-page hash link (e.g. "#features" or "/en#features")
     menu.addEventListener("click", (ev) => {
-      const link = ev.target.closest("a[href^='#']");
+      const link = ev.target.closest("a[href*='#']");
       if (link && menu.hasAttribute("popover") && typeof menu.hidePopover === "function") {
-        try {
-          menu.hidePopover();
-        } catch {
-          // Ignore
+        const dest = new URL(link.href, window.location.href);
+        if (dest.origin === window.location.origin && dest.pathname === window.location.pathname) {
+          try {
+            menu.hidePopover();
+          } catch {
+            // Ignore
+          }
         }
       }
     });
@@ -84,16 +87,20 @@
     const text = pre?.textContent?.trim();
     if (!text) return;
 
+    if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
+    if (btn._copyTimer) clearTimeout(btn._copyTimer);
     try {
       await navigator.clipboard.writeText(text);
-      const prev = btn.textContent;
       btn.textContent = en ? "Copied" : "已複製";
       if (announcer) announcer.textContent = en ? "Copied to the clipboard" : "程式碼已複製到剪貼簿";
-      setTimeout(() => {
-        btn.textContent = prev;
+      btn._copyTimer = setTimeout(() => {
+        btn.textContent = btn.dataset.origLabel;
       }, 1800);
     } catch {
       btn.textContent = en ? "Copy manually" : "請手動複製";
+      btn._copyTimer = setTimeout(() => {
+        btn.textContent = btn.dataset.origLabel;
+      }, 2400);
     }
   });
 

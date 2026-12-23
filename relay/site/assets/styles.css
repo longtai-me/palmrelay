@@ -575,6 +575,10 @@ p, li {
   margin-block: 0.9rem;
 }
 
+.code-wrap pre {
+  padding-inline-end: 4.5rem;
+}
+
 pre {
   margin: 0;
   padding: 1rem 1.15rem;

@@ -300,6 +300,7 @@ class Mailer:
                 log.error("failed to send %s email via SMTP: %s", kind, type(e).__name__)
                 raise
         else:
+            log.warning("Mailer has no CF Email / SMTP provider configured; storing %s email in in-memory outbox only", kind)
             self.outbox.append(rec)
             if len(self.outbox) > 500:
                 del self.outbox[:-500]
@@ -433,8 +434,7 @@ class Mailer:
         subject = f"[PalmRelay] 帳號已永久刪除（{self.public_host}）"
         body = (
             f"你的 PalmRelay 帳號（{self.base_url}）已於 {now_iso}（來源 IP：{safe_ip}）完成永久刪除。\n\n"
-            f"所有裝置配對、AI 授權、TOTP 與硬體 Passkey 資料皆已從中繼伺服器清除。\n"
-            f"若有有效中的 Google Play 訂閱，請至 Google Play 訂閱管理取消自動續訂。"
+            f"所有裝置配對、AI 授權、TOTP 與硬體 Passkey 資料皆已從中繼伺服器清除。"
         )
         content_html = (
             '<p style="margin:0 0 14px;font-size:15px;line-height:1.7;color:#344a48;">'
@@ -442,8 +442,6 @@ class Mailer:
             '<div style="margin:0 0 16px;padding:14px 16px;background-color:#fef2f2;border:1px solid #fecaca;border-radius:12px;'
             'font-size:14px;line-height:1.65;color:#7f1d1d;">'
             '所有裝置配對、AI 授權權杖、TOTP 與硬體 Passkey 資料皆已從中繼伺服器永久清除且無法復原。</div>'
-            '<p style="margin:0;font-size:14px;line-height:1.65;color:#4a615f;">'
-            '提醒：若先前有透過 Google Play 訂閱方案，請至 Google Play 訂閱管理頁面確認取消自動續訂。</p>'
         )
         html_body = _render_email_html(
             title="帳號已永久刪除",

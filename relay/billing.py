@@ -1,20 +1,12 @@
-"""Device quota & Google Play subscription verification.
+"""Device quota helpers for the open-source self-hosted relay.
 
-Pricing model:
-- Free (official relay): 1 phone (self-hosters can override FREE_MAX_DEVICES via env var);
-  custom self-hosted relay URLs are free for everyone in the official Android app.
-- Lite (`palmrelay_lite`, base plans `monthly` NT$30/month, `yearly` NT$300/year):
-  voluntary supporter / sponsor tier to support open-source development and Play maintenance.
-- Plus (`palmrelay_plus`, monthly NT$90 / yearly NT$900):
-  4 phones, 8 AI grants, background virtual display, short-TTL grants (supports Play promo codes).
-- Pro (`palmrelay_pro`, monthly NT$150 / yearly NT$1,500):
-  10 phones (maximum), 20 AI grants, no device-switch cooldown, background virtual display, short-TTL grants.
+Self-hosted relay quotas are configured via environment variables:
+- FREE_MAX_DEVICES (default 1, up to 100)
+- FREE_MAX_AI_GRANTS (default 1, or 2x FREE_MAX_DEVICES when set, up to 200)
+- DEVICE_SWITCH_COOLDOWN_SECONDS (default 3600, 0 disables cooldown)
 
-Security rules (通用安全開發指令 I1, I3, Q2, VA5):
-- Server-authoritative quota; never trusts client-claimed `is_paid` or `max_devices`.
-- Verifies `purchase_token` server-side against Google Play Developer API (`purchases.subscriptionsv2.get`).
-- Fails closed when Google Play credentials are unconfigured or upstream returns invalid/expired state.
-- Hashes `purchase_token` (SHA-256) in the DB with a UNIQUE owner binding to prevent cross-user receipt replay.
+Legacy Google Play verification helpers remain in this module only for backwards compatibility
+with older test suites; the open-source self-hosted relay has no paid tiers.
 """
 import base64, dataclasses, datetime, hashlib, json, os, re, time
 from urllib.parse import quote

@@ -23,7 +23,7 @@
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]},{"@type":"WebSite","@id":"https://palmrelay.org/#website","url":"https://palmrelay.org/","name":"PalmRelay","inLanguage":["zh-Hant","en"],"publisher":{"@id":"https://palmrelay.org/#org"}},{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","applicationCategory":"UtilitiesApplication","operatingSystem":"Android 12+","description":"讓 Claude、ChatGPT、Gemini、Cursor 透過 MCP 操作你的 Android 手機。手機主動連出免開埠，中繼即時轉發不留存，可選本機 E2EE 盲中繼、硬體 Passkey 與 Apache 2.0 開源自架。","downloadUrl":"https://github.com/longtai-me/palmrelay/releases/latest","license":"https://www.apache.org/licenses/LICENSE-2.0","publisher":{"@id":"https://palmrelay.org/#org"},"offers":{"@type":"Offer","name":"免費方案","price":"0","priceCurrency":"TWD"}},{"@type":"FAQPage","@id":"https://palmrelay.org/#faq","mainEntity":[{"@type":"Question","name":"支援哪些 AI 用戶端？","acceptedAnswer":{"@type":"Answer","text":"支援所有標準遠端 MCP（OAuth 2.1）雲端用戶端，如 Claude.ai、ChatGPT 網頁版等；本機用戶端（Claude Desktop、Cursor、Claude Code、Codex）可搭配 local_proxy.py 走端對端加密盲中繼。"}},{"@type":"Question","name":"中繼伺服器會保存我的截圖或通知嗎？","acceptedAnswer":{"@type":"Answer","text":"不會。中繼只保留帳號登入與配對所需最小資料，畫面、通知與指令即時轉發不落地；啟用本機 E2EE 盲中繼時，中繼僅轉發密文。"}},{"@type":"Question","name":"官方中繼有使用上限嗎？","acceptedAnswer":{"@type":"Answer","text":"有每日工具呼叫額度，付費方案的額度較高。額度以 24 小時滾動計算：從第一次呼叫起算，24 小時後恢復全部額度，App 會顯示已用百分比與恢復時間。自架中繼的預設額度與免費方案相同，可自行調整。"}},{"@type":"Question","name":"無障礙與通知權限會讀取哪些內容？","acceptedAnswer":{"@type":"Answer","text":"僅在開啟對應權限群組且手機解鎖時運作；密碼欄位、銀行／錢包／驗證器、系統設定與通知欄預設受保護，高風險動作須手機端確認或觸碰實體 Passkey。"}},{"@type":"Question","name":"沒有實體金鑰（YubiKey）也能用嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。帳號僅需 Email 驗證碼與 12 字以上密碼，軟體 TOTP 與硬體 Passkey 皆為選用強化項目。"}},{"@type":"Question","name":"支援哪些手機？iPhone 可以用嗎？","acceptedAnswer":{"@type":"Answer","text":"需要 Android 12 以上的手機。iPhone 不開放其他 App 以無障礙方式操作畫面，所以不支援。"}},{"@type":"Question","name":"怎麼安裝和更新 App？","acceptedAnswer":{"@type":"Answer","text":"App 只在 GitHub Releases 發布，下載 APK 安裝即可（不在 Google Play 上架）。有新版時 App 會提示，點擊後到同一個頁面下載。"}},{"@type":"Question","name":"可以同時連好幾支手機嗎？AI 怎麼知道在操作哪一支？","acceptedAnswer":{"@type":"Answer","text":"可以，免費方案 1 支，Plus 4 支，Pro 10 支。每個工具的結果都會附上執行的手機名稱，AI 也可以先列出手機，再指定要用哪一支。"}},{"@type":"Question","name":"怎麼讓 AI 馬上停手？","acceptedAnswer":{"@type":"Answer","text":"在 App「AI 可以做什麼」按「暫停所有動作」，所有遠端操作立即停止；在「連結的 AI」可以撤銷任一個 AI 的授權。每個項目也能在「AI 可以做什麼」設成「不允許」、「事先詢問」或「一律允許」，新安裝預設全部「不允許」。"}},{"@type":"Question","name":"傳簡訊、打電話這類動作 AI 能自己做嗎？","acceptedAnswer":{"@type":"Answer","text":"預設不能。新安裝時這些項目都是「不允許」；改成「事先詢問」後，傳簡訊、打電話、回覆訊息、執行 shell 指令、安裝 App、執行腳本，每次都要你在手機上按確認。只有你自己把該項設成「一律允許」（App 會先跳出提示說明後果），AI 才能不問你直接執行。"}},{"@type":"Question","name":"免費方案的截圖為什麼比較小？","acceptedAnswer":{"@type":"Answer","text":"官方中繼的流量成本由開發者自付，所以免費方案的截圖預設 480px 寬，AI 需要時最高 720px，已足以讀取一般文字。付費方案與自架中繼沒有這個限制。"}},{"@type":"Question","name":"官方中繼掛掉怎麼辦？","acceptedAnswer":{"@type":"Answer","text":"免費方案的中繼若無法連線，會自動改由 Cloudflare 接手，手機會自己重新連上，規則與額度不變。服務狀態由外部監控每 5 分鐘檢查一次。"}},{"@type":"Question","name":"資料放在哪裡？可以刪除帳號嗎？","acceptedAnswer":{"@type":"Answer","text":"帳號資料存放在 Cloudflare，免費方案的連線經過位於美國的 Google Cloud 主機。在 App「登入管理」可以「永久刪除帳號」，刪除後加密備份最長保留 60 天，詳見隱私權政策。"}},{"@type":"Question","name":"付費方案什麼時候推出？要怎麼回饋意見？","acceptedAnswer":{"@type":"Answer","text":"付費方案正在等待金流審核，推出前所有人都能免費使用。功能建議、問題回報請到 GitHub Issues，或寄信到 support@palmrelay.org。安全性問題請依安全說明私下回報。"}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]},{"@type":"WebSite","@id":"https://palmrelay.org/#website","url":"https://palmrelay.org/","name":"PalmRelay","inLanguage":["zh-Hant","en"],"publisher":{"@id":"https://palmrelay.org/#org"}},{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","applicationCategory":"UtilitiesApplication","operatingSystem":"Android 12+","description":"讓 Claude、ChatGPT、Gemini、Cursor 透過 MCP 操作你的 Android 手機。手機主動連出免開埠，中繼即時轉發不留存，可選本機 E2EE 盲中繼、硬體 Passkey 與 Apache 2.0 開源自架中繼。","downloadUrl":"https://github.com/longtai-me/palmrelay/releases/latest","publisher":{"@id":"https://palmrelay.org/#org"},"offers":{"@type":"Offer","name":"免費方案","price":"0","priceCurrency":"TWD"}},{"@type":"FAQPage","@id":"https://palmrelay.org/#faq","mainEntity":[{"@type":"Question","name":"支援哪些 AI 用戶端？","acceptedAnswer":{"@type":"Answer","text":"支援所有標準遠端 MCP（OAuth 2.1）雲端用戶端，如 Claude.ai、ChatGPT 網頁版等；本機用戶端（Claude Desktop、Cursor、Claude Code、Codex）可搭配 local_proxy.py 走端對端加密盲中繼。"}},{"@type":"Question","name":"中繼伺服器會保存我的截圖或通知嗎？","acceptedAnswer":{"@type":"Answer","text":"不會。中繼只保留帳號登入與配對所需最小資料，畫面、通知與指令即時轉發不落地；啟用本機 E2EE 盲中繼時，中繼僅轉發密文。"}},{"@type":"Question","name":"官方中繼有使用上限嗎？","acceptedAnswer":{"@type":"Answer","text":"有，各方案皆設有每日工具呼叫與資料傳輸額度（Free 為基礎體驗額度，Lite 約 4 倍、Plus 約 20 倍、Pro 為最高額度，實際額度依系統動態維護調整）。額度以 24 小時滾動計算，App 與控制台會顯示已用百分比與恢復時間。自架中繼不受官方付費門檻限制，可於 .env 自行調整。"}},{"@type":"Question","name":"無障礙與通知權限會讀取哪些內容？","acceptedAnswer":{"@type":"Answer","text":"只能使用你開啟的權限群組。手機鎖定時不能讀取或操作畫面；讀取通知、簡訊等資料預設也要解鎖，除非你開啟「鎖定時也允許讀取」。密碼欄位、系統設定、通知欄與受保護 App（常見銀行、錢包、驗證器自動列入）不開放；設為「事先詢問」的動作要在手機上確認或觸碰實體 Passkey。"}},{"@type":"Question","name":"沒有實體金鑰（YubiKey）也能用嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。帳號僅需 Email 驗證碼與 12 字以上密碼，軟體 TOTP 與硬體 Passkey 皆為選用強化項目。"}},{"@type":"Question","name":"支援哪些手機？iPhone 可以用嗎？","acceptedAnswer":{"@type":"Answer","text":"需要 Android 12 以上的手機。iPhone 不開放其他 App 以無障礙方式操作畫面，所以不支援。"}},{"@type":"Question","name":"怎麼安裝和更新 App？","acceptedAnswer":{"@type":"Answer","text":"App 只在 GitHub Releases 發布，下載 APK 安裝即可（不在 Google Play 上架）。有新版時 App 會提示，並在安裝前驗證 palmrelay.org 公布的 SHA-256 雜湊與簽章憑證。"}},{"@type":"Question","name":"可以同時連好幾支手機嗎？AI 怎麼知道在操作哪一支？","acceptedAnswer":{"@type":"Answer","text":"可以，免費與 Lite 方案可啟用 1 支手機，Plus 2 支，Pro 5 支。每個工具的結果都會附上執行的手機名稱，AI 也可以先列出手機，再指定要用哪一支。"}},{"@type":"Question","name":"怎麼讓 AI 馬上停手？","acceptedAnswer":{"@type":"Answer","text":"在 App「AI 可以做什麼」按「暫停所有動作」，所有遠端操作立即停止；在「連線管理」可以撤銷任一個 AI 的授權。每個項目也能在「AI 可以做什麼」設成「不允許」、「事先詢問」或「一律允許」，新安裝預設全部「不允許」。"}},{"@type":"Question","name":"傳簡訊、打電話這類動作 AI 能自己做嗎？","acceptedAnswer":{"@type":"Answer","text":"預設不能。新安裝時這些項目都是「不允許」；改成「事先詢問」後，傳簡訊、打電話、回覆訊息、執行 shell 指令、安裝 App、執行腳本，每次都要你在手機上按確認。只有你自己把該項設成「一律允許」（App 會先跳出提示說明後果），AI 才能不問你直接執行。"}},{"@type":"Question","name":"免費方案與 Lite 的截圖為什麼有限制寬度？","acceptedAnswer":{"@type":"Answer","text":"免費方案走 Google Cloud 免費中繼，為控制出站流量成本，截圖與圖片固定寬度上限 480px；Lite 改走 Cloudflare 並提升至預設 480px、最高 720px；Plus 與 Pro 則提供高解析截圖。自架中繼可在 .env 自行調整或停用上限。"}},{"@type":"Question","name":"官方中繼掛掉怎麼辦？","acceptedAnswer":{"@type":"Answer","text":"Lite、Plus 與 Pro 直接使用 Cloudflare 全球節點；免費方案的 Google Cloud 中繼若無法連線，會自動改由 Cloudflare 接手，手機會自己重新連上，規則與額度不變。服務狀態由外部監控每 5 分鐘檢查一次。"}},{"@type":"Question","name":"資料放在哪裡？可以刪除帳號嗎？","acceptedAnswer":{"@type":"Answer","text":"帳號資料與 Lite／Plus／Pro 連線均由 Cloudflare 處理；僅免費方案的連線經過位於美國的 Google Cloud 主機。在 App「登入管理」可以「永久刪除帳號」，刪除後加密備份最長保留 60 天，詳見隱私權政策。"}},{"@type":"Question","name":"付費方案什麼時候推出？要怎麼回饋意見？","acceptedAnswer":{"@type":"Answer","text":"付費方案正在等待金流審核，推出前所有人都能免費使用。功能建議、問題回報請到 GitHub Issues，或寄信到 support@palmrelay.org。安全性問題請依安全說明私下回報。"}}]}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -155,23 +155,26 @@
             <h3>免費</h3>
             <p class="price">NT$0 <small>/ 月</small></p>
             <ul>
-              <li>官方中繼 1 支手機、1 個 AI 授權</li>
-              <li>全部手機工具（虛擬螢幕除外）</li>
-              <li>截圖預設 480px、最高 720px</li>
-              <li>讀取檔案每次最多 2 MB（圖片除外）</li>
-              <li>每日工具呼叫額度（App 顯示百分比）</li>
-              <li>E2EE 盲中繼、TOTP、Passkey</li>
-              <li>免費連線自架中繼，額度可由架設者自訂</li>
+              <li>GCP 免費中繼：1 支手機、1 個 AI 授權</li>
+              <li>基礎體驗每日呼叫與傳輸額度（App 顯示百分比）</li>
+              <li>截圖／圖片寬度固定上限 480px</li>
+              <li>非圖片單檔讀取上限 1 MB</li>
+              <li>不開放本機通知歷史紀錄（仍可即時讀取目前通知列）</li>
+              <li>換機冷卻 1 小時 · 社群／文件自助</li>
+              <li>免費連線自架中繼，不受官方方案門檻限制</li>
             </ul>
           </article>
 
           <article class="card">
-            <h3>Lite 支持者 <span class="tag" data-paid-closed>即將推出</span></h3>
-            <p class="price">NT$30 <small>/ 月 · 年繳 NT$300</small></p>
+            <h3>Lite <span class="tag" data-paid-closed>即將推出</span></h3>
+            <p class="price">NT$300 <small>/ 年（年繳限定）</small></p>
             <ul>
-              <li>自願支持開源維護</li>
-              <li>功能與額度同免費方案</li>
-              <li>可與 Plus／Pro 擇一，不能同時訂閱</li>
+              <li>Cloudflare 全球邊緣節點：1 支手機、2 個 AI 授權</li>
+              <li>每日額度約為免費版 4 倍</li>
+              <li>截圖預設 480px、最高 720px</li>
+              <li>非圖片單檔讀取上限 5 MB</li>
+              <li>本機通知歷史紀錄保留 1 天</li>
+              <li>換機冷卻 1 小時 · 社群／文件自助</li>
               <li>隨時可在 App 取消自動續訂</li>
             </ul>
           </article>
@@ -180,12 +183,12 @@
             <h3>Plus <span class="tag" data-paid-closed>即將推出</span></h3>
             <p class="price">NT$100 <small>/ 月 · 年繳 NT$1,000</small></p>
             <ul>
-              <li>4 支手機、8 個 AI 授權</li>
-              <li>Cloudflare 全球邊緣節點</li>
-              <li>背景虛擬螢幕</li>
-              <li>短效授權（1 小時～27 天）</li>
-              <li>原尺寸截圖、較高的每日額度</li>
-              <li>切換手機有 1 小時冷卻</li>
+              <li>Cloudflare 全球邊緣節點：2 支手機、4 個 AI 授權</li>
+              <li>每日額度約為免費版 20 倍</li>
+              <li>高解析截圖、非圖片單檔上限 10 MB</li>
+              <li>本機通知歷史紀錄 7／14／21／30 天</li>
+              <li>解鎖背景虛擬螢幕與短效授權（1 小時起）</li>
+              <li>換機冷卻 1 小時 · 一般 Email 客服（帳務與官方中繼故障）</li>
             </ul>
           </article>
 
@@ -193,10 +196,12 @@
             <h3>Pro <span class="tag" data-paid-closed>即將推出</span></h3>
             <p class="price">NT$250 <small>/ 月 · 年繳 NT$2,500</small></p>
             <ul>
-              <li>10 支手機、20 個 AI 授權</li>
-              <li>切換分配手機免冷卻</li>
-              <li>最高的每日額度</li>
-              <li>包含 Plus 全部功能</li>
+              <li>Cloudflare 全球邊緣節點：5 支手機、12 個 AI 授權</li>
+              <li>最高每日額度、高解析截圖</li>
+              <li>非圖片單檔讀取上限 25 MB</li>
+              <li>本機通知歷史紀錄 7–30 天或永久保留</li>
+              <li>切換分配手機無冷卻 · 包含 Plus 全部功能</li>
+              <li>優先排程 Email 客服（2 個工作天內，限帳務、官方中繼與 App 異常）</li>
             </ul>
           </article>
         </div>
@@ -228,7 +233,7 @@
           <details>
             <summary>官方中繼有使用上限嗎？</summary>
             <div class="faq-body">
-              <p>有每日工具呼叫額度，付費方案的額度較高。額度以 24 小時滾動計算：從第一次呼叫起算，24 小時後恢復全部額度，App 會顯示已用百分比與恢復時間。自架中繼的預設額度與免費方案相同，可自行調整。</p>
+              <p>有，各方案皆設有每日工具呼叫與資料傳輸額度（Free 為基礎體驗額度，Lite 約 4 倍、Plus 約 20 倍、Pro 為最高額度，實際額度依系統動態維護調整）。額度以 24 小時滾動計算：從第一次呼叫起算，24 小時後恢復，App 與控制台會顯示已用百分比與恢復時間。自架中繼不受官方付費門檻限制，可於 <code>.env</code> 自行調整。</p>
             </div>
           </details>
 
@@ -255,14 +260,14 @@
           <details>
             <summary>怎麼安裝和更新 App？</summary>
             <div class="faq-body">
-              <p>App 只在 <a href="https://github.com/longtai-me/palmrelay/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 發布，下載 APK 安裝即可（不在 Google Play 上架）。有新版時 App 會提示，點擊後到同一個頁面下載。</p>
+              <p>App 只在 <a href="https://github.com/longtai-me/palmrelay/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 發布，下載 APK 安裝即可（不在 Google Play 上架）。有新版時 App 會提示，並在安裝前驗證 <code>palmrelay.org</code> 公布的 SHA-256 雜湊與簽章憑證。</p>
             </div>
           </details>
 
           <details>
             <summary>可以同時連好幾支手機嗎？AI 怎麼知道在操作哪一支？</summary>
             <div class="faq-body">
-              <p>可以，免費方案 1 支，Plus 4 支，Pro 10 支。每個工具的結果都會附上執行的手機名稱，AI 也可以先列出手機，再指定要用哪一支。</p>
+              <p>可以，免費與 Lite 方案 1 支，Plus 2 支，Pro 5 支。每個工具的結果都會附上執行的手機名稱，AI 也可以先列出手機，再指定要用哪一支。</p>
             </div>
           </details>
 
@@ -281,30 +286,30 @@
           </details>
 
           <details>
-            <summary>免費方案的截圖為什麼比較小？</summary>
+            <summary>免費方案與 Lite 的截圖為什麼有限制寬度？</summary>
             <div class="faq-body">
-              <p>官方中繼的流量成本由開發者自付，所以免費方案的截圖預設 480px 寬，AI 需要時最高 720px，已足以讀取一般文字。付費方案與自架中繼沒有這個限制。</p>
+              <p>免費方案走 Google Cloud 免費中繼，為控制出站流量成本，截圖與圖片固定寬度上限 480px；Lite 改走 Cloudflare 並提升至預設 480px、最高 720px；Plus 與 Pro 則提供高解析截圖。自架中繼可在 <code>.env</code> 自行調整或停用上限。</p>
             </div>
           </details>
 
           <details>
             <summary>官方中繼掛掉怎麼辦？</summary>
             <div class="faq-body">
-              <p>免費方案的中繼若無法連線，會自動改由 Cloudflare 接手，手機會自己重新連上，規則與額度不變。服務狀態由外部監控每 5 分鐘檢查一次。</p>
+              <p>Lite、Plus 與 Pro 直接使用 Cloudflare 全球節點；免費方案的 Google Cloud 中繼若無法連線，會自動改由 Cloudflare 接手，手機會自己重新連上，規則與額度不變。服務狀態由外部監控每 5 分鐘檢查一次。</p>
             </div>
           </details>
 
           <details>
             <summary>資料放在哪裡？可以刪除帳號嗎？</summary>
             <div class="faq-body">
-              <p>帳號資料存放在 Cloudflare，免費方案的連線經過位於美國的 Google Cloud 主機。在 App「登入管理」可以「永久刪除帳號」，刪除後加密備份最長保留 60 天，詳見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權政策</a>。</p>
+              <p>帳號資料與 Lite／Plus／Pro 連線均由 Cloudflare 處理；僅免費方案的連線經過位於美國的 Google Cloud 主機。在 App「登入管理」可以「永久刪除帳號」，刪除後加密備份最長保留 60 天，詳見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權政策</a>。</p>
             </div>
           </details>
 
           <details>
             <summary>付費方案什麼時候推出？要怎麼回饋意見？</summary>
             <div class="faq-body">
-              <p>付費方案正在等待金流審核，推出前所有人都能免費使用。功能建議、問題回報請到 <a href="https://github.com/longtai-me/palmrelay/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>，或寄信到 <a href="mailto:support@palmrelay.org">support@palmrelay.org</a>。安全性問題請依<a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a>私下回報。</p>
+              <p><span data-paid-closed>付費方案正在等待金流審核，推出前所有人都能免費使用。</span>功能建議、問題回報請到 <a href="https://github.com/longtai-me/palmrelay/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>，或寄信到 <a href="mailto:support@palmrelay.org">support@palmrelay.org</a>。安全性問題請依<a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a>私下回報。</p>
             </div>
           </details>
         </div>
@@ -314,7 +319,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>© 2026 PalmRelay · Apache 2.0 · 獨立開發專案，與所列 AI 服務無隸屬關係</p>
+      <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與所列 AI 服務無隸屬關係</p>
       <ul class="footer-links">
         <li><a href="/docs">文件</a></li>
         <li><a href="/console">控制台</a></li>

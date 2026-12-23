@@ -49,8 +49,10 @@
         <ul id="site-menu" class="site-menu" popover="auto">
           <li><a href="/en#features">Features</a></li>
           <li><a href="/en#pricing">Pricing</a></li>
-          <li><a href="/en/claude">Claude guide</a></li>
-        <li><a href="/en/connect">Other AI clients</a></li>
+          <li><a href="/en/claude" aria-current="page">Claude guide</a></li>
+          <li><a href="/en/connect">Other AI clients</a></li>
+          <li><a href="/en/docs">Docs</a></li>
+          <li><a href="/console">Console</a></li>
           <li><a href="/claude?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
           <li><a href="/en#install" class="nav-cta">Get the app</a></li>
         </ul>
@@ -113,7 +115,7 @@
       <section id="examples">
         <h2>Things to ask Claude</h2>
         <ul>
-          <li>“What important notifications did I get today?” Claude reads notifications from apps on your allow-list, including ones you already cleared (from the notification history kept on the phone); one-time codes are masked by default.</li>
+          <li>“What important notifications did I get today?” Claude reads live notifications from apps on your allow-list (Lite+ and self-hosted relays also unlock local notification history for cleared notifications); one-time codes are masked by default.</li>
           <li>“Reply to Mom that I'll be late.” Claude replies through the notification's reply box in WhatsApp, LINE, Messages and similar apps.</li>
           <li>“Open Maps and find the nearest gas station.” Claude opens apps, reads the screen, taps and types.</li>
           <li>“Show me the photos I took yesterday.” Claude lists and reads photos and files.</li>
@@ -134,7 +136,7 @@
       <section id="faq">
         <h2>FAQ</h2>
         <h3>Does it cost anything?</h3>
-        <p>No. The free plan covers 1 phone and 1 AI authorization with every phone tool except the background virtual screen. Paid plans are coming soon; see <a href="/en#pricing">pricing</a>.</p>
+        <p>No. The free plan covers 1 phone and 1 AI authorization with live notification reading, screen control, and most phone tools (background virtual screen and local notification history require a paid plan or self-hosted relay). Paid plans are coming soon; see <a href="/en#pricing">pricing</a>.</p>
         <h3>Does my computer need to stay on?</h3>
         <p>No. The phone connects to the relay by itself, and Claude connects to the same relay from the cloud.</p>
         <h3>Can I use ChatGPT or Gemini instead?</h3>
@@ -148,12 +150,14 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>© 2026 PalmRelay · Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
       <ul class="footer-links">
+        <li><a href="/en/docs">Docs</a></li>
+        <li><a href="/console">Console</a></li>
         <li><a href="/en/claude">Claude guide</a></li>
+        <li><a href="/en/connect">Other AI clients</a></li>
         <li><a href="/en/compare">Compare tools</a></li>
         <li><a href="/en/trust">Trust &amp; privacy</a></li>
-        <li><a href="/en/docs">Docs</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">Changelog</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></li>

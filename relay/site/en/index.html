@@ -23,7 +23,7 @@
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]},{"@type":"WebSite","@id":"https://palmrelay.org/#website","url":"https://palmrelay.org/","name":"PalmRelay","inLanguage":["zh-Hant","en"],"publisher":{"@id":"https://palmrelay.org/#org"}},{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","applicationCategory":"UtilitiesApplication","operatingSystem":"Android 12+","description":"Lets Claude, ChatGPT, Gemini and Cursor use your Android phone through MCP. The phone connects out, so no ports are opened; the relay forwards in real time and stores nothing. Optional local E2EE blind relay, hardware passkeys and an Apache 2.0 self-hostable relay.","downloadUrl":"https://github.com/longtai-me/palmrelay/releases/latest","license":"https://www.apache.org/licenses/LICENSE-2.0","publisher":{"@id":"https://palmrelay.org/#org"},"offers":{"@type":"Offer","name":"Free plan","price":"0","priceCurrency":"TWD"}},{"@type":"FAQPage","@id":"https://palmrelay.org/en#faq","inLanguage":"en","mainEntity":[{"@type":"Question","name":"Which AI clients work with PalmRelay?","acceptedAnswer":{"@type":"Answer","text":"Any remote MCP client that supports OAuth 2.1, such as Claude.ai and ChatGPT on the web. Local clients (Claude Desktop, Cursor, Claude Code, Codex) can also use local_proxy.py for an end-to-end encrypted blind relay. Step-by-step setup: Control an Android phone with Claude."}},{"@type":"Question","name":"Does the relay store my screenshots or notifications?","acceptedAnswer":{"@type":"Answer","text":"No. The relay keeps only the account and pairing data it needs. Screens, notifications and commands are forwarded in real time and never written to disk. With the local E2EE blind relay turned on, the relay only sees ciphertext."}},{"@type":"Question","name":"Is there a usage limit on the official relay?","acceptedAnswer":{"@type":"Answer","text":"Yes, a daily tool-call allowance. Paid plans get a higher allowance. It runs in a rolling 24-hour window: it comes back in full 24 hours after the first call, and the app shows how much you have used and when it comes back. A self-hosted relay starts with the same allowance as the Free plan and can change it."}},{"@type":"Question","name":"What can the accessibility and notification permissions read?","acceptedAnswer":{"@type":"Answer","text":"Only what the permission groups you turned on allow, and only while the phone is unlocked. Password fields, banking, wallet and authenticator apps, system settings and the notification shade are protected by default. High-risk actions need confirmation on the phone or a touch of a hardware passkey."}},{"@type":"Question","name":"Do I need a hardware security key (YubiKey)?","acceptedAnswer":{"@type":"Answer","text":"No. An account only needs an email verification code and a password of 12 or more characters. Authenticator-app TOTP and hardware passkeys are optional extra protection."}},{"@type":"Question","name":"Which phones are supported? Does it work on iPhone?","acceptedAnswer":{"@type":"Answer","text":"Android 12 or later. iPhone is not supported, because iOS does not let other apps operate the screen through accessibility."}},{"@type":"Question","name":"How do I install and update the app?","acceptedAnswer":{"@type":"Answer","text":"The app is published only on GitHub Releases (not on Google Play). Download the APK and install it. The app tells you when a new version is out and checks its SHA-256 and signature before installing."}},{"@type":"Question","name":"Can I connect several phones? How does the AI know which one it is using?","acceptedAnswer":{"@type":"Answer","text":"Yes: 1 phone on Free, 4 on Plus, 10 on Pro. Every tool result includes the name of the phone that ran it, and the AI can list your phones and pick one."}},{"@type":"Question","name":"How do I make the AI stop right away?","acceptedAnswer":{"@type":"Answer","text":"Tap “Pause all actions” in the app and every remote action stops at once. You can also revoke any AI's access in Connection management. Every permission group can be set to Deny, Ask first or Always allow; a fresh install starts with everything on Deny."}},{"@type":"Question","name":"Can the AI send texts or make calls on its own?","acceptedAnswer":{"@type":"Answer","text":"Not by default. Those groups start on Deny. On “Ask first”, sending SMS, calling, replying to messages, shell commands, installing apps and running scripts each need your confirmation on the phone. Only if you set a group to “Always allow” (the app explains the consequences first) can the AI do it without asking."}},{"@type":"Question","name":"Why are screenshots smaller on the free plan?","acceptedAnswer":{"@type":"Answer","text":"The developer pays for the official relay's bandwidth, so free screenshots default to 480 px wide and go up to 720 px when the AI asks, which is enough to read normal text. Paid plans and self-hosted relays have no such limit."}},{"@type":"Question","name":"What happens if the official relay goes down?","acceptedAnswer":{"@type":"Answer","text":"If the free relay cannot be reached, Cloudflare takes over automatically and the phone reconnects on its own, with the same rules and limits. An external monitor checks the service every 5 minutes."}},{"@type":"Question","name":"Where is my data stored? Can I delete my account?","acceptedAnswer":{"@type":"Answer","text":"Account data is stored on Cloudflare; free-plan connections pass through a Google Cloud server in the US. You can permanently delete your account in the app; encrypted backups are kept for at most 60 days afterwards. See the privacy policy."}},{"@type":"Question","name":"When will paid plans launch? How do I send feedback?","acceptedAnswer":{"@type":"Answer","text":"Paid plans are waiting for payment-provider approval; until then everyone can use PalmRelay for free. Send ideas and bug reports to GitHub Issues or support@palmrelay.org. Report security issues privately as described in SECURITY.md."}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]},{"@type":"WebSite","@id":"https://palmrelay.org/#website","url":"https://palmrelay.org/","name":"PalmRelay","inLanguage":["zh-Hant","en"],"publisher":{"@id":"https://palmrelay.org/#org"}},{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","applicationCategory":"UtilitiesApplication","operatingSystem":"Android 12+","description":"Lets Claude, ChatGPT, Gemini and Cursor use your Android phone through MCP. The phone connects out, so no ports are opened; the relay forwards in real time and stores nothing. Optional local E2EE blind relay, hardware passkeys and an Apache 2.0 self-hostable relay.","downloadUrl":"https://github.com/longtai-me/palmrelay/releases/latest","publisher":{"@id":"https://palmrelay.org/#org"},"offers":{"@type":"Offer","name":"Free plan","price":"0","priceCurrency":"TWD"}},{"@type":"FAQPage","@id":"https://palmrelay.org/en#faq","inLanguage":"en","mainEntity":[{"@type":"Question","name":"Which AI clients work with PalmRelay?","acceptedAnswer":{"@type":"Answer","text":"Any remote MCP client that supports OAuth 2.1, such as Claude.ai and ChatGPT on the web. Local clients (Claude Desktop, Cursor, Claude Code, Codex) can also use local_proxy.py for an end-to-end encrypted blind relay. Step-by-step setup: Control an Android phone with Claude."}},{"@type":"Question","name":"Does the relay store my screenshots or notifications?","acceptedAnswer":{"@type":"Answer","text":"No. The relay keeps only the account and pairing data it needs. Screens, notifications and commands are forwarded in real time and never written to disk. With the local E2EE blind relay turned on, the relay only sees ciphertext."}},{"@type":"Question","name":"Is there a usage limit on the official relay?","acceptedAnswer":{"@type":"Answer","text":"Yes. Every plan has a rolling 24-hour allowance for tool calls and data transfer (Free is a starter allowance, Lite is ~4x Free, Plus is ~20x Free, and Pro offers the highest allowance, dynamically maintained). The app and console show usage as a percentage and when the window resets. Self-hosted relays are free of official paywalls and configurable in .env."}},{"@type":"Question","name":"What can the accessibility and notification permissions read?","acceptedAnswer":{"@type":"Answer","text":"Only what the permission groups you turned on allow. While the phone is locked the screen can't be read or controlled, and reading notifications, messages and the like also needs the phone unlocked unless you turn on “Allow reading while locked”. Password fields, system settings, the notification shade and protected apps (common banking, wallet and authenticator apps are added automatically) are off-limits. Actions set to “Ask first” need confirmation on the phone or a touch of a hardware passkey."}},{"@type":"Question","name":"Do I need a hardware security key (YubiKey)?","acceptedAnswer":{"@type":"Answer","text":"No. An account only needs an email verification code and a password of 12 or more characters. Authenticator-app TOTP and hardware passkeys are optional extra protection."}},{"@type":"Question","name":"Which phones are supported? Does it work on iPhone?","acceptedAnswer":{"@type":"Answer","text":"Android 12 or later. iPhone is not supported, because iOS does not let other apps operate the screen through accessibility."}},{"@type":"Question","name":"How do I install and update the app?","acceptedAnswer":{"@type":"Answer","text":"The app is published only on GitHub Releases (not on Google Play). Download the APK and install it. The app tells you when a new version is out and checks its SHA-256 and signature before installing."}},{"@type":"Question","name":"Can I connect several phones? How does the AI know which one it is using?","acceptedAnswer":{"@type":"Answer","text":"Yes: 1 phone on Free and Lite, 2 on Plus, and 5 on Pro. Every tool result includes the name of the phone that ran it, and the AI can list your phones and pick one."}},{"@type":"Question","name":"How do I make the AI stop right away?","acceptedAnswer":{"@type":"Answer","text":"Tap “Pause all actions” in the app and every remote action stops at once. You can also revoke any AI's access in Connection. Every permission group can be set to Don't allow, Ask first or Always allow; a fresh install starts with everything on Don't allow."}},{"@type":"Question","name":"Can the AI send texts or make calls on its own?","acceptedAnswer":{"@type":"Answer","text":"Not by default. Those groups start on Don't allow. On “Ask first”, sending SMS, calling, replying to messages, shell commands, installing apps and running scripts each need your confirmation on the phone. Only if you set a group to “Always allow” (the app explains the consequences first) can the AI do it without asking."}},{"@type":"Question","name":"Why are screenshots capped on Free and Lite?","acceptedAnswer":{"@type":"Answer","text":"Free accounts route through the Google Cloud free relay, where screenshots and photos are capped at 480 px wide to keep egress sustainable. Lite routes via Cloudflare with 480 px default and up to 720 px max; Plus and Pro unlock high-resolution screenshots. Self-hosted relays can raise or disable the cap in .env."}},{"@type":"Question","name":"What happens if the official relay goes down?","acceptedAnswer":{"@type":"Answer","text":"Lite, Plus and Pro run directly on Cloudflare's global edge network. If the Free Google Cloud relay cannot be reached, Cloudflare takes over automatically and the phone reconnects on its own with the same rules and limits. An external monitor checks the service every 5 minutes."}},{"@type":"Question","name":"Where is my data stored? Can I delete my account?","acceptedAnswer":{"@type":"Answer","text":"Account data and Lite, Plus and Pro connections run on Cloudflare; only Free-plan connections pass through a Google Cloud server in the US. You can permanently delete your account in the app; encrypted backups are kept for at most 60 days afterwards. See the privacy policy."}},{"@type":"Question","name":"When will paid plans launch? How do I send feedback?","acceptedAnswer":{"@type":"Answer","text":"Paid plans are waiting for payment-provider approval; until then everyone can use PalmRelay for free. Send ideas and bug reports to GitHub Issues or support@palmrelay.org. Report security issues privately as described in SECURITY.md."}}]}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -47,12 +47,12 @@
           <span>Menu</span>
         </button>
         <ul id="site-menu" class="site-menu" popover="auto">
-          <li><a href="/en#features">Features</a></li>
-          <li><a href="/en#pricing">Pricing</a></li>
-          <li><a href="/en/claude">Claude guide</a></li>
-        <li><a href="/en/connect">Other AI clients</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#pricing">Pricing</a></li>
+          <li><a href="/en/docs">Docs</a></li>
+          <li><a href="/console">Console</a></li>
           <li><a href="/?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
-          <li><a href="/en#install" class="nav-cta">Get the app</a></li>
+          <li><a href="#install" class="nav-cta">Get the app</a></li>
         </ul>
       </nav>
     </div>
@@ -68,8 +68,8 @@
         </p>
         <div class="btn-row">
           <a class="btn btn-primary" href="#install">Get the app</a>
-          <a class="btn btn-secondary" href="/en/claude">Set up with Claude</a>
-          <a class="btn btn-ghost" href="/en/compare">Compare tools →</a>
+          <a class="btn btn-secondary" href="/console">Web console</a>
+          <a class="btn btn-ghost" href="/en/docs">Docs →</a>
         </div>
 
         <ol class="arch-flow" aria-label="How it connects">
@@ -152,23 +152,26 @@
             <h3>Free</h3>
             <p class="price">NT$0 <small>/ month</small></p>
             <ul>
-              <li>Official relay: 1 phone, 1 AI authorization</li>
-              <li>All phone tools (except the virtual screen)</li>
-              <li>Screenshots 480 px by default, up to 720 px</li>
-              <li>File reads up to 2 MB each (images excepted)</li>
-              <li>Daily tool-call allowance (shown as a percentage)</li>
-              <li>E2EE blind relay, TOTP, passkeys</li>
-              <li>Your own relay, with limits you set</li>
+              <li>GCP free relay: 1 phone, 1 AI authorization</li>
+              <li>Starter rolling 24h allowance (shown as %)</li>
+              <li>Screenshots &amp; images capped at 480 px wide</li>
+              <li>Non-image single-file reads up to 1 MB</li>
+              <li>No local notification history (live active notifications still work)</li>
+              <li>1-hour phone-switch cooldown · Community / self-serve docs</li>
+              <li>Free to connect to your own self-hosted relay</li>
             </ul>
           </article>
 
           <article class="card">
-            <h3>Lite supporter <span class="tag" data-paid-closed>Coming soon</span></h3>
-            <p class="price">NT$30 <small>/ month · NT$300 / year</small></p>
+            <h3>Lite <span class="tag" data-paid-closed>Coming soon</span></h3>
+            <p class="price">NT$300 <small>/ year (yearly only)</small></p>
             <ul>
-              <li>Voluntary support for open-source upkeep</li>
-              <li>Same features and limits as Free</li>
-              <li>Instead of Plus/Pro, not together</li>
+              <li>Cloudflare global edge: 1 phone, 2 AI authorizations</li>
+              <li>~4× Free daily allowance</li>
+              <li>Screenshots 480 px default, up to 720 px</li>
+              <li>Non-image single-file reads up to 5 MB</li>
+              <li>1-day local notification history</li>
+              <li>1-hour phone-switch cooldown · Community / self-serve docs</li>
               <li>Cancel auto-renewal any time in the app</li>
             </ul>
           </article>
@@ -177,12 +180,12 @@
             <h3>Plus <span class="tag" data-paid-closed>Coming soon</span></h3>
             <p class="price">NT$100 <small>/ month · NT$1,000 / year</small></p>
             <ul>
-              <li>4 phones, 8 AI authorizations</li>
-              <li>Cloudflare global edge network</li>
-              <li>Background virtual screen</li>
-              <li>Short-lived authorizations (1 hour to 27 days)</li>
-              <li>Full-size screenshots, higher daily allowance</li>
-              <li>1-hour cooldown when switching phones</li>
+              <li>Cloudflare global edge: 2 phones, 4 AI authorizations</li>
+              <li>~20× Free daily allowance</li>
+              <li>High-res screenshots &amp; 10 MB single-file reads</li>
+              <li>7 / 14 / 21 / 30-day local notification history</li>
+              <li>Background virtual screen &amp; short-lived grants (from 1 hour)</li>
+              <li>1-hour cooldown · Standard email support (billing &amp; relay outages)</li>
             </ul>
           </article>
 
@@ -190,10 +193,12 @@
             <h3>Pro <span class="tag" data-paid-closed>Coming soon</span></h3>
             <p class="price">NT$250 <small>/ month · NT$2,500 / year</small></p>
             <ul>
-              <li>10 phones, 20 AI authorizations</li>
-              <li>No cooldown when reassigning phones</li>
-              <li>Highest daily allowance</li>
-              <li>Everything in Plus</li>
+              <li>Cloudflare global edge: 5 phones, 12 AI authorizations</li>
+              <li>Highest daily allowance &amp; high-res screenshots</li>
+              <li>Non-image single-file reads up to 25 MB</li>
+              <li>7–30 days or forever local notification history</li>
+              <li>No phone-switch cooldown · Everything in Plus</li>
+              <li>Priority email support (within 2 business days; billing, relay &amp; app issues)</li>
             </ul>
           </article>
         </div>
@@ -204,7 +209,7 @@
       <div class="container">
         <div class="section-head">
           <h2>FAQ</h2>
-          <p>More setup details are in the <a href="/en/claude">Claude guide</a> and the <a href="/en/docs">documentation (Chinese)</a>.</p>
+          <p>More setup details are in the <a href="/en/claude">Claude guide</a> and the <a href="/en/docs">documentation</a>.</p>
         </div>
 
         <div class="accordion">
@@ -223,7 +228,7 @@
           <details>
             <summary>Is there a usage limit on the official relay?</summary>
             <div class="faq-body">
-              <p>Yes, a daily tool-call allowance. Paid plans get a higher allowance. It runs in a rolling 24-hour window: it comes back in full 24 hours after the first call, and the app shows how much you have used and when it comes back. A self-hosted relay starts with the same allowance as the Free plan and can change it.</p>
+              <p>Yes. Every plan has a rolling 24-hour allowance for tool calls and data transfer (Free is a starter allowance, Lite is ~4× Free, Plus is ~20× Free, and Pro offers the highest allowance, dynamically maintained). The app and console show usage as a percentage and when the window resets. Self-hosted relays are free of official paywalls and configurable in <code>.env</code>.</p>
             </div>
           </details>
           <details>
@@ -253,7 +258,7 @@
           <details>
             <summary>Can I connect several phones? How does the AI know which one it is using?</summary>
             <div class="faq-body">
-              <p>Yes: 1 phone on Free, 4 on Plus, 10 on Pro. Every tool result includes the name of the phone that ran it, and the AI can list your phones and pick one.</p>
+              <p>Yes: 1 phone on Free and Lite, 2 on Plus, and 5 on Pro. Every tool result includes the name of the phone that ran it, and the AI can list your phones and pick one.</p>
             </div>
           </details>
           <details>
@@ -269,27 +274,27 @@
             </div>
           </details>
           <details>
-            <summary>Why are screenshots smaller on the free plan?</summary>
+            <summary>Why are screenshots capped on Free and Lite?</summary>
             <div class="faq-body">
-              <p>The developer pays for the official relay's bandwidth, so free screenshots default to 480 px wide and go up to 720 px when the AI asks, which is enough to read normal text. Paid plans and self-hosted relays have no such limit.</p>
+              <p>Free accounts route through the Google Cloud free relay, where screenshots and photos are capped at 480 px wide to keep egress sustainable. Lite routes via Cloudflare with 480 px default and up to 720 px max; Plus and Pro unlock high-resolution screenshots. Self-hosted relays can raise or disable the cap in <code>.env</code>.</p>
             </div>
           </details>
           <details>
             <summary>What happens if the official relay goes down?</summary>
             <div class="faq-body">
-              <p>If the free relay cannot be reached, Cloudflare takes over automatically and the phone reconnects on its own, with the same rules and limits. An external monitor checks the service every 5 minutes.</p>
+              <p>Lite, Plus and Pro run directly on Cloudflare's global edge network. If the Free Google Cloud relay cannot be reached, Cloudflare takes over automatically and the phone reconnects on its own with the same rules and limits. An external monitor checks the service every 5 minutes.</p>
             </div>
           </details>
           <details>
             <summary>Where is my data stored? Can I delete my account?</summary>
             <div class="faq-body">
-              <p>Account data is stored on Cloudflare; free-plan connections pass through a Google Cloud server in the US. You can permanently delete your account in the app; encrypted backups are kept for at most 60 days afterwards. See the <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.en.md" target="_blank" rel="noopener noreferrer">privacy policy</a>.</p>
+              <p>Account data and Lite, Plus and Pro connections run on Cloudflare; only Free-plan connections pass through a Google Cloud server in the US. You can permanently delete your account in the app; encrypted backups are kept for at most 60 days afterwards. See the <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.en.md" target="_blank" rel="noopener noreferrer">privacy policy</a>.</p>
             </div>
           </details>
           <details>
             <summary>When will paid plans launch? How do I send feedback?</summary>
             <div class="faq-body">
-              <p>Paid plans are waiting for payment-provider approval; until then everyone can use PalmRelay for free. Send ideas and bug reports to <a href="https://github.com/longtai-me/palmrelay/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> or <a href="mailto:support@palmrelay.org">support@palmrelay.org</a>. Report security issues privately as described in <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.</p>
+              <p><span data-paid-closed>Paid plans are waiting for payment-provider approval; until then everyone can use PalmRelay for free. </span>Send ideas and bug reports to <a href="https://github.com/longtai-me/palmrelay/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> or <a href="mailto:support@palmrelay.org">support@palmrelay.org</a>. Report security issues privately as described in <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.</p>
             </div>
           </details>
         </div>
@@ -299,12 +304,14 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>© 2026 PalmRelay · Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
       <ul class="footer-links">
+        <li><a href="/en/docs">Docs</a></li>
+        <li><a href="/console">Console</a></li>
         <li><a href="/en/claude">Claude guide</a></li>
+        <li><a href="/en/connect">Other AI clients</a></li>
         <li><a href="/en/compare">Compare tools</a></li>
         <li><a href="/en/trust">Trust &amp; privacy</a></li>
-        <li><a href="/en/docs">Docs</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">Changelog</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></li>

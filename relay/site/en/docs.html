@@ -50,8 +50,9 @@
           <li><a href="/en#features">Features</a></li>
           <li><a href="/en#pricing">Pricing</a></li>
           <li><a href="/en/claude">Claude guide</a></li>
-        <li><a href="/en/connect">Other AI clients</a></li>
+          <li><a href="/en/connect">Other AI clients</a></li>
           <li><a href="/en/docs" aria-current="page">Docs</a></li>
+          <li><a href="/console">Console</a></li>
           <li><a href="/docs?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
           <li><a href="/en#install" class="nav-cta">Get the app</a></li>
         </ul>
@@ -102,14 +103,14 @@
           <li><strong>Screenshots without screen sharing</strong>: screenshots come from the accessibility service. Android's screen-sharing prompt appears only when the AI asks to record the screen, and you approve it every time.</li>
           <li><strong>High-risk actions</strong>: sending texts, calling, replying to messages, shell commands, installing apps and running scripts need your confirmation on the phone each time while set to “Ask first”; with “Always allow” they run directly, and the app explains the consequences when you choose it. Protected apps, password fields and the rule that the screen can't be read or controlled while locked apply whatever the settings.</li>
           <li><strong>Verification codes</strong>: by default one-time codes in screen text, screenshots, notifications, SMS and the clipboard are replaced with <code>[REDACTED-OTP]</code> or blacked out. This works from how the text looks and can't catch every format. You can turn on “Show verification codes to the AI” under Extra options.</li>
-          <li><strong>Notification history</strong>: notifications from your whitelisted apps are saved on the phone, so the AI can still read them with <code>notification_history</code> after you clear them (for example to sum up your day). Only whitelisted apps are saved, never protected apps, and nothing is uploaded to the relay. The Free plan keeps 1 day; Plus and Pro can keep 7, 14, 21 or 30 days or forever. You can also turn it off and delete it. The AI reads it in pages of up to 40; each page is one tool call and counts towards your plan's daily tool calls.</li>
+          <li><strong>Notification history</strong>: notifications from your whitelisted apps are saved on the phone, so the AI can still read them with <code>notification_history</code> after you clear them (for example to sum up your day). Only whitelisted apps are saved, never protected apps, and nothing is uploaded to the relay. Local history is off on the official Free plan (live <code>list_notifications</code> still works); Lite keeps 1 day; Plus keeps 7, 14, 21 or 30 days; Pro and self-hosted relays also support keeping forever. You can turn it off and delete it anytime. The AI reads it in pages of up to 40; each page counts as one tool call.</li>
           <li><strong>Reading notifications</strong>: the AI only sees notifications from apps on your allowlist. The allowlist and “Allow message replies” are both in “What AI can do”.</li>
           <li><strong>Emergency stop</strong>: while the AI is working, a pulsing icon shows in the status bar, and the notification has a one-tap “Pause everything”.</li>
           <li><strong>Relay safeguards</strong>: accounts are fully isolated; private-network URLs and dangerous dial codes are blocked; verification codes (OTP) are filtered again and prompt-control markers are removed before results reach the AI.</li>
           <li><strong>Several phones</strong>: every tool result carries <code>_device</code> (the name of the phone that ran it), so the AI knows which phone it is working on. To pick one, pass the <code>device</code> parameter or call <code>list_devices</code> first.</li>
-          <li><strong>Official relay usage</strong>: every plan has a daily tool-call quota (higher on paid plans) counted in a rolling 24-hour window: it comes back in full 24 hours after the first call; “Subscription management” in the app shows the percentage used and when it comes back. On the free plan, screenshots default to 480 px wide and go up to 720 px (including screenshots from batch actions and scripts, and images read from the phone); files other than images are limited to 2 MB per read, and there is a daily transfer cap. Waiting for notification events (<code>get_events</code>) also counts toward the quota.</li>
+          <li><strong>Official relay usage</strong>: every plan has a rolling 24-hour allowance for tool calls and data transfer (Free is a starter allowance, Lite is ~4× Free, Plus is ~20× Free, and Pro offers the highest allowance, dynamically maintained). “Subscription management” in the app and the web console show usage as a percentage and when the window resets. Image width and single-file caps by plan: Free is fixed 480 px / 1 MB; Lite is 480 px default (up to 720 px) / 5 MB; Plus is high-res / 10 MB; Pro is high-res / 25 MB. Waiting for notification events (<code>get_events</code>) also counts toward the allowance.</li>
           <li><strong>Built-in shell without Wi-Fi</strong>: “Built-in shell works without Wi-Fi” under “Permissions” is off by default. When on, ADB is switched to port 5555 on connect until the next reboot; turning it off closes the port.</li>
-          <li><strong>Failover</strong>: if the free plan's relay (Google Cloud) cannot be reached, Cloudflare takes over automatically with the same rules and quota.</li>
+          <li><strong>Failover</strong>: Lite, Plus and Pro run directly on Cloudflare's global network; if the Free Google Cloud relay cannot be reached, Cloudflare takes over automatically with the same rules and allowance.</li>
         </ul>
         <p>For the full threat model and compliance documents see <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a> and the <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">accessibility disclosure</a>. What each Android permission is used for is listed on <a href="/en/trust#permissions">Trust &amp; privacy</a>.</p>
       </section>
@@ -157,7 +158,7 @@ PALMRELAY_E2EE_KEY="pme2e_..." \
         <h2>4. Background virtual screen and hardware passkeys</h2>
         <ul>
           <li><strong>Background virtual screen (Plus / Pro)</strong>: pair “Wireless debugging” in the app once. The AI can then operate apps on a separate virtual screen without disturbing the screen you are using; the lock-screen and protected-app rules still apply. The app turns wireless debugging on only when needed and off again after 10 idle minutes.</li>
-          <li><strong>TOTP and hardware passkeys (optional)</strong>: only physical FIDO2 keys such as YubiKey are accepted, not cloud-synced passkeys. Adding a TOTP or key requires your current password and sends a notification email. With a key registered you can “Use Passkey touch instead of tapping Allow”; removing a key, turning off TOTP, changing or resetting the password, and deleting the account each need another touch.</li>
+          <li><strong>TOTP and hardware passkeys (optional)</strong>: only physical FIDO2 keys are accepted, not cloud-synced passkeys. The official relay bundles Yubico FIDO2 root CAs (supporting YubiKey) by default; self-hosted relays can add other hardware key vendors via <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code>. Adding a TOTP or key requires your current password and sends a notification email. With a key registered you can “Use Passkey touch instead of tapping Allow”; removing a key, turning off TOTP, changing or resetting the password, and deleting the account each need another touch.</li>
         </ul>
       </section>
 
@@ -169,7 +170,7 @@ PALMRELAY_E2EE_KEY="pme2e_..." \
           <pre role="region" aria-label="Docker deploy commands" tabindex="0"><code>git clone https://github.com/longtai-me/palmrelay.git
 cd palmrelay/relay
 install -m 600 .env.example .env      # set PUBLIC_HOST, RELAY_SECRET (32+ chars) and email
-install -d -m 700 -o 10790 -g 10790 data
+sudo install -d -m 700 -o 10790 -g 10790 data
 docker compose up -d --build</code></pre>
         </div>
 
@@ -184,15 +185,14 @@ docker compose up -d --build</code></pre>
 }</code></pre>
         </div>
 
-        <p>A self-hosted relay has no paid plans; “Subscription management” in the app shows “Self-hosted relay”. Its default limits match the official Free plan: 1 phone, 1 AI, a 1-hour cooldown after switching phones, 6,000 tool calls a day, images to the AI at most 720px wide and other files at most 2 MB per read; each can be changed or turned off in <code>.env</code>. Plus / Pro features such as the background virtual screen, short AI grants and notification history kept longer than 1 day are not available; every other tool works as on the official relay, and results also carry the phone name (<code>_device</code>).</p>
+        <p>A self-hosted relay is free and <strong>not subject to official paid-plan quotas, notification-history locks, or file-size paywalls</strong>; “Subscription management” in the app shows “Self-hosted relay”. Its open-source defaults (1 phone, 1 AI, 1-hour switch cooldown, images up to 720 px, non-image files up to 2 MB) can all be customized or set to <code>0</code> in <code>.env</code>, and short AI grants and notification history work without a subscription. The official-only background virtual screen is not included; every other tool works as on the official relay, and results also carry the phone name (<code>_device</code>).</p>
         <p>To keep the open-source relay simple to run, it can differ from the official relay in a few details (for example, the official relay runs on Cloudflare Workers, hashes passwords with PBKDF2-SHA256 and also has a daily data allowance). We keep the features and protections of the two as close as we can.</p>
 
         <h3>Point the app at your relay</h3>
         <ol>
-          <li>Sign in to the app with an official account and open <strong>“Connection”</strong> from the menu.</li>
-          <li>Under “Relay server”, tap <strong>“Switch to my own relay”</strong> and enter your URL (for example <code>https://relay.example.com</code>).</li>
-          <li>Sign in or sign up with an account on your relay. On success the phone moves to your relay and signs out of the official one; on failure it keeps the current connection.</li>
-          <li>Paste the MCP URL your relay gives you into the AI. To go back, tap “Switch back to the official relay” in the same place.</li>
+          <li><strong>Not signed in yet:</strong> on the app sign-in screen tap <strong>“Use my own relay”</strong>, enter your URL (for example <code>https://relay.example.com</code>), and sign in or sign up on your relay. <strong>No official account is needed.</strong></li>
+          <li><strong>Already signed in to the official relay:</strong> open <strong>“Connection”</strong> from the menu, tap <strong>“Switch to my own relay”</strong>, enter your URL, and sign in or sign up. On success the phone moves to your relay and signs out of the official one; on failure it keeps the current connection.</li>
+          <li>Paste the MCP URL your relay gives you into the AI. To go back, tap “Switch back to the official relay” in “Connection”.</li>
         </ol>
         <p>Connecting to your own relay is free on every plan.</p>
 
@@ -211,6 +211,10 @@ docker compose up -d --build</code></pre>
               <tr><td><code>FREE_MAX_DEVICES</code></td><td>Phones each account may have active at once, <code>1</code>–<code>100</code>.</td></tr>
               <tr><td><code>FREE_MAX_AI_GRANTS</code></td><td>AIs each account may connect at once. Defaults to twice the phone limit (1 if no phone limit is set).</td></tr>
               <tr><td><code>DEVICE_SWITCH_COOLDOWN_SECONDS</code></td><td>Cooldown after reassigning a phone, default <code>3600</code>; <code>0</code> disables it.</td></tr>
+              <tr><td><code>DAILY_TOOL_CALLS</code></td><td>Self-hosted rolling 24-hour tool-call limit per account (open-source default <code>6000</code>; <code>0</code> disables the limit).</td></tr>
+              <tr><td><code>IMAGE_MAX_WIDTH</code></td><td>Max width in px for screenshots and photos sent to the AI, default <code>720</code>; <code>0</code> disables the cap.</td></tr>
+              <tr><td><code>FILE_MAX_BYTES</code></td><td>Max size in bytes for non-image <code>get_file</code> reads, default <code>2097152</code> (2 MB); <code>0</code> disables the cap.</td></tr>
+              <tr><td><code>WEBAUTHN_TRUSTED_ROOTS_FILE</code></td><td>Path to the trusted FIDO2 attestation root CA PEM bundle (default <code>/app/fido-roots.pem</code>, Yubico roots included; add other vendors as needed).</td></tr>
               <tr><td><code>TRUSTED_PROXY_IPS</code></td><td>Which reverse proxies to trust for <code>X-Real-IP</code>. With Docker, add <code>172.16.0.0/12</code>, or everyone shares one rate limit.</td></tr>
               <tr><td><code>SMTP_*</code> / <code>CF_EMAIL_*</code></td><td>Email for sign-up codes and sign-in notices (see <code>relay/.env.example</code>).</td></tr>
             </tbody>
@@ -252,12 +256,14 @@ docker compose up -d --build</code></pre>
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>© 2026 PalmRelay · Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
       <ul class="footer-links">
+        <li><a href="/en/docs">Docs</a></li>
+        <li><a href="/console">Console</a></li>
         <li><a href="/en/claude">Claude guide</a></li>
+        <li><a href="/en/connect">Other AI clients</a></li>
         <li><a href="/en/compare">Compare tools</a></li>
         <li><a href="/en/trust">Trust &amp; privacy</a></li>
-        <li><a href="/en/docs">Docs</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">Changelog</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></li>

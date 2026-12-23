@@ -823,7 +823,7 @@ async def test_live_e2e_multi_tenant_mcp_and_passkey_oauth():
                             ]
                         elif tool == "screenshot":
                             # Tiny 1x1 JPEG-like base64 payload + echo max_width via header/assert
-                            assert m["args"].get("max_width") == 540, m["args"]
+                            assert m["args"].get("max_width") == 480, m["args"]
                             res = {"base64": base64.b64encode(b"\xff\xd8\xff\xd9").decode("ascii")}
                         else:
                             res = {"owner": owner_tag, "tool": tool, "args": m.get("args", {})}

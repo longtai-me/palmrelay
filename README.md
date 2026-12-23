@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/Android-12%2B-3ddc84?logo=android&logoColor=white" alt="Android 12+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/relay-Apache%202.0-blue" alt="Apache 2.0"></a>
   <a href="https://palmrelay.org"><img src="https://img.shields.io/badge/web-palmrelay.org-0f766e" alt="官網"></a>
+  <a href="https://mcpservers.org/servers/longtai-me/palmrelay"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org"></a>
 </p>
 
 <p align="center">
@@ -77,7 +78,7 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 | 🏦 **保護敏感 App** | 套件名稱含 bank、wallet、pay 等字樣的 App，以及常見驗證器與密碼管理器，會自動列入「受保護 App」；名稱不含這些字樣的（例如部分支付、通訊或加密貨幣 App）請自己加入。AI 不能讀取或操作受保護的 App。 |
 | 🔒 **鎖定時停止** | 手機鎖定時不能讀取或操作畫面，也不執行 shell；讀取通知、簡訊、檔案、定位等預設也會停止，可在「其他選項」改為允許。 |
 | 🙈 **遮蔽驗證碼** | 預設把通知、簡訊、剪貼簿、畫面文字與截圖裡的一次性驗證碼遮蔽後才交給 AI（依文字特徵判斷，無法保證涵蓋所有格式）；可在「其他選項」改為顯示。 |
-| 🗂️ **通知紀錄** | 白名單 App 的通知會存在手機上，清掉後 AI 仍能用 `notification_history` 讀到。免費方案保留 1 天，Plus／Pro 可選 7／14／21／30 天或永久，也可關閉。分包讀取，每包算一次工具呼叫。 |
+| 🗂️ **通知紀錄** | 白名單 App 的通知會存在手機上，清掉後 AI 仍能用 `notification_history` 讀到。官方免費方案不開放本機歷史紀錄（仍可即時讀取目前通知列）；Lite 保留 1 天；Plus 可選 7／14／21／30 天；Pro 與自架中繼另可選永久，也可關閉。分包讀取，每包算一次工具呼叫。 |
 | 🔐 **端對端加密（選用）** | 用電腦上的 AI 時，中繼只看得到密文。 |
 | 🧹 **隨時撤銷** | 在 App 或網頁一鍵撤銷 AI 授權，也能永久刪除帳號。 |
 
@@ -106,7 +107,7 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 
 用 Claude Desktop、Cursor、Claude Code 時，可以讓中繼完全看不到內容。
 
-1. 登入後，在 App 的「**連線管理**」按「產生新權杖」取得存取權杖（`pmcp_...`），再按「產生／更換 E2EE 金鑰」取得 `pme2e_...`。想擋掉所有沒加密的請求，可以開啟「僅允許端對端加密」。
+1. 登入後，在 App 的「**連線管理**」（Connection）中，點選「產生新權杖」取得存取權杖（`pmcp_...`），再點選「產生／更換 E2EE 金鑰」取得 `pme2e_...`。想擋掉所有沒加密的請求，可以開啟「僅允許端對端加密」。
 2. 在電腦上測試連線：
 
    ```bash
@@ -144,9 +145,9 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 
 <br>
 
-需要一台有網域、開放 TCP 80/443 的 Linux 主機。App 連自架中繼完全免費，也不需要官方帳號。
+需要一台有網域、開放 TCP 80/443 的 Linux 主機。App 連自架中繼完全免費，也不需要官方帳號，且**不受官方付費方案的配額、通知紀錄或檔案門檻限制**。
 
-自架中繼的預設限制與官方免費方案相同（1 支手機、1 個 AI、每日 6,000 次工具呼叫、圖片最寬 720px 等），都能在 `.env` 調整；Plus／Pro 專屬功能不提供。為了讓開源版簡單好架設，官方中繼與開源版在實作上可能有少數差異（例如官方中繼的密碼雜湊使用 PBKDF2-SHA256），但我們會盡量讓兩者的功能與防護保持一致。
+自架中繼的預設值（裝置數、AI 數、冷卻時間、每日呼叫上限、圖片寬度與非圖片單檔上限）皆可在 `relay/.env` 自由調整或設為 `0` 取消上限；官方專屬的「背景虛擬螢幕」不提供。為了讓開源版簡單好架設，官方中繼與開源版在實作上可能有少數差異（例如官方中繼的密碼雜湊使用 PBKDF2-SHA256），但我們會盡量讓兩者的功能與防護保持一致。
 
 **1. 啟動中繼**
 
