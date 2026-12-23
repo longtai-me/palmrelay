@@ -1,5 +1,7 @@
 # 隱私權政策（Privacy Policy）
 
+[English version](./PRIVACY_POLICY.en.md)
+
 **最後更新日期**：2026 年 12 月 22 日  
 **適用範圍**：PalmRelay Android 應用程式（套件名稱 `org.palmrelay`）、官方共享中繼 `https://palmrelay.org` 及網頁控制台。
 

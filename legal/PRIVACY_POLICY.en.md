@@ -1,0 +1,102 @@
+# Privacy Policy (English)
+
+> This is an English translation of the [Chinese privacy policy](./PRIVACY_POLICY.md). If the two differ, the Chinese version prevails.
+
+**Last updated**: December 22, 2026
+**Applies to**: the PalmRelay Android app (package `org.palmrelay`), the official shared relay at `https://palmrelay.org`, and its web console.
+
+We take your privacy seriously. This policy explains what data we collect when you use PalmRelay, why we collect it, how we protect it, and the rights you have over your personal data.
+
+---
+
+## 1. Core design: a relay that stores no content, with optional end-to-end encryption (E2EE)
+
+The official PalmRelay shared relay forwards data in real time and stores no content:
+- It **does not store** your screenshots, screen recordings, on-screen text, notification content, SMS content, call logs, clipboard content, contacts or GPS location.
+- **Standard remote MCP mode**: this data is sent from your phone to an AI agent over an encrypted connection (TLS/WSS) only when an AI agent you have authorized calls the matching tool. The relay keeps no copy.
+- **Blind-relay E2EE mode (optional, for local AI clients)**: if you use a local AI client (Claude Desktop, Cursor, a CLI, etc.) and turn on end-to-end encryption on the phone (with the local `local_proxy.py`), all of the above is encrypted with `AES-256-GCM` before it leaves the phone. The keys exist only on your phone and your computer; the official relay forwards ciphertext blindly and **cannot decrypt or view any content**.
+
+---
+
+## 2. Data we collect and store
+
+### 2.1 Account and security data (stored in the official relay database)
+- **Email address**: to identify your account, send registration codes and send sign-in security notices.
+- **Password hash**: stored with a strong salted hash (`scrypt`); we cannot recover your plain-text password.
+- **Multi-factor credentials (optional)**: if you add them, your TOTP secret encrypted with `AES-GCM` and/or the public key and signature counter of your hardware Passkey.
+- **Device pairing information**: a randomly generated device ID, the device name you choose, a `SHA-256` hash of the device token, active/standby state and last connection time.
+- **AI authorization records**: for OAuth grants, the client name, callback domain and expiry; for tokens you create manually, the token name and its `SHA-256` hash (the plain-text token is not stored).
+- **Subscription and payment records**: plan, monthly or yearly billing, amount, expiry, and the NewebPay order number, recurring-payment mandate number, and each charge's transaction number, time and amount. Card number, expiry date and security code are handled directly by NewebPay; we never receive or store them.
+- **Usage**: each account's tool-call count for the current day (for the daily quota, reset daily), and per-tool daily call counts and transfer volume without any account information (for capacity planning, kept for 14 days).
+- **Security audit records**: timestamps and source IP addresses of events such as sign-ins, device pairing or switching, and token creation or revocation, used to prevent brute-force attacks and unusual sign-ins.
+
+### 2.2 Data stored only on your phone
+- Your preferences, notification allowlist, protected-app list, recent tool-call log and local credentials (protected with Android Keystore) are stored only on your phone.
+
+### 2.3 Device name sent to the AI
+- Each tool-call result includes the name of the phone that performed it (the device name you set in the app), so an AI working with an account that has several phones can tell them apart. Do not put information in the device name that you do not want the AI to see.
+
+---
+
+## 3. How sensitive permissions are used
+
+The app uses the following permissions only after you turn them on in Android settings, and only when an AI you have explicitly authorized calls a tool:
+
+| Android permission / service | Purpose | Where the data goes |
+|---|---|---|
+| **Accessibility service (AccessibilityService)** | Reads the structure of the current screen and taps, swipes and types on your behalf; automatically skips the "protected apps" you set and password fields. | Sent in real time only to the AI you authorized; the relay does not store it. |
+| **Notification access (NotificationListener)** | Reads notifications only from the apps you tick in the "notification allowlist", and filters common one-time codes (OTP) to reduce the risk of leaks. | Sent in real time only to the AI you authorized; the relay does not store it. |
+| **Screen capture (MediaProjection)** | Used only for screen recording: each time an AI asks to record, you must agree by tapping on the phone. Screenshots are taken through the accessibility service and do not need screen sharing. | Sent in real time only to the AI you authorized; the relay does not store it. |
+| **SMS / Phone** | Looks up messages or calls, and sends an SMS or places a call only after you tap "Allow" on the phone. | Sent in real time only to the AI you authorized; the relay does not store it. |
+| **Clipboard / contacts / location / files** | Read or written only when an AI calls the matching tool and the permission allows it. | Sent in real time only to the AI you authorized; the relay does not store it. |
+
+For more on the accessibility service, see the [accessibility service and sensitive permission disclosure](./ACCESSIBILITY_DISCLOSURE.md) (Chinese).
+
+---
+
+## 4. Sharing and third-party services
+
+We **never sell, rent or trade** your personal data. Data is sent to third parties only in these necessary cases:
+1. **AI agent platforms you authorize** (such as Claude, ChatGPT or Gemini): once you connect one through OAuth or a token, tool results from your phone are sent to that platform and are governed by its privacy policy.
+2. **NewebPay (藍新科技股份有限公司)**: processes card payments and recurring charges for paid plans. We send only the order number, plan name, amount and your email address; you enter card details directly on NewebPay's payment page.
+3. **Infrastructure providers**: Cloudflare provides compute, storage and email delivery for the official relay, database and notification emails; connections on the free plan are forwarded through a Google Cloud host. These providers process data only on our instructions.
+4. **Encrypted backups**: the account database is backed up once a week. Each backup is encrypted, before it leaves the server, with an `age` (X25519) public key whose private key only the operator holds, and is stored on the official host (Google Cloud) and in the operator's Google Drive; the providers cannot read the backups.
+5. **Legal requirements**: we disclose the necessary account or audit records when required by law, court order or a lawful request from a competent authority.
+
+---
+
+## 5. Security measures
+
+- All traffic is encrypted with HTTPS/WSS (TLS). Local AI clients can also use a blind-relay mode with `HKDF-SHA256 + AES-256-GCM` end-to-end encryption, so the relay cannot access any plain-text content.
+- Passwords are hashed with `scrypt`, TOTP secrets are encrypted with `AES-GCM`, and only `SHA-256` hashes of tokens are stored.
+- Sensitive credentials on Android are protected with Android Keystore, and code and confirmation screens use `FLAG_SECURE` against screenshots and overlay tap-jacking.
+- Server containers run with least privilege, a read-only file system and separated database permissions.
+- The backup job holds only a read-only access key, and backups are encrypted with a public key before being written to disk or uploaded.
+
+---
+
+## 6. Retention and your rights
+
+Under applicable laws such as Taiwan's Personal Data Protection Act, the EU GDPR and the US CCPA, you have the following rights:
+- **Access**: you can see your paired devices, authorized AIs, subscription status and linked keys at any time in the app or the web console.
+- **Revocation and deletion**: in the Android app ("Connection" to revoke AI grants, "Login management" to delete the account) or the web console (`https://palmrelay.org/console`), you can revoke one or all AI grants, remove paired phones, or **permanently delete your account and all related data yourself, immediately** (after password verification, plus TOTP or hardware Passkey verification if you have set them up).
+- **Full control by self-hosting**: if you do not want any account data on the official relay, you can run the open-source relay yourself and decide where data is kept.
+
+**Retention periods**:
+- When you delete your account, its data is removed from the production database at once; earlier encrypted backups are deleted automatically after at most 60 days, and the database provider's restore points are kept for at most 30 days.
+- Payment and charge records are kept for the period required by tax and accounting law.
+- Security audit records on the official relay are kept for 180 days and then deleted automatically each day; they are deleted at once when you delete your account.
+
+If you cannot sign in and need help deleting your account or exercising your data rights, email `support@palmrelay.org` or contact us through the GitHub project page. We will complete the request within 30 days after verifying your identity.
+
+---
+
+## 7. Children's privacy
+
+The service is not designed for children under 13 (or the digital age of consent where you live), and we do not knowingly collect children's personal data. If we learn that we have collected such data by mistake, tell us and we will delete it at once.
+
+---
+
+## 8. Changes to this policy
+
+We may update this policy for new features or changes in law, and will update the date at the top. We will announce significant changes in the app or on the website.
