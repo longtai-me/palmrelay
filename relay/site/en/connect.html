@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Let ChatGPT, Cursor, VS Code / GitHub Copilot and Claude Code control your Android phone through MCP: setup steps, configuration and FAQ for each.">
+  <title>Control an Android phone from ChatGPT, Cursor or Claude Code: setup guide | PalmRelay</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="canonical" href="https://palmrelay.org/en/connect">
+  <link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/connect">
+  <link rel="alternate" hreflang="en" href="https://palmrelay.org/en/connect">
+  <link rel="alternate" hreflang="x-default" href="https://palmrelay.org/connect">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PalmRelay">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://palmrelay.org/en/connect">
+  <meta property="og:title" content="Control an Android phone from ChatGPT, Cursor or Claude Code: setup guide | PalmRelay">
+  <meta property="og:description" content="Let ChatGPT, Cursor, VS Code / GitHub Copilot and Claude Code control your Android phone through MCP: setup steps, configuration and FAQ for each.">
+  <meta property="og:image" content="https://palmrelay.org/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"Control an Android phone from ChatGPT, Cursor or Claude Code","description":"Let ChatGPT, Cursor, VS Code / GitHub Copilot and Claude Code control your Android phone through MCP: setup steps, configuration and FAQ for each.","inLanguage":"en","url":"https://palmrelay.org/en/connect","image":"https://palmrelay.org/assets/og.png","dateModified":"2026-12-23","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can ChatGPT control an Android phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. In ChatGPT on the web, turn on developer mode under Settings → Apps → Advanced settings, click Create app, paste the MCP URL from the PalmRelay app, choose OAuth, sign in and tap Allow on the phone. Which ChatGPT plans can use it is set by OpenAI; check their help pages."}},{"@type":"Question","name":"How do I connect Cursor to my Android phone?","acceptedAnswer":{"@type":"Answer","text":"In the PalmRelay app tap Quick connect to AI → Cursor IDE to copy a one-click install link and open it on your computer, or add PalmRelay's URL to Cursor's mcp.json. The first time, Cursor opens a browser to sign in; then tap Allow on the phone."}},{"@type":"Question","name":"Can Claude Code operate my phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. Run claude mcp add --transport http palmrelay followed by your MCP URL, then type /mcp in Claude Code to sign in, and tap Allow on the phone."}},{"@type":"Question","name":"Why does it say the sign-in was denied?","acceptedAnswer":{"@type":"Answer","text":"Usually the confirmation on the phone was denied or timed out, or Pause everything is on. Make sure the phone is online and not paused, then connect again."}}]}]}</script>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-logo" href="/en">
+        <svg class="logo-mark" viewBox="96 64 320 384" width="22" height="26" aria-hidden="true" focusable="false"><path fill="#0d9488" d="M284 188H412L416 192L288 320H188V292L288 192Z"/><path fill="#2dd4bf" d="M188 64H288L416 192H288L188 92Z"/><path fill="currentColor" d="M96 64H192V448H96Z"/></svg>
+        <span>PalmRelay</span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="/en#features">Features</a></li>
+          <li><a href="/en#pricing">Pricing</a></li>
+          <li><a href="/en/claude">Claude guide</a></li>
+          <li><a href="/connect?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
+          <li><a href="/en#install" class="nav-cta">Get the app</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <div class="container docs-layout">
+    <aside class="docs-toc">
+      <nav aria-label="On this page">
+        <h2>On this page</h2>
+        <ul>
+          <li><a href="#before">Before you start</a></li>
+          <li><a href="#chatgpt">ChatGPT</a></li>
+          <li><a href="#cursor">Cursor</a></li>
+          <li><a href="#vscode">VS Code / GitHub Copilot</a></li>
+          <li><a href="#claude-code">Claude Code</a></li>
+          <li><a href="#others">Other MCP clients</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </nav>
+    </aside>
+    <main class="docs-content">
+      <h1 id="main-content" tabindex="-1">Control an Android phone from ChatGPT, Cursor or Claude Code</h1>
+      <p class="hero-lead">PalmRelay is a standard remote MCP server, so any AI that supports remote MCP with OAuth can reach your phone.</p>
+      <p><strong>Short answer:</strong> in the PalmRelay app tap “<strong>Quick connect to AI</strong>” and pick your AI; the app opens its settings or copies an install link. Sign in to PalmRelay from the AI, then tap “<strong>Allow</strong>” on the phone. For Claude, see the <a href="/en/claude">Claude setup guide</a>.</p>
+
+      <section id="before">
+        <h2>Before you start</h2>
+        <ol>
+          <li>Install PalmRelay on the phone (Android 12+) and sign in; see the <a href="/en/docs#quickstart">quick start</a>.</li>
+          <li>In “<strong>What AI can do</strong>”, turn on the permission groups the AI may use. With everything at “Don’t allow” the AI can connect but cannot do anything.</li>
+          <li>Your personal MCP URL looks like <code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code>; copy it from “Connection” in the app.</li>
+        </ol>
+        <p>The free plan allows one AI at a time; to switch to another, first revoke the old grant under “Connection” in the app.</p>
+      </section>
+
+      <section id="chatgpt">
+        <h2>Control an Android phone from ChatGPT</h2>
+        <ol>
+          <li>In the app tap “Quick connect to AI → ChatGPT”; it copies the MCP URL and opens ChatGPT's settings.</li>
+          <li>In ChatGPT on the web, go to Settings → Apps → Advanced settings and turn on <strong>Developer mode</strong>.</li>
+          <li>Click “<strong>Create app</strong>”, name it PalmRelay, paste the MCP URL, choose <strong>OAuth</strong> and create it.</li>
+          <li>A PalmRelay sign-in page opens; sign in, then check the code on the phone and tap “Allow”.</li>
+          <li>Turn PalmRelay on in a new chat and ask, for example, “What notifications did I get today?”</li>
+        </ol>
+        <p>Which plans get developer mode, and whether write actions are allowed, is up to OpenAI, and their pages do not fully agree; go by what your account shows and the <a href="https://developers.openai.com/api/docs/guides/developer-mode" target="_blank" rel="noopener noreferrer">OpenAI developer mode guide</a>. Workspace accounts need an admin to enable it first.</p>
+      </section>
+
+      <section id="cursor">
+        <h2>Control an Android phone from Cursor</h2>
+        <p><strong>Fastest</strong>: in the app tap “Quick connect to AI → Cursor IDE”, send the copied <code>cursor://</code> link to your computer and open it; Cursor adds PalmRelay directly.</p>
+        <p><strong>By hand</strong>: add this to <code>~/.cursor/mcp.json</code> (or a project's <code>.cursor/mcp.json</code>):</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="Copy the Cursor configuration">Copy</button>
+          <pre role="region" aria-label="Cursor configuration" tabindex="0"><code>{
+  "mcpServers": {
+    "palmrelay": {
+      "url": "https://palmrelay.org/u/&lt;slug&gt;/mcp"
+    }
+  }
+}</code></pre>
+        </div>
+        <p>Cursor's MCP list shows that PalmRelay needs a login; click it, sign in in the browser and tap “Allow” on the phone.</p>
+      </section>
+
+      <section id="vscode">
+        <h2>Control an Android phone from VS Code / GitHub Copilot</h2>
+        <p>In the app tap “Quick connect to AI → VS Code / GitHub Copilot” and open the copied <code>vscode.dev/redirect</code> link on your computer; VS Code asks whether to install the PalmRelay MCP server. Start it, sign in in the browser when prompted, and tap “Allow” on the phone. The phone tools are then available in Copilot Chat's agent mode.</p>
+      </section>
+
+      <section id="claude-code">
+        <h2>Control an Android phone from Claude Code</h2>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="Copy the Claude Code command">Copy</button>
+          <pre role="region" aria-label="Claude Code command" tabindex="0"><code>claude mcp add --transport http palmrelay https://palmrelay.org/u/&lt;slug&gt;/mcp</code></pre>
+        </div>
+        <p>Then type <code>/mcp</code> in Claude Code, pick palmrelay to sign in, and tap “Allow” on the phone. “Quick connect → Claude Code” in the app copies this command for you.</p>
+      </section>
+
+      <section id="others">
+        <h2>LM Studio, Windsurf and other MCP clients</h2>
+        <p>Clients that support remote MCP (Streamable HTTP) with OAuth can use the standard <code>mcpServers</code> configuration; “Quick connect → MCP JSON” in the app copies it:</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" aria-label="Copy the generic MCP configuration">Copy</button>
+          <pre role="region" aria-label="Generic MCP configuration" tabindex="0"><code>{
+  "mcpServers": {
+    "palmrelay": { "url": "https://palmrelay.org/u/&lt;slug&gt;/mcp" }
+  }
+}</code></pre>
+        </div>
+        <p>For clients without OAuth (some command-line tools, the Grok API), create a token under “Connection” in the app and send it as an <code>Authorization: Bearer</code> header; a token is shown once and stops working the moment you revoke it. With a local AI such as Claude Desktop or Cursor you can also turn on <a href="/en/docs#e2ee-proxy">end-to-end encryption</a>.</p>
+      </section>
+
+      <section id="faq">
+        <h2>FAQ</h2>
+        <div class="accordion">
+          <details>
+            <summary>Can ChatGPT control an Android phone?</summary>
+            <div class="faq-body">
+              <p>Yes. In ChatGPT on the web, turn on developer mode under Settings → Apps → Advanced settings, click Create app, paste the MCP URL from the PalmRelay app, choose OAuth, sign in and tap Allow on the phone. Which ChatGPT plans can use it is set by OpenAI; check their help pages.</p>
+            </div>
+          </details>
+          <details>
+            <summary>How do I connect Cursor to my Android phone?</summary>
+            <div class="faq-body">
+              <p>In the PalmRelay app tap Quick connect to AI → Cursor IDE to copy a one-click install link and open it on your computer, or add PalmRelay's URL to Cursor's mcp.json. The first time, Cursor opens a browser to sign in; then tap Allow on the phone.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Can Claude Code operate my phone?</summary>
+            <div class="faq-body">
+              <p>Yes. Run claude mcp add --transport http palmrelay followed by your MCP URL, then type /mcp in Claude Code to sign in, and tap Allow on the phone.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Why does it say the sign-in was denied?</summary>
+            <div class="faq-body">
+              <p>Usually the confirmation on the phone was denied or timed out, or Pause everything is on. Make sure the phone is online and not paused, then connect again.</p>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PalmRelay · Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <ul class="footer-links">
+        <li><a href="/en/claude">Claude guide</a></li>
+        <li><a href="/en/connect">Other AI clients</a></li>
+        <li><a href="/en/compare">Compare tools</a></li>
+        <li><a href="/en/trust">Trust &amp; privacy</a></li>
+        <li><a href="/en/docs">Docs</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">Privacy</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">Terms</a></li>
+        <li><a href="mailto:support@palmrelay.org">Support</a></li>
+        <li><a href="https://glama.ai/mcp/connectors/org.palmrelay/palmrelay" target="_blank" rel="noopener noreferrer">Glama</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>

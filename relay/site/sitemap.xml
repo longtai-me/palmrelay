@@ -70,4 +70,18 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/trust"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/trust"/>
   </url>
+  <url>
+    <loc>https://palmrelay.org/connect</loc>
+    <lastmod>2026-12-23</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/connect"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/connect"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/connect"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/en/connect</loc>
+    <lastmod>2026-12-23</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/connect"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/connect"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/connect"/>
+  </url>
 </urlset>
