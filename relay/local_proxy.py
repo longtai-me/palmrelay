@@ -94,6 +94,8 @@ def normalize_e2ee_ws_url(raw_url: str) -> str:
     return f"{ws_scheme}://{u.netloc}{ws_path}"
 
 
+_CATCHUP_ID = "catchup"  # id of the connect-time get_e2ee_events request
+
 class LocalE2eeProxy:
     """Maintains an authenticated blind-relay WebSocket and decrypts/encrypts all traffic locally."""
 
@@ -175,6 +177,13 @@ class LocalE2eeProxy:
                     self._connected_event.set()
                     backoff = 1.0
                     log.info("Connected to blind relay %s (E2EE key fingerprint: %s)", self.ws_url, self.cipher.fingerprint)
+                    # Catch up on events the relay buffered while this proxy was not connected (the phone may have
+                    # pushed some before the proxy came up, or during a reconnect). Duplicates are dropped below.
+                    try:
+                        await ws.send(json.dumps({"type": "get_e2ee_events", "id": _CATCHUP_ID,
+                                                  "since_seq": self._last_event_seq}))
+                    except Exception:
+                        pass
                     async for raw in ws:
                         if isinstance(raw, bytes):
                             continue
@@ -254,6 +263,16 @@ class LocalE2eeProxy:
             })
             self._event_signal.set()
             return
+        if mtype == "e2ee_events":
+            rid = msg.get("id")
+            pending = self._pending.get(rid) if isinstance(rid, str) else None
+            if pending is None:
+                # The connect-time catch-up (the official relays answer without an id): replay each event through
+                # the normal checks, which drop replays, stale and out-of-order events.
+                for ev in msg.get("events") or []:
+                    if isinstance(ev, dict):
+                        self._handle_ws_message(json.dumps({**ev, "type": "e2ee_event"}))
+                return
         if mtype in ("e2ee_res", "e2ee_err", "e2ee_events"):
             rid = msg.get("id")
             fut = self._pending.get(rid) if isinstance(rid, str) else None

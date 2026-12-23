@@ -269,7 +269,9 @@ async def _run_e2ee_integration() -> None:
         except websockets.exceptions.ConnectionClosed as e:
             assert e.code == 4401, f"expected 4401, got {e.code}"
 
-        # 3. Connect Alice's LocalE2eeProxy
+        # 3. Connect Alice's LocalE2eeProxy, after the phone has already pushed its event (0.25 s after connecting):
+        #    the proxy must catch up on events the relay buffered before it came up.
+        await asyncio.sleep(1.0)
         proxy_ws_url = normalize_e2ee_ws_url(f"http://127.0.0.1:{port}/u/{slug_a}/mcp")
         proxy = LocalE2eeProxy(ws_url=proxy_ws_url, bearer_token=tok_a, cipher=cipher)
         await proxy.wait_connected(timeout=5.0)
@@ -322,7 +324,7 @@ async def _run_e2ee_integration() -> None:
         except ValueError as e:
             assert "USSD" in str(e)
 
-        # 9. Encrypted event push received & decrypted locally (it arrives asynchronously: wait for it)
+        # 9. Encrypted event (pushed before the proxy connected) caught up & decrypted locally; the replay is dropped
         for _ in range(50):
             if proxy._events:
                 break
