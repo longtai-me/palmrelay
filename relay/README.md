@@ -10,7 +10,7 @@ No Cloudflare Tunnel required — phones connect outbound over `wss://`, and AI 
 - **MCP-side defenses**: Blocks SSRF (`169.254.169.254`, private IPs, and hostnames such as `127.0.0.1.nip.io` that resolve to them), USSD dialer codes, masks one-time codes in phone results (the phone masks them first), and neutralizes prompt-injection control tokens.
 - **Transactional email**: Supports Cloudflare Worker `send_email` bridge (`cf-email-bridge/`), Cloudflare Email Service REST API, or standard SMTP (587 STARTTLS / 465 SSL).
 - **End-to-end encrypted blind relay (`/e2ee` & `/u/<slug>/e2ee`)**: For local AI clients (Claude Desktop, Cursor, CLI), run `local_proxy.py` (stdio MCP) with a `pme2e_...` key generated on the phone. All notifications, screen trees, and screenshots are encrypted with `HKDF-SHA256 + AES-256-GCM` before leaving the phone so the relay only forwards opaque ciphertext.
-- **Self-host friendly**: Configurable limits in `.env`: `FREE_MAX_DEVICES` (phones, default `1`, up to `100`), `FREE_MAX_AI_GRANTS` (AI grants, default `1`, or 2 per phone when `FREE_MAX_DEVICES` is set), `DEVICE_SWITCH_COOLDOWN_SECONDS` (default `3600`, `0` turns it off), `DAILY_TOOL_CALLS` (default `6000` per 24h window, `0` = no limit), `IMAGE_MAX_WIDTH` (default `720` px, `0` = no cap) and `FILE_MAX_BYTES` (default 2 MB, `0` = no cap). Unlike the official Free tier (which has tighter call/data caps and no notification history), a self-hosted relay has no paid plans: you own your limits, short-lived grants and notification history work without a subscription, while official-only features such as the background virtual screen are not included.
+- **Self-host friendly**: Configurable limits in `.env`: `FREE_MAX_DEVICES` (phones, default `1`, up to `100`), `FREE_MAX_AI_GRANTS` (AI grants, default `1`, or 2 per phone when `FREE_MAX_DEVICES` is set), `DEVICE_SWITCH_COOLDOWN_SECONDS` (default `3600`, `0` turns it off), `DAILY_TOOL_CALLS` (default `6000` per 24h window, `0` = no limit), `IMAGE_MAX_WIDTH` (default `720` px, `0` = no cap) and `FILE_MAX_BYTES` (default 2 MB, `0` = no cap). Unlike the official Free tier (which has tighter call/data caps and no notification history), a self-hosted relay has no paid plans: you own your limits and local notification history works without a subscription, while official paid-plan features (background virtual screen and <1-month short-lived AI grants) are not included.
 - **Web console**: Manage your account, tokens, passkeys, and connected phones at `https://<PUBLIC_HOST>/console`.
 - **Hardware Passkey roots**: To bind hardware FIDO2 keys, configure `WEBAUTHN_TRUSTED_ROOTS_FILE` (for example pointing to `fido-roots.pem`) and, if registering from the Android app, set `ANDROID_CERT_SHA256` to your APK signing certificate SHA-256 fingerprint.
 - **Official vs. open-source relay**: to keep the open-source relay simple to run, it can differ from the official relay in a few details (for example, the official relay runs on Cloudflare Workers, hashes passwords with PBKDF2-SHA256 instead of scrypt, and also has a daily data allowance). We keep the features and protections of the two as close as we can.
@@ -23,7 +23,7 @@ No Cloudflare Tunnel required — phones connect outbound over `wss://`, and AI 
 3. Prepare the data directory with restricted permissions (`10790` matches the container user) and start the relay:
 
 ```bash
-install -d -m 700 -o 10790 -g 10790 data
+sudo install -d -m 700 -o 10790 -g 10790 data
 docker compose up -d --build
 ```
 

@@ -44,7 +44,7 @@ export default {
     if (!isLocalDev && url.protocol !== "https:") {
       return jsonResponse({ success: false, error: "https_required" }, 403);
     }
-    if (request.method !== "POST" || url.pathname !== "/send") {
+    if (request.method !== "POST" || (url.pathname !== "/send" && url.pathname !== "/grafana")) {
       return jsonResponse({ success: false, error: "not_found" }, 404);
     }
 
@@ -103,6 +103,57 @@ export default {
       return jsonResponse({ success: false, error: "invalid_json" }, 400);
     }
 
+    const fromEmail = cleanHeader(env.ALLOWED_FROM || "", 160).toLowerCase();
+    if (!fromEmail || !EMAIL_RE.test(fromEmail)) {
+      return jsonResponse({ success: false, error: "misconfigured" }, 500);
+    }
+    const fromName = cleanHeader(env.FROM_NAME || "PalmRelay", 80);
+
+    // Grafana Unified Alerting webhook -> formatted email to ALERT_TO (defaults to support@palmrelay.org)
+    if (url.pathname === "/grafana") {
+      const to = cleanHeader(env.ALERT_TO || "support@palmrelay.org", 254).toLowerCase();
+      if (!EMAIL_RE.test(to)) {
+        return jsonResponse({ success: false, error: "misconfigured" }, 500);
+      }
+      const status = String(payload.status || "firing").toLowerCase();
+      const title = cleanHeader(payload.title || (status === "resolved" ? "Grafana Alert Resolved" : "Grafana Alert Firing"), 140);
+      const alerts = Array.isArray(payload.alerts) ? payload.alerts : [];
+      const lines = [
+        `狀態：${status === "resolved" ? "已恢復 (RESOLVED)" : "告警觸發 (FIRING)"}`,
+        `標題：${title}`,
+        "",
+      ];
+      for (const a of alerts.slice(0, 20)) {
+        if (!a || typeof a !== "object") continue;
+        const labels = a.labels && typeof a.labels === "object" ? a.labels : {};
+        const ann = a.annotations && typeof a.annotations === "object" ? a.annotations : {};
+        const name = cleanHeader(labels.alertname || "Alert", 100);
+        const shard = labels.shard ? ` [${cleanHeader(labels.shard, 40)}]` : "";
+        const summary = cleanHeader(ann.summary || ann.description || "", 300);
+        lines.push(`• ${name}${shard} (${cleanHeader(a.status || status, 20)})${summary ? `: ${summary}` : ""}`);
+      }
+      if (!alerts.length && typeof payload.message === "string" && payload.message.trim()) {
+        lines.push(payload.message.trim().slice(0, 4000));
+      }
+      const subject = cleanHeader(
+        status === "resolved" ? `[PalmRelay 監控已恢復] ${title}` : `[PalmRelay 監控告警] ${title}`,
+        160,
+      );
+      const text = lines.join("\n").slice(0, 20000);
+      try {
+        const result = await env.EMAIL.send({
+          to,
+          from: { email: fromEmail, name: `${fromName} Monitor` },
+          subject,
+          text,
+        });
+        return jsonResponse({ success: true, result: { messageId: result?.messageId || null } });
+      } catch (err) {
+        console.error("email_bridge_grafana_failed", err?.name || "Error");
+        return jsonResponse({ success: false, error: "send_failed" }, 502);
+      }
+    }
+
     if (typeof payload.to !== "string" || typeof payload.subject !== "string" || typeof payload.text !== "string") {
       return jsonResponse({ success: false, error: "invalid_field_types" }, 400);
     }
@@ -119,12 +170,6 @@ export default {
     if (!subject || !text) {
       return jsonResponse({ success: false, error: "missing_subject_or_text" }, 400);
     }
-
-    const fromEmail = cleanHeader(env.ALLOWED_FROM || "", 160).toLowerCase();
-    if (!fromEmail || !EMAIL_RE.test(fromEmail)) {
-      return jsonResponse({ success: false, error: "misconfigured" }, 500);
-    }
-    const fromName = cleanHeader(env.FROM_NAME || "PalmRelay", 80);
 
     try {
       const result = await env.EMAIL.send({

@@ -95,10 +95,10 @@
           <table>
             <thead><tr><th scope="col">Plan</th><th scope="col">Price (TWD)</th><th scope="col">Routing</th><th scope="col">Phones / AI grants</th><th scope="col">Daily allowance</th><th scope="col">Image / File cap</th><th scope="col">Local notification history</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Free</th><td>0</td><td>GCP free relay</td><td>1 / 1</td><td>Starter allowance</td><td>Fixed 480 px / 1 MB</td><td>Off (live reading works)</td></tr>
-              <tr><th scope="row">Lite</th><td>300 / year (yearly only)</td><td>Cloudflare</td><td>1 / 2</td><td>~4× Free</td><td>Up to 720 px / 5 MB</td><td>1 day</td></tr>
-              <tr><th scope="row">Plus</th><td>100 / month, 1,000 / year</td><td>Cloudflare</td><td>2 / 4</td><td>~20× Free</td><td>High-res / 10 MB</td><td>7–30 days</td></tr>
-              <tr><th scope="row">Pro</th><td>250 / month, 2,500 / year</td><td>Cloudflare</td><td>5 / 12</td><td>Highest allowance</td><td>High-res / 25 MB</td><td>7–30 days or forever</td></tr>
+              <tr><th scope="row">Free</th><td>0</td><td>GCP free relay</td><td>1 / 1</td><td>Lower starter allowance</td><td>Fixed 480 px / 1 MB</td><td>Live reading only</td></tr>
+              <tr><th scope="row">Lite</th><td>300 / year (yearly only)</td><td>Cloudflare</td><td>1 / 2</td><td>Up to ~4× Free</td><td>Up to 720 px / 5 MB</td><td>Optional 1 day</td></tr>
+              <tr><th scope="row">Plus</th><td>100 / month, 1,000 / year</td><td>Cloudflare</td><td>2 / 4</td><td>~20× Free</td><td>Up to 1080 px / 10 MB</td><td>Up to 30 days</td></tr>
+              <tr><th scope="row">Pro</th><td>250 / month, 2,500 / year</td><td>Cloudflare</td><td>5 / 12</td><td>Highest allowance</td><td>Highest res / 25 MB</td><td>Optional forever</td></tr>
             </tbody>
           </table>
         </div>
@@ -113,7 +113,7 @@
             <thead><tr><th scope="col">Android permission</th><th scope="col">Used for</th><th scope="col">How it is granted</th></tr></thead>
             <tbody>
               <tr><th scope="row">Accessibility service</th><td>Reading screen text, taking screenshots, and tapping, swiping and typing for you. Protected apps and password fields are skipped; the screen can't be read or controlled while the phone is locked.</td><td>You turn it on in Settings</td></tr>
-              <tr><th scope="row">Notification access</th><td>Reading notifications only from apps on your allowlist, and replying when you allow it. Verification codes are masked by default. Notifications from allowlisted apps are kept on the phone as notification history (you choose how long, or turn it off); they are not uploaded to the relay.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">Notification access</th><td>Reading notifications only from apps on your allowlist, and replying when you allow it. Verification codes are masked by default. Notifications from allowlisted apps are kept on the phone as local notification history on Lite+ and self-hosted relays (disabled on the official Free plan, where live notification reading still works); they are not uploaded to the relay.</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">SMS, call log, phone calls, contacts</th><td>Looking up texts, calls and contacts. Sending a text or placing a call asks you on the phone each time by default.</td><td>Android permission dialog</td></tr>
               <tr><th scope="row">Location</th><td>Answering when the AI asks where the phone is.</td><td>Android permission dialog</td></tr>
               <tr><th scope="row">Calendar, alarms, exact alarms</th><td>Reading and adding events, setting alarms and timers, and running scripts at times you schedule.</td><td>Permission dialog / Settings</td></tr>
@@ -138,12 +138,12 @@
           <table>
             <thead><tr><th scope="col">Data</th><th scope="col">Where</th><th scope="col">Kept for</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Screenshots, screen text, notifications, texts, call log, contacts, location, clipboard</th><td>Not stored. Passed live over TLS from the phone to the AI you authorized.</td><td>Not kept</td></tr>
+              <tr><th scope="row">Screenshots, screen text, notifications, texts, call log, contacts, location, clipboard</th><td>Not stored. In standard remote MCP mode, forwarded live over TLS to the AI you authorized (the relay filters OTPs and control markers in transit and keeps no copy); with local E2EE blind relay enabled, the relay sees only ciphertext.</td><td>Not kept</td></tr>
               <tr><th scope="row">Account (email, password hash, optional TOTP and passkeys)</th><td>Official relay database. Passwords are salted and hashed with PBKDF2-SHA256 (100,000 iterations, the Cloudflare Workers maximum); the self-hosted open-source relay uses scrypt. Tokens are stored only as SHA-256 hashes. Hardware passkey attestation trusts Yubico FIDO2 root CAs by default (customizable on self-hosted relays).</td><td>Until you delete the account</td></tr>
-              <tr><th scope="row">Daily tool-call counts</th><td>Official relay database, for the daily quota.</td><td>Cleared when each 24-hour rolling window ends; anonymous totals kept 14 days</td></tr>
+              <tr><th scope="row">Daily tool-call counts &amp; transfer volume</th><td>Official relay database, for the rolling 24-hour allowance.</td><td>Cleared when each 24-hour rolling window ends; anonymous totals kept 14 days</td></tr>
               <tr><th scope="row">Security audit log (sign-ins, grant changes)</th><td>Official relay database.</td><td>180 days; deleted at once if you delete the account</td></tr>
-              <tr><th scope="row">Encrypted backups</th><td>Weekly, encrypted to a public key whose private key only the operator holds.</td><td>Up to 60 days after account deletion</td></tr>
-              <tr><th scope="row">Preferences, allowlists, tool-call log</th><td>Only on your phone, protected by Android Keystore.</td><td>Up to you</td></tr>
+              <tr><th scope="row">Encrypted backups &amp; DB restore points</th><td>Weekly, encrypted to an <code>age</code> public key whose private key only the operator holds, stored on Google Cloud and the operator's Google Drive; database provider restore points also apply.</td><td>Encrypted backups up to 60 days after account deletion; DB restore points up to 30 days</td></tr>
+              <tr><th scope="row">Local credentials, preferences, allowlists, tool-call log &amp; notification history</th><td>Only on your phone (excluded from system cloud backups): pairing tokens, E2EE master key, MCP URL and built-in ADB private key are encrypted with Android Keystore; preferences, allowlists, logs and local notification history stay in private app storage.</td><td>Up to you</td></tr>
               <tr><th scope="row">Card details</th><td>Handled by NewebPay directly; PalmRelay never sees them.</td><td>Not kept</td></tr>
             </tbody>
           </table>

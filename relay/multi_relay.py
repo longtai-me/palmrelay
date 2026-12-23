@@ -461,7 +461,14 @@ class MultiRelayServer:
                     rt.e2ee_events.append(ev_env)
                     if rt.e2ee_proxies:
                         ev_txt = json.dumps(ev_env, ensure_ascii=False)
+                        now_ts = int(time.time())
                         for pws in list(rt.e2ee_proxies):
+                            exp = int(getattr(pws, "_expires_at", 0) or 0)
+                            if exp > 0 and now_ts >= exp:
+                                rt.e2ee_proxies.discard(pws)
+                                t = asyncio.get_running_loop().create_task(pws.close(code=4003, reason="expired"))
+                                self._tasks.add(t); t.add_done_callback(self._tasks.discard)
+                                continue
                             t = asyncio.get_running_loop().create_task(self._safe_ws_send(pws, ev_txt))
                             self._tasks.add(t); t.add_done_callback(self._tasks.discard)
                     continue
@@ -2401,7 +2408,7 @@ class MultiRelayServer:
                     or (path == "/api/app/stepup/options" and method == "POST")
                     or (path == "/api/app/devices/switch" and method == "POST")
                     or (path == "/api/app/subscription/verify" and method == "POST")
-                    or (path.startswith("/api/app/devices/") and method == "DELETE")
+                    or (path.startswith("/api/app/devices/") and method == "DELETE" and unquote(path[len("/api/app/devices/"):]).strip() == dev_id)
                 )
                 if not standby_allowed:
                     return await self._json(

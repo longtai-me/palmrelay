@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-PalmRelay includes or depends on the following open-source components. All bundled Android App dependencies are licensed under permissive licenses (Apache-2.0); no GPL/LGPL libraries are linked into the Android App.
+PalmRelay includes or depends on the following components. All bundled open-source Android App dependencies are licensed under permissive licenses (Apache-2.0); no GPL/LGPL libraries are linked into the Android App. Google Play services Auth (integrated via AndroidX Credentials, item 4 below) is distributed under the Android Software Development Kit License.
 
 ## Android App (APK)
 

@@ -60,8 +60,8 @@
       }
     });
 
-    // Progressive fallback for browsers without CSS scroll-state queries
-    if (!CSS.supports("container-type", "scroll-state")) {
+    // Progressive scroll-direction hide/show for header (covers browsers without @container scroll-state(scrolled: ...))
+    {
       let lastY = window.scrollY;
       window.addEventListener(
         "scroll",
@@ -92,7 +92,12 @@
     try {
       await navigator.clipboard.writeText(text);
       btn.textContent = en ? "Copied" : "已複製";
-      if (announcer) announcer.textContent = en ? "Copied to the clipboard" : "程式碼已複製到剪貼簿";
+      if (announcer) {
+        announcer.textContent = "";
+        requestAnimationFrame(() => {
+          announcer.textContent = en ? "Copied to the clipboard" : "程式碼已複製到剪貼簿";
+        });
+      }
       btn._copyTimer = setTimeout(() => {
         btn.textContent = btn.dataset.origLabel;
       }, 1800);

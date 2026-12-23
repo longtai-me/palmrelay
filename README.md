@@ -160,7 +160,7 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 ```bash
 git clone https://github.com/longtai-me/palmrelay.git && cd palmrelay/relay
 install -m 600 .env.example .env      # 填入 PUBLIC_HOST、RELAY_SECRET（32 字以上）與寄信設定
-install -d -m 700 -o 10790 -g 10790 data
+sudo install -d -m 700 -o 10790 -g 10790 data
 docker compose up -d --build
 ```
 

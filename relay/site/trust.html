@@ -97,10 +97,10 @@
           <table>
             <thead><tr><th scope="col">方案</th><th scope="col">價格（新台幣）</th><th scope="col">路由</th><th scope="col">手機／AI 授權</th><th scope="col">每日額度</th><th scope="col">截圖／單檔上限</th><th scope="col">本機通知紀錄</th></tr></thead>
             <tbody>
-              <tr><th scope="row">免費</th><td>0</td><td>GCP 免費中繼</td><td>1 支／1 個</td><td>基礎體驗額度</td><td>固定 480px／1 MB</td><td>不開放（可即時讀取）</td></tr>
-              <tr><th scope="row">Lite</th><td>300／年（僅年繳）</td><td>Cloudflare</td><td>1 支／2 個</td><td>約為免費版 4 倍</td><td>最高 720px／5 MB</td><td>保留 1 天</td></tr>
-              <tr><th scope="row">Plus</th><td>100／月，1,000／年</td><td>Cloudflare</td><td>2 支／4 個</td><td>約為免費版 20 倍</td><td>高解析／10 MB</td><td>7–30 天</td></tr>
-              <tr><th scope="row">Pro</th><td>250／月，2,500／年</td><td>Cloudflare</td><td>5 支／12 個</td><td>最高額度</td><td>高解析／25 MB</td><td>7–30 天或永久</td></tr>
+              <tr><th scope="row">免費</th><td>0</td><td>GCP 免費中繼</td><td>1 支／1 個</td><td>較低基礎額度</td><td>固定 480px／1 MB</td><td>僅即時讀取</td></tr>
+              <tr><th scope="row">Lite</th><td>300／年（僅年繳）</td><td>Cloudflare</td><td>1 支／2 個</td><td>最高約為免費版 4 倍</td><td>最高 720px／5 MB</td><td>可選保留 1 天</td></tr>
+              <tr><th scope="row">Plus</th><td>100／月，1,000／年</td><td>Cloudflare</td><td>2 支／4 個</td><td>約為免費版 20 倍</td><td>最高 1080px／10 MB</td><td>上限 30 天</td></tr>
+              <tr><th scope="row">Pro</th><td>250／月，2,500／年</td><td>Cloudflare</td><td>5 支／12 個</td><td>最高每日額度</td><td>最高解析／25 MB</td><td>上限可選永久</td></tr>
             </tbody>
           </table>
         </div>
@@ -115,7 +115,7 @@
             <thead><tr><th scope="col">Android 權限</th><th scope="col">用途</th><th scope="col">怎麼取得</th></tr></thead>
             <tbody>
               <tr><th scope="row">無障礙服務</th><td>讀取畫面文字、截圖，以及代替你點擊、滑動、輸入。自動跳過受保護 App 與密碼欄位；手機鎖定時不能讀取或操作畫面。</td><td>你在系統設定手動開啟</td></tr>
-              <tr><th scope="row">通知存取</th><td>只讀取你勾選的白名單 App 通知，並在你允許時回覆訊息。驗證碼預設會遮蔽。白名單 App 的通知會存在手機上作為通知紀錄（可關閉，保留天數可選），不會上傳到中繼。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">通知存取</th><td>只讀取你勾選的白名單 App 通知，並在你允許時回覆訊息。驗證碼預設會遮蔽。白名單 App 的通知會存在手機上作為通知紀錄（官方免費方案不開放本機歷史紀錄，僅可即時讀取目前通知列；Lite 以上與自架中繼可保留或關閉），不會上傳到中繼。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">簡訊、通話紀錄、撥打電話、通訊錄</th><td>查詢簡訊、通話紀錄與聯絡人；傳簡訊、打電話預設每次都要你在手機上按允許。</td><td>Android 權限視窗</td></tr>
               <tr><th scope="row">位置</th><td>AI 詢問目前位置時回報定位。</td><td>Android 權限視窗</td></tr>
               <tr><th scope="row">日曆、鬧鐘、精確鬧鐘</th><td>查詢與新增行程、設定鬧鐘與計時器，以及在你排定的時間執行腳本。</td><td>Android 權限視窗／系統設定</td></tr>
@@ -140,12 +140,12 @@
           <table>
             <thead><tr><th scope="col">資料</th><th scope="col">存在哪裡</th><th scope="col">保存期間</th></tr></thead>
             <tbody>
-              <tr><th scope="row">截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位、剪貼簿</th><td>不儲存。經加密連線（TLS）即時從手機轉給你授權的 AI。</td><td>不保存</td></tr>
+              <tr><th scope="row">截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位、剪貼簿</th><td>不儲存。標準遠端 MCP 模式下經 TLS 即時轉發給你授權的 AI（中繼於轉發時會過濾驗證碼與控制標記，不留存副本）；啟用本機 E2EE 盲中繼後中繼只看得到密文。</td><td>不保存</td></tr>
               <tr><th scope="row">帳號（Email、密碼雜湊、選用的 TOTP 與 Passkey）</th><td>官方中繼資料庫。密碼以 PBKDF2-SHA256（100,000 次，Cloudflare Workers 的上限）加鹽雜湊，自架的開源中繼用 scrypt；權杖只存 SHA-256 雜湊。硬體 Passkey 預設信任 Yubico FIDO2 根憑證（自架中繼可自訂根憑證清單）。</td><td>直到你刪除帳號</td></tr>
-              <tr><th scope="row">每日工具呼叫次數</th><td>官方中繼資料庫，用來計算每日額度。</td><td>每個 24 小時視窗結束後清除；不含帳號的統計保留 14 天</td></tr>
+              <tr><th scope="row">每日工具呼叫次數與傳輸量</th><td>官方中繼資料庫，用來計算各方案的 24 小時滾動額度。</td><td>每個 24 小時視窗結束後清除；不含帳號的統計保留 14 天</td></tr>
               <tr><th scope="row">安全稽核紀錄（登入、授權變更）</th><td>官方中繼資料庫。</td><td>180 天，刪除帳號時立即刪除</td></tr>
-              <tr><th scope="row">加密備份</th><td>每週一次，以只有營運者持有私鑰的公開金鑰加密後存放。</td><td>刪除帳號後最長 60 天</td></tr>
-              <tr><th scope="row">偏好設定、白名單、工具呼叫日誌</th><td>只在你的手機上，以 Android Keystore 保護。</td><td>由你決定</td></tr>
+              <tr><th scope="row">加密備份與資料庫還原點</th><td>每週一次以僅營運者持有私鑰的 <code>age</code> 公開金鑰加密後，存放於官方主機（Google Cloud）與營運者之 Google 雲端硬碟；資料庫服務商另保留系統還原點。</td><td>加密備份於刪除帳號後最長 60 天；資料庫系統還原點最長 30 天</td></tr>
+              <tr><th scope="row">本機憑證、偏好設定、白名單、工具呼叫日誌與通知紀錄</th><td>只在你的手機上（排除於系統雲端備份之外）；配對權杖、E2EE 主金鑰、MCP 網址與內建 ADB 私鑰以 Android Keystore 加密保護，其餘偏好設定、白名單、日誌與本機通知紀錄存於 App 私有儲存區。</td><td>由你決定</td></tr>
               <tr><th scope="row">信用卡資料</th><td>由藍新金流直接處理，PalmRelay 不會取得。</td><td>不保存</td></tr>
             </tbody>
           </table>

@@ -967,6 +967,7 @@ class MultiUserAuth:
                 "UPDATE users SET password_hash = ?, last_totp_step = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?",
                 (new_hash, next_step, int(time.time()), user_id),
             )
+            self._conn.execute("DELETE FROM devices WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM mcp_oauth_grants WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM mcp_client_tokens WHERE user_id = ?", (user_id,))
             self._audit(user_id, "password_changed", ip)

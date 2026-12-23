@@ -31,7 +31,7 @@ The official PalmRelay shared relay forwards data in real time and stores no con
 - **Security audit records**: timestamps and source IP addresses of events such as sign-ins, device pairing or switching, and token creation or revocation, used to prevent brute-force attacks and unusual sign-ins.
 
 ### 2.2 Data stored only on your phone
-- Your preferences, notification allowlist, protected-app list, recent tool-call log and local credentials (protected with Android Keystore) are stored only on your phone.
+- Your preferences, notification allowlist, protected-app list, local notification history for allowlisted apps (when supported by your plan and not disabled), recent tool-call log, and local credentials protected with Android Keystore (pairing token, E2EE master key, MCP URL, and built-in ADB private key) are stored only on your phone and excluded from system cloud backups.
 
 ### 2.3 Device name sent to the AI
 - Each tool-call result includes the name of the phone that performed it (the device name you set in the app), so an AI working with an account that has several phones can tell them apart. Do not put information in the device name that you do not want the AI to see.
