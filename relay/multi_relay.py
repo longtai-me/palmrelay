@@ -406,7 +406,11 @@ class MultiRelayServer:
                         allowed_phone_tokens = max(0, max_ai - oauth_used - tok_used)
                     except Exception:
                         allowed_phone_tokens = 1
+                    prev_hashes = set(conn.client_hashes)
                     conn.client_hashes = set(valid_hs[:allowed_phone_tokens])
+                    removed_hashes = prev_hashes - conn.client_hashes
+                    for rh in removed_hashes:
+                        self.kick_e2ee(uid, caller=f"phone_tok:{rh[:8]}")
                     conn.paused = bool(msg.get("paused", False))
                     conn.read_enabled = bool(msg.get("read_enabled", True))
                     rm = msg.get("read_mode")
@@ -501,6 +505,47 @@ class MultiRelayServer:
                     })
                     rt.event_signal.set()
                     continue
+                if mtype == "chunk":
+                    rid = msg.get("id")
+                    seq = msg.get("seq")
+                    total = msg.get("total")
+                    chunk_data = msg.get("data")
+                    fut = conn.waiting.get(rid) if isinstance(rid, str) else None
+                    if (
+                        not fut or fut.done()
+                        or not isinstance(seq, int) or not isinstance(total, int)
+                        or isinstance(seq, bool) or isinstance(total, bool)
+                        or total < 1 or total > 60 or seq < 0 or seq >= total
+                        or not isinstance(chunk_data, str)
+                    ):
+                        continue
+                    chunks_map = getattr(conn, "_chunks", None)
+                    if chunks_map is None:
+                        chunks_map = {}
+                        conn._chunks = chunks_map
+                    buf = chunks_map.get(rid)
+                    if buf is None:
+                        buf = {"total": total, "parts": [None] * total, "received": 0, "chars": 0}
+                        chunks_map[rid] = buf
+                    if buf["total"] != total or buf["parts"][seq] is not None:
+                        continue
+                    if buf["chars"] + len(chunk_data) > 36_000_000:
+                        chunks_map.pop(rid, None)
+                        fut.set_exception(RuntimeError("The phone response exceeded the maximum relay size. / 手機回傳資料超過中繼上限"))
+                        continue
+                    buf["parts"][seq] = chunk_data
+                    buf["received"] += 1
+                    buf["chars"] += len(chunk_data)
+                    if buf["received"] == total:
+                        chunks_map.pop(rid, None)
+                        try:
+                            assembled = json.loads("".join(buf["parts"]))
+                        except ValueError:
+                            fut.set_exception(RuntimeError("invalid chunked JSON from phone"))
+                            continue
+                        if isinstance(assembled, dict) and not fut.done():
+                            fut.set_result(assembled)
+                    continue
                 rid = msg.get("id", "")
                 fut = conn.waiting.get(rid) if isinstance(rid, str) else None
                 if fut and not fut.done():
@@ -570,6 +615,7 @@ class MultiRelayServer:
             return
 
         await ws.accept()
+        ws._expires_at = expires_at
         rt.e2ee_proxies.add(ws)
         rt.e2ee_proxy_callers[ws] = caller
         in_flight: set[asyncio.Task] = set()

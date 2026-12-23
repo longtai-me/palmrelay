@@ -211,7 +211,7 @@ _BIDI_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\x00]")
 # A code-like number. Not the coordinates read_screen appends ("@871,1650"), which must stay usable.
 _OTP_DIGITS_RE = re.compile(
     r"(?<![\d@])(?<!@\d,)(?<!@\d\d,)(?<!@\d\d\d,)(?<!@\d\d\d\d,)(?<!@\d\d\d\d\d,)"
-    r"(?:\d{4,8}|\d{3}[\s\-]\d{3,4}|(?:\d[\s\-]){3,7}\d|(?:\d{2}[\s\-]){2,3}\d{2}|[A-Za-z]{1,3}[\-\s]?\d{4,8})(?!\d)"
+    r"(?:\d{4,10}|\d{3}[\s\-]\d{3,4}|(?:\d[\s\-]){3,7}\d|(?:\d{2}[\s\-]){2,3}\d{2}|[A-Za-z]{1,3}[\-\s]?\d{4,8})(?!\d)"
 )
 OTP_MASK = "[REDACTED-OTP]"
 # Precision OTP keywords: avoids over-matching generic "code"/"pin" in order or logistics notifications.
@@ -238,6 +238,7 @@ def _check_ip_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None
         or (isinstance(ip, ipaddress.IPv6Address) and (
             ip in ipaddress.ip_network("64:ff9b::/96")
             or ip in ipaddress.ip_network("fc00::/7")
+            or ip in ipaddress.ip_network("fec0::/10")
         ))
     ):
         raise ValueError("private/internal IP is blocked (SSRF protection)")
