@@ -20,6 +20,11 @@ PalmRelay includes or depends on the following open-source components:
    - Upstream repositories: `github.com/MuntashirAkon/libadb-android`, `github.com/MuntashirAkon/spake2-java`
    - License note: Check upstream license terms (GPL-3.0-or-later / Apache-2.0 dual-licensing headers where applicable) before making binary or public distributions.
 
+5. **AndroidX Credentials (`androidx.credentials:credentials:1.3.0`, `androidx.credentials:credentials-play-services-auth:1.3.0`)**
+   - License: Apache License 2.0
+   - Copyright: The Android Open Source Project
+   - Note: `credentials-play-services-auth` pulls in Google Play services Auth (`com.google.android.gms:play-services-auth`), which is distributed under the Android Software Development Kit License, not an open-source license.
+
 ## Python Relay (`relay/`)
 
 1. **Model Context Protocol Python SDK (`mcp`)** — MIT License

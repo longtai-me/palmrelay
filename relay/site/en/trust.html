@@ -100,7 +100,7 @@
             </tbody>
           </table>
         </div>
-        <p>NT$100 is about US$3. Daily quotas reset at 08:00 Taiwan time (00:00 UTC). See <a href="/en#pricing">pricing on the home page</a> for every difference, and <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">section 3 of the terms</a> for refunds.</p>
+        <p>NT$100 is about US$3. Daily quotas run in a rolling 24-hour window: they come back in full 24 hours after the first call of the window. See <a href="/en#pricing">pricing on the home page</a> for every difference, and <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">section 3 of the terms</a> for refunds.</p>
       </section>
 
       <section id="permissions">
@@ -110,8 +110,8 @@
           <table>
             <thead><tr><th scope="col">Android permission</th><th scope="col">Used for</th><th scope="col">How it is granted</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Accessibility service</th><td>Reading screen text, taking screenshots, and tapping, swiping and typing for you. Protected apps and password fields are skipped; everything is blocked while the screen is locked.</td><td>You turn it on in Settings</td></tr>
-              <tr><th scope="row">Notification access</th><td>Reading notifications only from apps on your allowlist, and replying when you allow it. Verification codes are masked first.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">Accessibility service</th><td>Reading screen text, taking screenshots, and tapping, swiping and typing for you. Protected apps and password fields are skipped; the screen can't be read or controlled while the phone is locked.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">Notification access</th><td>Reading notifications only from apps on your allowlist, and replying when you allow it. Verification codes are masked by default. Notifications from allowlisted apps are kept on the phone as notification history (you choose how long, or turn it off); they are not uploaded to the relay.</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">SMS, call log, phone calls, contacts</th><td>Looking up texts, calls and contacts. Sending a text or placing a call asks you on the phone each time by default.</td><td>Android permission dialog</td></tr>
               <tr><th scope="row">Location</th><td>Answering when the AI asks where the phone is.</td><td>Android permission dialog</td></tr>
               <tr><th scope="row">Calendar, alarms, exact alarms</th><td>Reading and adding events, setting alarms and timers, and running scripts at times you schedule.</td><td>Permission dialog / Settings</td></tr>
@@ -126,7 +126,7 @@
             </tbody>
           </table>
         </div>
-        <p>Password fields, banking and wallet apps, authenticators, system settings, the installer, the notification shade and quick settings are never available to the AI, whatever the settings. More in <a href="/en/docs#permissions">the docs, section 2</a> and the <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">accessibility disclosure</a>.</p>
+        <p>Password fields, system settings, the installer, the notification shade, quick settings and the apps on your Protected apps list are never available to the AI, whatever the settings. Common banking, wallet, authenticator and password-manager apps are added to that list by package name; add apps without those words in their name (some payment, messaging or crypto apps) yourself. More in <a href="/en/docs#permissions">the docs, section 2</a> and the <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">accessibility disclosure</a>.</p>
       </section>
 
       <section id="data">
@@ -136,7 +136,7 @@
             <thead><tr><th scope="col">Data</th><th scope="col">Where</th><th scope="col">Kept for</th></tr></thead>
             <tbody>
               <tr><th scope="row">Screenshots, screen text, notifications, texts, call log, contacts, location, clipboard</th><td>Not stored. Passed live over TLS from the phone to the AI you authorized.</td><td>Not kept</td></tr>
-              <tr><th scope="row">Account (email, password hash, optional TOTP and passkeys)</th><td>Official relay database. Passwords are hashed with scrypt; tokens are stored only as SHA-256 hashes.</td><td>Until you delete the account</td></tr>
+              <tr><th scope="row">Account (email, password hash, optional TOTP and passkeys)</th><td>Official relay database. Passwords are salted and hashed with PBKDF2-SHA256 (100,000 iterations, the Cloudflare Workers maximum); the self-hosted open-source relay uses scrypt. Tokens are stored only as SHA-256 hashes.</td><td>Until you delete the account</td></tr>
               <tr><th scope="row">Daily tool-call counts</th><td>Official relay database, for the daily quota.</td><td>Reset daily; anonymous totals kept 14 days</td></tr>
               <tr><th scope="row">Security audit log (sign-ins, grant changes)</th><td>Official relay database.</td><td>180 days; deleted at once if you delete the account</td></tr>
               <tr><th scope="row">Encrypted backups</th><td>Weekly, encrypted to a public key whose private key only the operator holds.</td><td>Up to 60 days after account deletion</td></tr>

@@ -7,10 +7,11 @@ No Cloudflare Tunnel required — phones connect outbound over `wss://`, and AI 
 
 - **Strict tenant isolation**: Every account gets its own `/u/<slug>/mcp` endpoint; cross-tenant calls return `403 Forbidden`.
 - **Flexible security keys**: Email + strong password (`scrypt`) + 6-digit email verification code at registration; optional software TOTP (AES-256-GCM at rest) and hardware-only FIDO2 Passkeys (packed attestation, touch-only, no PIN). Once bound, all bound keys are enforced on subsequent logins.
-- **MCP-side defenses**: Blocks SSRF (`169.254.169.254`, private IPs), USSD dialer codes, scrubs OTPs from notifications, and neutralizes prompt-injection control tokens.
+- **MCP-side defenses**: Blocks SSRF (`169.254.169.254`, private IPs, and hostnames such as `127.0.0.1.nip.io` that resolve to them), USSD dialer codes, masks one-time codes in phone results (the phone masks them first), and neutralizes prompt-injection control tokens.
 - **Transactional email**: Supports Cloudflare Worker `send_email` bridge (`cf-email-bridge/`), Cloudflare Email Service REST API, or standard SMTP (587 STARTTLS / 465 SSL).
 - **End-to-end encrypted blind relay (`/e2ee` & `/u/<slug>/e2ee`)**: For local AI clients (Claude Desktop, Cursor, CLI), run `local_proxy.py` (stdio MCP) with a `pme2e_...` key generated on the phone. All notifications, screen trees, and screenshots are encrypted with `HKDF-SHA256 + AES-256-GCM` before leaving the phone so the relay only forwards opaque ciphertext.
-- **Self-host friendly**: Set limits in `.env`: `FREE_MAX_DEVICES` (phones, up to `100`), `FREE_MAX_AI_GRANTS` (AI grants, default 2 per phone), and `DEVICE_SWITCH_COOLDOWN_SECONDS` (default `3600`, `0` turns it off). A self-hosted relay has no paid plans and no daily call allowance (only a per-minute rate limit); the app shows "no daily limit" for it. Paid-plan features of the official relay, such as the background virtual screen and short-lived AI grants, are not offered.
+- **Self-host friendly**: Defaults match the official Free plan, and each limit can be changed in `.env`: `FREE_MAX_DEVICES` (phones, default `1`, up to `100`), `FREE_MAX_AI_GRANTS` (AI grants, default `1`, or 2 per phone when `FREE_MAX_DEVICES` is set), `DEVICE_SWITCH_COOLDOWN_SECONDS` (default `3600`, `0` turns it off), `DAILY_TOOL_CALLS` (default `6000` per day, `0` = no limit), `IMAGE_MAX_WIDTH` (default `720` px, `0` = no cap) and `FILE_MAX_BYTES` (default 2 MB, `0` = no cap). A self-hosted relay has no paid plans: Plus / Pro features of the official relay, such as the background virtual screen, short-lived AI grants and notification history kept longer than 1 day, are not offered.
+- **Official vs. open-source relay**: to keep the open-source relay simple to run, it can differ from the official relay in a few details (for example, the official relay runs on Cloudflare Workers, hashes passwords with PBKDF2-SHA256 instead of scrypt, and also has a daily data allowance). We keep the features and protections of the two as close as we can.
 - **Same tools as the official relay**: Every tool result names the phone that ran it (`_device`), so an AI driving several phones knows which one it used. In-app updates point to GitHub Releases (`APP_DOWNLOAD_URL`).
 
 ## Quick Start (Docker Compose)
@@ -63,7 +64,7 @@ UMask=0077
 
 For local MCP clients (Claude Desktop, Cursor, Claude Code, Codex), you can prevent the relay server from reading any phone content:
 
-1. In the Android app's **AI** tab, create an access token (`pmcp_...`), tap **Generate / rotate E2EE key** to get `pme2e_...`, and optionally turn on **Require E2EE only**.
+1. In the Android app, open **Connection**, tap **Create a token** to get `pmcp_...`, tap **Generate / rotate E2EE key** to get `pme2e_...`, and optionally turn on **Require E2EE only**.
 2. Verify connectivity and run the stdio proxy locally:
 
 ```bash

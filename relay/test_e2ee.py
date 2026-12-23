@@ -143,7 +143,6 @@ async def _run_e2ee_integration() -> None:
     # Client token for Alice (phone-issued pmcp_ token) & Bob
     tok_a = "pmcp_" + "a" * 40
     tok_a_sha = hashlib.sha256(tok_a.encode()).hexdigest()
-    tok_b = "pmcp_" + "b" * 40
     # Register Bob's OAuth access token directly for cross-tenant test
     bob_access = auth.issue_mcp_access_token(uid_b, "grant_bob_1")
 
@@ -293,17 +292,20 @@ async def _run_e2ee_integration() -> None:
 
         # 5b. Encrypted read_list & read_clipboard scrub zero-width / dict OTPs (H-2)
         rl = await proxy.call_phone_e2ee("read_list")
-        assert "778899" not in " ".join(rl["lines"]) and "[OTP 已遮蔽]" in " ".join(rl["lines"]), rl
+        assert "778899" not in " ".join(rl["lines"]) and "[REDACTED-OTP]" in " ".join(rl["lines"]), rl
         clip = await proxy.call_phone_e2ee("read_clipboard")
-        assert "445566" not in clip["text"] and "[OTP 已遮蔽]" in clip["text"], clip
+        assert "445566" not in clip["text"] and "[REDACTED-OTP]" in clip["text"], clip
 
         # 6. Encrypted screenshot
         shot = await proxy.call_phone_e2ee("screenshot", {"max_width": 540, "grid": 0})
         assert shot["base64"] == secret_screenshot_b64
 
-        # 7. Encrypted list_notifications + precision OTP scrubbing (keeps non-OTP order/promo notifications)
-        notifs = await proxy.call_phone_e2ee("list_notifications", {"limit": 10})
-        assert len(notifs) == 2, notifs
+        # 7. Encrypted list_notifications + precision OTP scrubbing: the code is masked, the notification kept,
+        #    and order/promo notifications are left alone
+        notifs = (await proxy.call_phone_e2ee("list_notifications", {"limit": 10}))["items"]
+        assert len(notifs) == 3, notifs
+        bank = next(n for n in notifs if n["title"] == "Bank")
+        assert "[REDACTED-OTP]" in bank["text"] and not any(ch.isdigit() for ch in bank["text"]), bank
         assert any(n["text"] == secret_notif_text for n in notifs)
         assert any("promo code 202612" in n["text"] for n in notifs)
 
@@ -320,8 +322,12 @@ async def _run_e2ee_integration() -> None:
         except ValueError as e:
             assert "USSD" in str(e)
 
-        # 9. Encrypted event push received & decrypted locally
-        assert len(proxy._events) == 1
+        # 9. Encrypted event push received & decrypted locally (it arrives asynchronously: wait for it)
+        for _ in range(50):
+            if proxy._events:
+                break
+            await asyncio.sleep(0.1)
+        assert len(proxy._events) == 1, proxy._events
         assert proxy._events[0]["data"]["text"] == secret_notif_text
 
         # 10. Plaintext MCP call on /u/<slug_a>/mcp must be rejected at relay level when e2ee_only=True (H-9)

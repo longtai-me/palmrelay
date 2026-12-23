@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from billing import (
     DEFAULT_PRODUCT_ID, PRO_PRODUCT_ID, PRO_PRICE_TWD, PRO_YEARLY_PRICE_TWD,
-    FREE_MAX_DEVICES, PAID_MAX_DEVICES, RTDN_IMMEDIATE_REVOKE_TYPES,
+    RTDN_IMMEDIATE_REVOKE_TYPES,
     RTDN_REVERIFY_TYPES, LITE_MONTHLY_PRICE_TWD, LITE_PRODUCT_ID,
     LITE_YEARLY_PRICE_TWD, SUBSCRIPTION_PRICE_TWD,
     SUBSCRIPTION_YEARLY_PRICE_TWD, GooglePlaySubscriptionVerifier,
@@ -770,18 +770,23 @@ class MultiUserAuth:
         except ValueError:
             verify_password(password or "", None)
             raise PermissionError("帳號或密碼錯誤")
+        # Per account the strict limit counts failures from one address only, so knowing someone's email is not
+        # enough to lock them out; a looser limit across all addresses still slows spread-out guessing.
         self.check_rate_limit(f"login_ip:{ip}", limit=10, window=300.0)
-        self.check_rate_limit(f"login_acct:{norm_email}", limit=6, window=600.0)
+        self.check_rate_limit(f"login_acct_ip:{norm_email}:{ip}", limit=6, window=600.0)
+        self.check_rate_limit(f"login_acct:{norm_email}", limit=50, window=3600.0)
 
         with self._lock:
             user = self._conn.execute("SELECT * FROM users WHERE email = ?", (norm_email,)).fetchone()
             if user is None:
                 verify_password(password, None)
                 self.record_failure(f"login_ip:{ip}")
+                self.record_failure(f"login_acct_ip:{norm_email}:{ip}")
                 self.record_failure(f"login_acct:{norm_email}")
                 raise PermissionError("帳號或密碼錯誤")
             if not verify_password(password, user["password_hash"]):
                 self.record_failure(f"login_ip:{ip}")
+                self.record_failure(f"login_acct_ip:{norm_email}:{ip}")
                 self.record_failure(f"login_acct:{norm_email}")
                 self._audit(user["id"], "login_failed_pw", ip)
                 raise PermissionError("帳號或密碼錯誤")
@@ -1137,7 +1142,6 @@ class MultiUserAuth:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
                 fresh = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-                extra_dev = int(fresh["extra_devices"] or 0)
                 pro_active = False  # self-hosted: no paid plans, cooldown is DEVICE_SWITCH_COOLDOWN_SECONDS for all
                 max_dev = effective_max_devices(
                     fresh["plan"], int(fresh["subscription_expires_at"]), 0, now
@@ -1311,7 +1315,6 @@ class MultiUserAuth:
                     self._conn.execute("ROLLBACK")
                     raise ValueError("找不到指定裝置")
 
-                extra_dev = int(u["extra_devices"] or 0)
                 pro_active = False  # self-hosted: no paid plans
                 max_dev = effective_max_devices(u["plan"], int(u["subscription_expires_at"]), 0, now)
                 cooldown_exempt = pro_active

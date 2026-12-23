@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import ipaddress
 import re
+import unicodedata
 import asyncio
 import functools
 import inspect
@@ -87,6 +88,7 @@ TOOL_ANNOTATIONS: dict[str, ToolAnnotations] = {
     "list_devices": _ann("List Connected Phones", read_only=True, idempotent=True),
     "phone_status": _ann("Get Phone Status", read_only=True, idempotent=True),
     "list_notifications": _ann("List Notifications", read_only=True, idempotent=True),
+    "notification_history": _ann("Read Notification History", read_only=True, idempotent=True),
     "get_events": _ann("Get Notification Events", read_only=True),
     "read_screen": _ann("Read Screen UI Tree", read_only=True, idempotent=True),
     "read_list": _ann("Read Scrollable List", read_only=True),
@@ -191,17 +193,27 @@ UI_MUTATING_TOOLS = {
     "batch_actions", "run_script",
 }
 OTP_SCRUB_TOOLS = frozenset({
-    "list_notifications", "read_sms", "read_screen", "read_list",
+    "list_notifications", "notification_history", "read_sms", "read_screen", "read_list",
     "read_clipboard", "virtual_screen_read_screen",
 })
 
-_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200d\ufeff]")
+# Invisible format characters (zero-width spaces, U+2063 invisible separator, word joiner, bidi marks…)
+# that can split a verification code so it no longer looks like one.
+_ZERO_WIDTH_RE = re.compile(
+    "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e"
+    "\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb]"
+)
 _LLM_CONTROL_RE = re.compile(
     r"(?:<\|(?:im_start|im_end|system|user|assistant|endoftext|tool_call|tool_response)\|>|\[/?INST\]|<<SYS>>|<</SYS>>|</SYS>>)",
     re.IGNORECASE,
 )
 _BIDI_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\x00]")
-_OTP_DIGITS_RE = re.compile(r"(?<!\d)(?:\d{4,10}|\d{3}[\s\-]\d{3,4}|[A-Za-z]{1,3}[\-\s]?\d{4,8})(?!\d)")
+# A code-like number. Not the coordinates read_screen appends ("@871,1650"), which must stay usable.
+_OTP_DIGITS_RE = re.compile(
+    r"(?<![\d@])(?<!@\d,)(?<!@\d\d,)(?<!@\d\d\d,)(?<!@\d\d\d\d,)(?<!@\d\d\d\d\d,)"
+    r"(?:\d{4,10}|\d{3}[\s\-]\d{3,4}|(?:\d[\s\-]){3,7}\d|(?:\d{2}[\s\-]){2,3}\d{2}|[A-Za-z]{1,3}[\-\s]?\d{4,8})(?!\d)"
+)
+OTP_MASK = "[REDACTED-OTP]"
 # Precision OTP keywords: avoids over-matching generic "code"/"pin" in order or logistics notifications.
 _OTP_WORDS_RE = re.compile(
     r"(驗證碼|验证码|認證碼|认证码|動態密碼|动态密码|交易密碼|交易密码|簡訊密碼|短信密码|安全碼|安全码|授權碼|授权码|一次性密碼|一次性密码|"
@@ -264,6 +276,29 @@ def validate_safe_external_url(url: str, allow_http: bool = False) -> None:
         packed = None
     if packed is not None:
         _check_ip_blocked(ipaddress.IPv4Address(packed))
+        return
+    _assert_no_embedded_private_ip(host)
+
+
+_LOOPBACK_DOMAINS = ("localtest.me", "lvh.me", "vcap.me", "lacolhost.com", "localhost.direct", "fbi.com")
+_EMBEDDED_IP_RE = re.compile(r"(?:^|[.-])(\d{1,3})[.-](\d{1,3})[.-](\d{1,3})[.-](\d{1,3})(?=[.-]|$)")
+_HEX_IP_DOMAINS_RE = re.compile(r"(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtls\.com)$")
+
+
+def _assert_no_embedded_private_ip(host: str) -> None:
+    """Wildcard DNS names that resolve to the address inside them (127.0.0.1.nip.io, 10-0-0-1.sslip.io,
+    7f000001.nip.io) are refused when that address is private; the phone also resolves names itself."""
+    if any(host == d or host.endswith("." + d) for d in _LOOPBACK_DOMAINS):
+        raise ValueError("host resolves to this machine (SSRF protection)")
+    for m in _EMBEDDED_IP_RE.finditer(host):
+        n = [int(x) for x in m.groups()]
+        if all(x <= 255 for x in n):
+            _check_ip_blocked(ipaddress.IPv4Address(".".join(map(str, n))))
+    if _HEX_IP_DOMAINS_RE.search(host):
+        for lbl in host.split("."):
+            hx = re.fullmatch(r"(?:.*-)?([0-9a-f]{8})", lbl, re.I)
+            if hx and re.search(r"[0-9]", hx.group(1)):
+                _check_ip_blocked(ipaddress.IPv4Address(int(hx.group(1), 16)))
 
 
 def _validate_tg_uri(uri: str) -> None:
@@ -345,14 +380,15 @@ def enforce_argument_firewall(tool: str, args: dict, _depth: int = 0) -> dict:
         num_key = PHONE_NUM_TOOLS[tool]
         num_val = str(clean_args.get(num_key) or "").strip()
         if not _SAFE_PHONE_RE.fullmatch(num_val):
-            raise ValueError("電話號碼格式無效（禁止 * 與 # 等 USSD/MMI 指令碼）")
+            raise ValueError("Invalid phone number: use digits, spaces, dashes, parentheses and a leading + only; * and # (USSD/MMI codes) are not allowed. / 電話號碼格式無效（禁止 * 與 # 等 USSD/MMI 指令碼）")
         clean_args[num_key] = num_val
 
     return clean_args
 
 
 _OTP_INSPECT_KEYS = ("title", "text", "body", "subText", "bigText", "message", "content", "snippet", "lines")
-_OTP_SKIP_REDACT_KEYS = frozenset({"key", "id", "device_id", "evt_id", "package", "package_name", "pkg", "uri"})
+_OTP_SKIP_REDACT_KEYS = frozenset({"key", "id", "device_id", "evt_id", "package", "package_name", "pkg", "uri", "_device",
+                                   "next_cursor", "cursor", "from", "to", "time", "timezone"})
 
 
 def _extract_dict_text(d: dict) -> str:
@@ -368,38 +404,116 @@ def _extract_dict_text(d: dict) -> str:
     return " ".join(parts)
 
 
-def sanitize_untrusted_data(obj, scrub_otp: bool = False, _force_redact_digits: bool = False):
-    """Recursively scrubs LLM role delimiters (and optionally leaked OTP items) from phone tool outputs."""
+def _clean_invisible(s: str) -> str:
+    s = _ZERO_WIDTH_RE.sub("", s)
+    return re.sub("[\uff10-\uff19]", lambda m: chr(ord(m.group(0)) - 0xFEE0), s)
+
+
+def _otp_key(s: str) -> str:
+    """A code without separators and without a letter prefix ("G-123456" and "is 123456" are both "123456")."""
+    s = re.sub(r"^[A-Za-z]{1,3}[\-\s]?(?=\d)", "", s)
+    return re.sub(r"[^0-9A-Za-z]", "", s).lower()
+
+
+def _mask_match(m: str) -> str:
+    """Masks the digits and keeps a letter prefix, so "code is 123456" reads "code is [REDACTED-OTP]"."""
+    p = re.match(r"^[A-Za-z]{1,3}[\-\s]?(?=\d)", m)
+    return (p.group(0) if p else "") + OTP_MASK
+
+
+def _has_otp_word(s: str) -> bool:
+    return bool(_OTP_WORDS_RE.search(unicodedata.normalize("NFKC", s)))
+
+
+def _line_code(line: str) -> str | None:
+    """The code when a screen line holds little else ("[3] 482 913 @540,1200"), otherwise None."""
+    bare = re.sub(r"^\s*\[\d+\]\s*", "", line)
+    bare = re.sub(r"\s@\d+,\d+.*$", "", bare)
+    bare = re.sub(r"\s[#{«].*$", "", bare).strip()
+    m = _OTP_DIGITS_RE.search(bare)
+    if not m:
+        return None
+    code = re.sub(r"[\s\-]", "", m.group(0))
+    # 4 to 8 characters and most of the line: a code, not a phone number or an order total.
+    return _otp_key(code) if len(code) <= 8 and len(code) * 4 >= len(re.sub(r"\s", "", bare)) * 3 else None
+
+
+def _collect_otp_codes(obj, codes: set, depth: int = 0) -> None:
+    """Numbers on a line naming a code, a lone number within two lines of one, and numbers in a record naming a code."""
+    if depth > 20:
+        return
     if isinstance(obj, str):
-        cleaned = _ZERO_WIDTH_RE.sub("", obj)
-        cleaned = _LLM_CONTROL_RE.sub("[filtered-token]", cleaned)
-        if scrub_otp and (_force_redact_digits or _OTP_WORDS_RE.search(cleaned)):
-            cleaned = _OTP_DIGITS_RE.sub("[OTP 已遮蔽]", cleaned)
+        lines = _clean_invisible(obj).split("\n")
+        for i, line in enumerate(lines):
+            if not _has_otp_word(line):
+                continue
+            for m in _OTP_DIGITS_RE.finditer(line):
+                codes.add(_otp_key(m.group(0)))
+            for j in range(max(0, i - 2), min(len(lines), i + 3)):
+                if j != i:
+                    c = _line_code(lines[j])
+                    if c:
+                        codes.add(c)
+    elif isinstance(obj, list):
+        if obj and all(isinstance(v, str) for v in obj):
+            _collect_otp_codes("\n".join(obj), codes, depth + 1)
+        else:
+            for v in obj:
+                _collect_otp_codes(v, codes, depth + 1)
+    elif isinstance(obj, dict):
+        if _has_otp_word(_clean_invisible(_extract_dict_text(obj))):
+            for k in _OTP_INSPECT_KEYS + ("header", "subject"):
+                v = obj.get(k)
+                parts = [v] if isinstance(v, str) else [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+                for p in parts:
+                    for m in _OTP_DIGITS_RE.finditer(_clean_invisible(p)):
+                        codes.add(_otp_key(m.group(0)))
+        for v in obj.values():
+            _collect_otp_codes(v, codes, depth + 1)
+
+
+def _mask_otp(s: str, codes: set) -> str:
+    out = []
+    for line in s.split("\n"):
+        own = _has_otp_word(line)
+        out.append(_OTP_DIGITS_RE.sub(lambda m: _mask_match(m.group(0)) if own or _otp_key(m.group(0)) in codes else m.group(0), line))
+    return "\n".join(out)
+
+
+def _sanitize_inner(obj, scrub_otp: bool, codes: set, key: str = ""):
+    if isinstance(obj, str):
+        cleaned = _LLM_CONTROL_RE.sub("[filtered-token]", _clean_invisible(obj))
+        if scrub_otp and key not in _OTP_SKIP_REDACT_KEYS:
+            cleaned = _mask_otp(cleaned, codes)
         return cleaned
     if isinstance(obj, list):
-        out = []
-        for item in obj:
-            if scrub_otp and isinstance(item, dict):
-                combined = _ZERO_WIDTH_RE.sub("", _extract_dict_text(item))
-                if _OTP_DIGITS_RE.search(combined) and _OTP_WORDS_RE.search(combined):
-                    continue
-            out.append(sanitize_untrusted_data(item, scrub_otp=scrub_otp, _force_redact_digits=_force_redact_digits))
-        return out
+        return [_sanitize_inner(v, scrub_otp, codes, key) for v in obj]
     if isinstance(obj, dict):
-        force_digits = _force_redact_digits
-        if scrub_otp and not force_digits:
-            combined = _ZERO_WIDTH_RE.sub("", _extract_dict_text(obj))
-            if _OTP_WORDS_RE.search(combined):
-                force_digits = True
         return {
-            k: sanitize_untrusted_data(
-                v,
-                scrub_otp=(scrub_otp or k == "events"),
-                _force_redact_digits=(force_digits if (scrub_otp and k != "events" and k not in _OTP_SKIP_REDACT_KEYS) else False),
-            )
+            k: (sanitize_untrusted_data(v, scrub_otp=True) if k == "events" and not scrub_otp
+                else _sanitize_inner(v, scrub_otp, codes, k))
             for k, v in obj.items()
         }
     return obj
+
+
+def sanitize_untrusted_data(obj, scrub_otp: bool = False):
+    """Removes prompt-control markers and invisible characters from phone results and, with scrub_otp,
+    replaces verification codes with [REDACTED-OTP]. Only the codes are hidden: the rest of a message,
+    coordinates and phone numbers stay, and no item is dropped."""
+    codes: set = set()
+    if scrub_otp:
+        _collect_otp_codes(obj, codes)
+    return _sanitize_inner(obj, scrub_otp, codes)
+
+
+def needs_otp_scrub(tool: str, args: dict, result) -> bool:
+    """Same rule as the TypeScript relays: reading tools, multi-step calls, and anything carrying screen text."""
+    if tool in OTP_SCRUB_TOOLS or tool in ("batch_actions", "run_script"):
+        return True
+    if isinstance(args, dict) and (args.get("return_screen") or args.get("screen_text")):
+        return True
+    return isinstance(result, dict) and any(k in result for k in ("screen", "screen_text", "steps", "nodes"))
 
 
 def register_extended_phone_tools(
@@ -688,9 +802,13 @@ def register_extended_phone_tools(
         return await call_phone("media_key", {"key": key}, device=device)
 
     @_tool
-    async def speak(text: str, device: str | None = None) -> dict:
-        """Speak text aloud using the phone's text-to-speech engine."""
-        return await call_phone("speak", {"text": text}, device=device)
+    async def speak(text: str, lang: str | None = None, device: str | None = None) -> dict:
+        """Say `text` aloud through the phone's speaker (text-to-speech), in the phone's language unless `lang`
+        (e.g. "en", "zh-TW") is given."""
+        args = {"text": text}
+        if lang:
+            args["lang"] = lang
+        return await call_phone("speak", args, device=device)
 
     @_tool
     async def read_sensors(sensors: list[str] | None = None, device: str | None = None) -> dict:

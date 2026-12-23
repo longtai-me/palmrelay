@@ -12,7 +12,7 @@ Features:
 - Device quota: FREE_MAX_DEVICES phones and FREE_MAX_AI_GRANTS AIs per account (default 1 each). No paid plans.
 - Editable device name synced from the Android app's Settings tab.
 """
-import asyncio, base64, collections, contextvars, dataclasses, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time, uuid
+import asyncio, base64, collections, contextvars, dataclasses, datetime, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time, uuid
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import httpx
@@ -22,22 +22,21 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from mailer import Mailer, clean_header
+from mailer import clean_header
 from mcp_defenses import (
     DIRECTORY_EXCLUDED_TOOLS,
     HIGH_RISK_TOOLS,
-    OTP_SCRUB_TOOLS,
     TOOL_ANNOTATIONS,
     UI_MUTATING_TOOLS,
     enforce_argument_firewall,
+    needs_otp_scrub,
     expose_tool_errors,
     register_extended_phone_tools,
     sanitize_untrusted_data,
-    validate_safe_external_url,
 )
-from multi_auth import CooldownError, DEFAULT_GRANT_DAYS, MAX_GRANT_DAYS, SOCIAL_PROVIDERS, MultiUserAuth, SocialIdPClient, clean_device_name, normalize_grant_days
+from multi_auth import CooldownError, DEFAULT_GRANT_DAYS, MultiUserAuth, clean_device_name, normalize_grant_days
 from oauth import DEFAULT_ORIGINS, SEC_HEADERS, _same_redirect, _single_params, redirect_label, redirect_ok
-from webauthn_hw import HardwareWebAuthn, parse_android_cert_fingerprints
+from webauthn_hw import parse_android_cert_fingerprints
 
 log = logging.getLogger("uvicorn.error")
 
@@ -78,6 +77,45 @@ class UserRuntime:
     e2ee_calls: collections.deque = dataclasses.field(default_factory=collections.deque)
     tool_calls: collections.deque = dataclasses.field(default_factory=collections.deque)
     risky_calls: collections.deque = dataclasses.field(default_factory=collections.deque)
+    window_start: float = 0.0   # rolling 24-hour usage window, opened by the first call (0 = none open)
+    window_count: int = 0
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    return int(raw) if raw.lstrip("-").isdigit() else default
+
+
+# Same defaults as the official relay's Free plan (relay-worker free_tier.ts / plans.ts), so a self-hosted relay
+# behaves like the official service out of the box. An operator can change or turn off each one in .env.
+DAILY_TOOL_CALLS = max(0, _env_int("DAILY_TOOL_CALLS", 6000))          # per account per 24-hour window; 0 = no limit
+USAGE_WINDOW_SECONDS = 24 * 3600   # like AI chat apps: the window opens with the first call, the allowance returns 24 h later
+
+
+def _active_window(rt: "UserRuntime", now: float) -> None:
+    if rt.window_start and now >= rt.window_start + USAGE_WINDOW_SECONDS:
+        rt.window_start, rt.window_count = 0.0, 0
+
+
+def _fmt_reset(ts: float) -> str:
+    utc = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
+    return utc.strftime("%Y-%m-%d %H:%M UTC")
+IMAGE_MAX_WIDTH = max(0, _env_int("IMAGE_MAX_WIDTH", 720))             # screenshots and photos; 0 = no cap
+IMAGE_DEFAULT_WIDTH = 480                                              # screenshot width when the AI gives none
+FILE_MAX_BYTES = max(0, _env_int("FILE_MAX_BYTES", 2 * 1024 * 1024))   # non-image get_file results; 0 = no cap
+
+
+def apply_image_cap(tool: str, args: dict) -> None:
+    """Caps image width like the official Free plan: screenshots default to 480px, nothing above IMAGE_MAX_WIDTH."""
+    if not IMAGE_MAX_WIDTH:
+        return
+    if tool in ("screenshot", "batch_actions", "run_script", "get_file"):
+        try:
+            w = int(args.get("max_width") or 0)
+        except (TypeError, ValueError):
+            w = 0
+        default = IMAGE_MAX_WIDTH if tool == "get_file" else min(IMAGE_DEFAULT_WIDTH, IMAGE_MAX_WIDTH)
+        args["max_width"] = min(w, IMAGE_MAX_WIDTH) if w > 0 else default
 
 
 class MultiRelayServer:
@@ -88,6 +126,7 @@ class MultiRelayServer:
         self.base_url = f"https://{self.public_host}"
         self.allowed_origins = {*DEFAULT_ORIGINS, self.base_url, *(extra_origins or [])}
         self.users: dict[str, UserRuntime] = {}
+        self._usage_windows: dict[str, tuple[float, int]] = {}   # open usage windows of users with no live connection
         self._oauth_reqs: dict[str, dict] = {}
         self._oauth_codes: dict[str, dict] = {}
         self._pending_confirms: dict[str, dict] = {}
@@ -133,8 +172,22 @@ class MultiRelayServer:
         rt = self.users.get(user_id)
         if rt is None:
             rt = UserRuntime(user_id=user_id)
+            # Restore the open usage window, so a reconnecting phone does not get a fresh allowance.
+            saved = self._usage_windows.pop(user_id, None)
+            if saved and time.time() < saved[0] + USAGE_WINDOW_SECONDS:
+                rt.window_start, rt.window_count = saved
             self.users[user_id] = rt
         return rt
+
+    def _drop_runtime(self, user_id: str) -> None:
+        """Forgets a user's connections but keeps the open usage window."""
+        rt = self.users.pop(user_id, None)
+        if rt is not None and rt.window_start:
+            self._usage_windows[user_id] = (rt.window_start, rt.window_count)
+        now = time.time()
+        for uid, (start, _) in list(self._usage_windows.items()):
+            if now >= start + USAGE_WINDOW_SECONDS:
+                self._usage_windows.pop(uid, None)
 
     def _phone_hashes_by_user(self) -> dict[str, set[str]]:
         out: dict[str, set[str]] = {}
@@ -172,7 +225,7 @@ class MultiRelayServer:
             rt.devices.pop(dev.device_id, None)
             for fut in list(dev.waiting.values()):
                 if not fut.done():
-                    fut.set_exception(RuntimeError("連線已被撤銷"))
+                    fut.set_exception(RuntimeError("The connection was revoked. / 連線已被撤銷"))
             dev.waiting.clear()
             try:
                 t = asyncio.get_running_loop().create_task(dev.ws.close(code=4401))
@@ -318,7 +371,7 @@ class MultiRelayServer:
         if old is not None and old.ws is not ws:
             for fut in list(old.waiting.values()):
                 if not fut.done():
-                    fut.set_exception(RuntimeError("裝置已重新連線"))
+                    fut.set_exception(RuntimeError("The phone reconnected; try again. / 裝置已重新連線"))
             old.waiting.clear()
             try:
                 await old.ws.close(code=4000)
@@ -423,7 +476,9 @@ class MultiRelayServer:
                     if len(ev_hits) >= 30:
                         continue
                     ev_hits.append(now_ev)
-                    ev_data = sanitize_untrusted_data(msg.get("data"), scrub_otp=True)
+                    raw_ev = msg.get("data")
+                    ev_data = sanitize_untrusted_data(
+                        raw_ev, scrub_otp=not (isinstance(raw_ev, dict) and raw_ev.get("_otp_visible") is True))
                     if len(json.dumps(ev_data, ensure_ascii=False)) > 65536:
                         continue
                     rt.event_seq += 1
@@ -448,14 +503,14 @@ class MultiRelayServer:
                 rt.devices.pop(dev_id, None)
                 for fut in list(conn.waiting.values()):
                     if not fut.done():
-                        fut.set_exception(RuntimeError("手機已斷線"))
+                        fut.set_exception(RuntimeError("The phone disconnected. / 手機已斷線"))
                 conn.waiting.clear()
                 if not rt.devices:
                     rt.events.clear()
                     rt.event_signal.set()
                     rt.e2ee_events.clear()
                     if not rt.e2ee_proxies:
-                        self.users.pop(uid, None)
+                        self._drop_runtime(uid)
                 self._schedule_e2ee_devices_broadcast(uid)
 
     async def e2ee_proxy_ws(self, ws: WebSocket) -> None:
@@ -536,7 +591,7 @@ class MultiRelayServer:
 
             if len(conn.waiting) >= 32:
                 await self._safe_ws_send(ws, json.dumps({
-                    "type": "e2ee_err", "id": client_req_id, "error": "此手機待處理請求過多，請稍後再試",
+                    "type": "e2ee_err", "id": client_req_id, "error": "Too many requests are waiting on this phone. Try again shortly. / 此手機待處理請求過多，請稍後再試",
                 }, ensure_ascii=False))
                 return
 
@@ -561,7 +616,7 @@ class MultiRelayServer:
                 reply = await asyncio.wait_for(fut, timeout_s)
             except asyncio.TimeoutError:
                 await self._safe_ws_send(ws, json.dumps({
-                    "type": "e2ee_err", "id": client_req_id, "error": "手機回應逾時",
+                    "type": "e2ee_err", "id": client_req_id, "error": "The phone did not answer in time. / 手機回應逾時",
                 }, ensure_ascii=False))
                 return
             except Exception as e:
@@ -642,7 +697,7 @@ class MultiRelayServer:
             rt.e2ee_proxies.discard(ws)
             rt.e2ee_proxy_callers.pop(ws, None)
             if not rt.devices and not rt.e2ee_proxies:
-                self.users.pop(uid, None)
+                self._drop_runtime(uid)
 
     # ---------- MCP-Side Defense-in-Depth & Multi-Device Tool Routing ----------
 
@@ -671,30 +726,44 @@ class MultiRelayServer:
             return exact[0]
         if len(exact) > 1:
             ids = ", ".join(f"{d.device_name} ({d.device_id})" for d in exact)
-            raise ValueError(f"有多支手機同名為「{sel}」：{ids}，請改傳 device_id")
+            raise ValueError(f"Several phones are named \"{sel}\" ({ids}); pass the device_id instead. / 有多支手機同名為「{sel}」：{ids}，請改傳 device_id")
         partial = [d for d in rt.devices.values() if sel_low in d.device_name.lower()]
         if len(partial) == 1:
             return partial[0]
         if len(partial) > 1:
             names = ", ".join(f"{d.device_name} ({d.device_id})" for d in partial)
-            raise ValueError(f"有多支手機名稱符合「{sel}」：{names}，請提供完整名稱或 device_id")
-        raise ValueError(f"找不到已連線的手機：{sel}")
+            raise ValueError(f"Several phones match \"{sel}\" ({names}); give the full name or the device_id. / 有多支手機名稱符合「{sel}」：{names}，請提供完整名稱或 device_id")
+        raise ValueError(f"No online phone matches \"{sel}\". / 找不到已連線的手機：{sel}")
 
     def _enforce_mcp_defenses(self, rt: UserRuntime, tool: str, args: dict) -> dict:
         now = time.monotonic()
         while rt.tool_calls and now - rt.tool_calls[0] > 60.0:
             rt.tool_calls.popleft()
         if len(rt.tool_calls) >= 120:
-            raise RuntimeError("MCP 工具呼叫頻率超過每分鐘上限（120 次）")
+            raise RuntimeError("Too many tool calls: the limit is 120 per minute. Try again shortly. / MCP 工具呼叫頻率超過每分鐘上限（120 次）")
         rt.tool_calls.append(now)
+
+        if DAILY_TOOL_CALLS and tool != "approve_client":
+            wall = time.time()
+            _active_window(rt, wall)
+            if rt.window_count >= DAILY_TOOL_CALLS:
+                when = _fmt_reset(rt.window_start + USAGE_WINDOW_SECONDS)
+                raise RuntimeError(
+                    f"Tool-call allowance used up ({DAILY_TOOL_CALLS} per 24 hours, counted from the first call of the window); "
+                    f"it comes back at {when}. / 工具呼叫額度已用完（每 24 小時 {DAILY_TOOL_CALLS} 次，從這段時間的第一次呼叫起算），將於 {when} 恢復。")
+            if not rt.window_start:
+                rt.window_start = wall
+            rt.window_count += 1
 
         if tool in HIGH_RISK_TOOLS:
             while rt.risky_calls and now - rt.risky_calls[0] > 60.0:
                 rt.risky_calls.popleft()
             if len(rt.risky_calls) >= 10:
-                raise RuntimeError("高風險工具呼叫頻率超過每分鐘上限（10 次）")
+                raise RuntimeError("Too many high-risk tool calls: the limit is 10 per minute. Try again shortly. / 高風險工具呼叫頻率超過每分鐘上限（10 次）")
             rt.risky_calls.append(now)
 
+        args = dict(args)
+        apply_image_cap(tool, args)
         return enforce_argument_firewall(tool, args)
 
     async def call_user_phone(self, tool: str, args: dict | None = None,
@@ -708,11 +777,11 @@ class MultiRelayServer:
         conn = self._select_device(rt, device)
         if tool != "approve_client":
             if conn.paused:
-                raise RuntimeError("手機已暫停 AI 存取")
+                raise RuntimeError("The phone is paused: every remote action is refused until the owner resumes it. / 手機已暫停 AI 存取")
             if conn.e2ee_only:
-                raise RuntimeError("手機已啟用「僅允許端對端加密」，拒絕明文請求")
+                raise RuntimeError("This phone accepts end-to-end encrypted requests only (E2EE Only). Connect through the local E2EE proxy (local_proxy.py). / 手機已啟用「僅允許端對端加密」，拒絕明文請求")
         if len(conn.waiting) >= 32:
-            raise RuntimeError("此手機待處理請求過多，請稍後再試")
+            raise RuntimeError("Too many requests are waiting on this phone. Try again shortly. / 此手機待處理請求過多，請稍後再試")
 
         rid = uuid.uuid4().hex
         fut = asyncio.get_running_loop().create_future()
@@ -731,8 +800,21 @@ class MultiRelayServer:
             raise RuntimeError(msg.get("error", "error"))
         if tool in UI_MUTATING_TOOLS:
             conn.ui_action_seq += 1
-        scrub_otp = tool in OTP_SCRUB_TOOLS
+        # The owner chose to show verification codes to the AI: the phone says so, and the relay leaves them.
+        scrub_otp = msg.get("otp_visible") is not True and needs_otp_scrub(tool, clean_args, msg["result"])
+        if FILE_MAX_BYTES and tool == "get_file" and isinstance(msg["result"], dict):
+            r0 = msg["result"]
+            b64 = r0.get("base64")
+            size = max(int(r0.get("size") or 0), int(len(b64) * 0.75) if isinstance(b64, str) else 0)
+            if size > FILE_MAX_BYTES and not str(r0.get("mime", "")).startswith("image/"):
+                raise RuntimeError(
+                    f"Files other than images are limited to {FILE_MAX_BYTES // (1024 * 1024)} MB per read on this relay. "
+                    f"/ 此中繼每次讀取的檔案上限為 {FILE_MAX_BYTES // (1024 * 1024)} MB（圖片會自動縮小，不受此限）。")
         result = sanitize_untrusted_data(msg["result"], scrub_otp=scrub_otp)
+        # A list goes back as {"items": [...]}, as on the official relay: an empty list then still reads as
+        # "nothing found" instead of an empty reply.
+        if isinstance(result, list):
+            result = {"items": result}
         # Name the phone that ran the call, so an AI driving several phones knows which one it used.
         if isinstance(result, dict) and conn.device_name:
             result = {"_device": conn.device_name, **result}
@@ -763,9 +845,29 @@ class MultiRelayServer:
             return await self.call_user_phone("phone_status", device=device)
 
         @_tool
-        async def list_notifications(limit: int = 20, app: str = "", device: str | None = None) -> list:
+        async def list_notifications(limit: int = 20, app: str = "", device: str | None = None) -> dict:
             """List recent notifications from user-whitelisted apps (OTP codes filtered)."""
             return await self.call_user_phone("list_notifications", {"limit": max(1, min(limit, 100)), "app": app}, device=device)
+
+        @_tool
+        async def notification_history(date: str = "", hours: int = 0, app: str = "", cursor: str = "",
+                                       device: str | None = None) -> dict:
+            """Notifications saved on the phone from the owner's whitelisted apps, including ones already dismissed or
+            cleared. Use to sum up a day or find an earlier notification. Default is today (phone's local time); pass
+            `date` (YYYY-MM-DD, "today", "yesterday") or `hours` to look back, and `app` (package name) to filter.
+            Oldest first, in pages of up to 40: when `next_cursor` is returned, call again with only `cursor` set to it.
+            Each page is one tool call. One-time codes are removed."""
+            args: dict = {}
+            if cursor:
+                args["cursor"] = cursor
+            else:
+                if date:
+                    args["date"] = date
+                if hours:
+                    args["hours"] = max(1, min(int(hours), 24 * 3660))
+                if app:
+                    args["app"] = app
+            return await self.call_user_phone("notification_history", args, device=device)
 
         @_tool
         async def reply_notification(key: str, text: str, device: str | None = None) -> dict:
@@ -858,7 +960,7 @@ class MultiRelayServer:
             return await self.call_user_phone("go_to", a, device=device, timeout=60)
 
         @_tool
-        async def read_sms(limit: int = 20, sender: str = "", device: str | None = None) -> list:
+        async def read_sms(limit: int = 20, sender: str = "", device: str | None = None) -> dict:
             """Read recent SMS messages on the phone (common OTP codes filtered)."""
             return await self.call_user_phone("read_sms", {"limit": max(1, min(limit, 100)), "from": sender}, device=device)
 
@@ -919,19 +1021,19 @@ class MultiRelayServer:
             if not rt.devices:
                 raise RuntimeError(self._offline_phone_message(ctx["user_id"]))
             if all(d.paused for d in rt.devices.values()):
-                raise RuntimeError("手機端已暫停所有動作")
+                raise RuntimeError("The phone is paused: every remote action is refused until the owner resumes it. / 手機端已暫停所有動作")
             if all(d.e2ee_only for d in rt.devices.values()):
-                raise RuntimeError("手機已啟用「僅允許端對端加密」，拒絕明文請求")
+                raise RuntimeError("This phone accepts end-to-end encrypted requests only (E2EE Only). Connect through the local E2EE proxy (local_proxy.py). / 手機已啟用「僅允許端對端加密」，拒絕明文請求")
             if all(d.paused or not d.read_enabled for d in rt.devices.values()):
                 if any(not d.paused and d.read_mode == "ask" for d in rt.devices.values()):
                     raise RuntimeError(
                         "手機端將「read」權限設為「事先詢問」，因此不自動背景推送通知；請改用 list_notifications 或將「讀取」改為「一律允許」"
                     )
-                raise RuntimeError("手機端已關閉「read」權限群組")
+                raise RuntimeError("Reading notifications is turned off on the phone. / 手機端已關閉「read」權限群組")
             deadline = time.monotonic() + max(0, min(wait_seconds, 60))
             while True:
                 if not rt.devices or all(d.paused or not d.read_enabled or d.e2ee_only for d in rt.devices.values()):
-                    raise RuntimeError("手機連線中斷或讀取權限已關閉")
+                    raise RuntimeError("The phone disconnected or reading was turned off. / 手機連線中斷或讀取權限已關閉")
                 new = [e for e in rt.events if e["seq"] > since_seq]
                 if new or time.monotonic() >= deadline:
                     return {"events": new, "last_seq": rt.event_seq}
@@ -2297,8 +2399,16 @@ class MultiRelayServer:
                 return await self._json(send, 410, {"error": "self_hosted_no_paid_plans"}, scope)
 
             if path == "/api/app/usage" and method == "GET":
-                # No daily call allowance on a self-hosted relay; only the per-minute rate limit applies.
-                return await self._json(send, 200, {"unlimited": True, "used_pct": 0, "resets_at": 0}, scope)
+                if not DAILY_TOOL_CALLS:
+                    return await self._json(send, 200, {"unlimited": True, "used_pct": 0, "resets_at": 0}, scope)
+                rt_u = self._runtime(uid)
+                _active_window(rt_u, time.time())
+                used = rt_u.window_count
+                return await self._json(send, 200, {
+                    "unlimited": False, "used": used, "limit": DAILY_TOOL_CALLS,
+                    "used_pct": min(100, round(used * 100 / DAILY_TOOL_CALLS)),
+                    "resets_at": int(rt_u.window_start + USAGE_WINDOW_SECONDS) if rt_u.window_start else 0,
+                }, scope)
 
             if path.startswith("/api/app/devices/") and method == "DELETE":
                 target_dev = unquote(path.removeprefix("/api/app/devices/").strip())
@@ -2311,6 +2421,15 @@ class MultiRelayServer:
                 self.auth.revoke_mcp_oauth_grant(uid, gid, ip=ip)
                 self.kick_e2ee(uid, caller=f"oauth:{gid[:8]}")
                 return await self._json(send, 200, self.auth.account_summary(uid, current_device_id=dev_id), scope)
+
+            if path == "/api/app/tokens" and method == "POST":
+                # The phone's "new access key": kept here so MCP requests can be checked against it.
+                self.auth.consume_rate_limit(f"mcp_token_new:{uid}", limit=20, window=3600.0)
+                body = await self._read_json(receive) or {}
+                res = self.auth.create_mcp_client_token(
+                    uid, str(body.get("name", "AI")), ip=ip, ttl_days=body.get("ttl_days", DEFAULT_GRANT_DAYS))
+                res = {**res, "account": self.auth.account_summary(uid, current_device_id=dev_id)}
+                return await self._json(send, 201, res, scope)
 
             if path.startswith("/api/app/tokens/") and method == "DELETE":
                 sha = unquote(path.removeprefix("/api/app/tokens/").strip())
@@ -2637,7 +2756,6 @@ class MultiRelayServer:
             return await self._json(send, 404, {"error": "invalid_or_expired_request"}, scope)
         try:
             raw_days = body.get("ttl_days", DEFAULT_GRANT_DAYS)
-            acct = self.auth.account_summary(user["id"])
             ttl_days = normalize_grant_days(raw_days, is_plus=False)  # self-hosted: no short-lived grants
             self.auth.verify_passkey_touch(
                 user["id"], body.get("assertion") or {},

@@ -22,12 +22,12 @@ The official PalmRelay shared relay forwards data in real time and stores no con
 
 ### 2.1 Account and security data (stored in the official relay database)
 - **Email address**: to identify your account, send registration codes and send sign-in security notices.
-- **Password hash**: stored with a strong salted hash (`scrypt`); we cannot recover your plain-text password.
+- **Password hash**: the official relay stores a salted `PBKDF2-SHA256` hash (100,000 iterations); the self-hosted open-source relay uses salted `scrypt`. We cannot recover your plain-text password.
 - **Multi-factor credentials (optional)**: if you add them, your TOTP secret encrypted with `AES-GCM` and/or the public key and signature counter of your hardware Passkey.
 - **Device pairing information**: a randomly generated device ID, the device name you choose, a `SHA-256` hash of the device token, active/standby state and last connection time.
 - **AI authorization records**: for OAuth grants, the client name, callback domain and expiry; for tokens you create manually, the token name and its `SHA-256` hash (the plain-text token is not stored).
 - **Subscription and payment records**: plan, monthly or yearly billing, amount, expiry, and the NewebPay order number, recurring-payment mandate number, and each charge's transaction number, time and amount. Card number, expiry date and security code are handled directly by NewebPay; we never receive or store them.
-- **Usage**: each account's tool-call count for the current day (for the daily quota, reset daily), and per-tool daily call counts and transfer volume without any account information (for capacity planning, kept for 14 days).
+- **Usage**: each account's tool-call count and the start time of its current 24-hour window (for the daily quota, cleared when the window ends), and per-tool daily call counts and transfer volume without any account information (for capacity planning, kept for 14 days).
 - **Security audit records**: timestamps and source IP addresses of events such as sign-ins, device pairing or switching, and token creation or revocation, used to prevent brute-force attacks and unusual sign-ins.
 
 ### 2.2 Data stored only on your phone
@@ -45,9 +45,10 @@ The app uses the following permissions only after you turn them on in Android se
 | Android permission / service | Purpose | Where the data goes |
 |---|---|---|
 | **Accessibility service (AccessibilityService)** | Reads the structure of the current screen and taps, swipes and types on your behalf; automatically skips the "protected apps" you set and password fields. | Sent in real time only to the AI you authorized; the relay does not store it. |
-| **Notification access (NotificationListener)** | Reads notifications only from the apps you tick in the "notification allowlist", and filters common one-time codes (OTP) to reduce the risk of leaks. | Sent in real time only to the AI you authorized; the relay does not store it. |
+| **Notification access (NotificationListener)** | Reads notifications only from the apps you tick in the "notification allowlist", and by default masks common one-time codes (OTP) to reduce the risk of leaks (you can choose to show them). | Sent in real time only to the AI you authorized; the relay does not store it. |
+| **Notification history (stored on your phone)** | Notifications from allowlisted apps are saved in the app's private storage on your phone, so the AI can still read them after they are cleared. Notifications from protected apps and apps not on the allowlist are never saved. | Kept only on your phone: not uploaded to the relay and excluded from backups; sent in real time to the AI you authorized only when it reads them. You choose how long it is kept (Free plan: 1 day; Plus / Pro: 7, 14, 21 or 30 days or forever) and can turn it off and delete it at any time. |
 | **Screen capture (MediaProjection)** | Used only for screen recording: each time an AI asks to record, you must agree by tapping on the phone. Screenshots are taken through the accessibility service and do not need screen sharing. | Sent in real time only to the AI you authorized; the relay does not store it. |
-| **SMS / Phone** | Looks up messages or calls, and sends an SMS or places a call only after you tap "Allow" on the phone. | Sent in real time only to the AI you authorized; the relay does not store it. |
+| **SMS / Phone** | Looks up messages and calls. Sending an SMS or placing a call follows your setting for that permission group: with "Ask first" you must tap "Allow" on the phone; with "Always allow" it happens directly (the app explains this when you choose it). | Sent in real time only to the AI you authorized; the relay does not store it. |
 | **Clipboard / contacts / location / files** | Read or written only when an AI calls the matching tool and the permission allows it. | Sent in real time only to the AI you authorized; the relay does not store it. |
 
 For more on the accessibility service, see the [accessibility service and sensitive permission disclosure](./ACCESSIBILITY_DISCLOSURE.md) (Chinese).
@@ -68,7 +69,7 @@ We **never sell, rent or trade** your personal data. Data is sent to third parti
 ## 5. Security measures
 
 - All traffic is encrypted with HTTPS/WSS (TLS). Local AI clients can also use a blind-relay mode with `HKDF-SHA256 + AES-256-GCM` end-to-end encryption, so the relay cannot access any plain-text content.
-- Passwords are hashed with `scrypt`, TOTP secrets are encrypted with `AES-GCM`, and only `SHA-256` hashes of tokens are stored.
+- Passwords are salted and hashed (`PBKDF2-SHA256` on the official relay, `scrypt` on the self-hosted open-source relay), TOTP secrets are encrypted with `AES-GCM`, and only `SHA-256` hashes of tokens are stored.
 - Sensitive credentials on Android are protected with Android Keystore, and code and confirmation screens use `FLAG_SECURE` against screenshots and overlay tap-jacking.
 - Server containers run with least privilege, a read-only file system and separated database permissions.
 - The backup job holds only a read-only access key, and backups are encrypted with a public key before being written to disk or uploaded.

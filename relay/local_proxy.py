@@ -21,11 +21,9 @@ import argparse
 import asyncio
 import base64
 import collections
-import ipaddress
 import json
 import logging
 import os
-import re
 import sys
 import time
 import uuid
@@ -37,9 +35,9 @@ from mcp.server.mcpserver import MCPServer, Image
 from e2ee_crypto import E2eeCipher, generate_e2ee_key
 from mcp_defenses import (
     HIGH_RISK_TOOLS,
-    OTP_SCRUB_TOOLS,
     UI_MUTATING_TOOLS,
     enforce_argument_firewall,
+    needs_otp_scrub,
     expose_tool_errors,
     register_extended_phone_tools,
     sanitize_untrusted_data,
@@ -242,7 +240,9 @@ class LocalE2eeProxy:
             seq = int(msg.get("seq") or 0)
             if seq > self._last_event_seq:
                 self._last_event_seq = seq
-            ev_data = sanitize_untrusted_data(plain.get("data"), scrub_otp=True)
+            raw_ev = plain.get("data")
+            ev_data = sanitize_untrusted_data(
+                raw_ev, scrub_otp=not (isinstance(raw_ev, dict) and raw_ev.get("_otp_visible") is True))
             self._events.append({
                 "seq": seq,
                 "evt_id": evt_id,
@@ -329,8 +329,10 @@ class LocalE2eeProxy:
         if tool in UI_MUTATING_TOOLS:
             self._ui_seq_by_dev[dev_id] = self._ui_seq_by_dev.get(dev_id, 0) + 1
 
-        scrub_otp = tool in OTP_SCRUB_TOOLS
-        return sanitize_untrusted_data(plain.get("result"), scrub_otp=scrub_otp)
+        scrub_otp = plain.get("otp_visible") is not True and needs_otp_scrub(tool, args, plain.get("result"))
+        result = sanitize_untrusted_data(plain.get("result"), scrub_otp=scrub_otp)
+        # A list goes back as {"items": [...]}, as on the relays, so an empty list still reads as "nothing found".
+        return {"items": result} if isinstance(result, list) else result
 
     def _register_tools(self) -> None:
         server = self.mcp
@@ -361,13 +363,33 @@ class LocalE2eeProxy:
             return await self.call_phone_e2ee("phone_status", device=device)
 
         @mcp.tool()
-        async def list_notifications(limit: int = 20, app: str = "", device: str | None = None) -> list:
+        async def list_notifications(limit: int = 20, app: str = "", device: str | None = None) -> dict:
             """Recent notifications from whitelisted apps on the user's phone (E2EE, OTPs scrubbed locally)."""
             return await self.call_phone_e2ee(
                 "list_notifications",
                 {"limit": max(1, min(limit, 100)), "app": app},
                 device=device,
             )
+
+        @mcp.tool()
+        async def notification_history(date: str = "", hours: int = 0, app: str = "", cursor: str = "",
+                                       device: str | None = None) -> dict:
+            """Notifications saved on the phone from the owner's whitelisted apps, including ones already dismissed or
+            cleared. Use to sum up a day or find an earlier notification. Default is today (phone's local time); pass
+            `date` (YYYY-MM-DD, "today", "yesterday") or `hours` to look back, and `app` (package name) to filter.
+            Oldest first, in pages of up to 40: when `next_cursor` is returned, call again with only `cursor` set to it.
+            Each page is one tool call. One-time codes are removed."""
+            args: dict = {}
+            if cursor:
+                args["cursor"] = cursor
+            else:
+                if date:
+                    args["date"] = date
+                if hours:
+                    args["hours"] = max(1, min(int(hours), 24 * 3660))
+                if app:
+                    args["app"] = app
+            return await self.call_phone_e2ee("notification_history", args, device=device)
 
         @mcp.tool()
         async def reply_notification(key: str, text: str, device: str | None = None) -> dict:
@@ -471,7 +493,7 @@ class LocalE2eeProxy:
             return await self.call_phone_e2ee("go_to", a, device=device, timeout=60)
 
         @mcp.tool()
-        async def read_sms(limit: int = 20, sender: str = "", device: str | None = None) -> list:
+        async def read_sms(limit: int = 20, sender: str = "", device: str | None = None) -> dict:
             """Read recent SMS (E2EE, OTP codes filtered locally)."""
             return await self.call_phone_e2ee("read_sms", {"limit": max(1, min(limit, 100)), "from": sender}, device=device)
 

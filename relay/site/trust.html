@@ -104,7 +104,7 @@
             </tbody>
           </table>
         </div>
-        <p>每日額度在臺灣時間 08:00 重置。各方案完整差異見<a href="/#pricing">首頁方案說明</a>，退款規則見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">服務條款第 3 條</a>。</p>
+        <p>每日額度以 24 小時滾動計算：從第一次呼叫起算，24 小時後恢復。各方案完整差異見<a href="/#pricing">首頁方案說明</a>，退款規則見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">服務條款第 3 條</a>。</p>
       </section>
 
       <section id="permissions">
@@ -114,8 +114,8 @@
           <table>
             <thead><tr><th scope="col">Android 權限</th><th scope="col">用途</th><th scope="col">怎麼取得</th></tr></thead>
             <tbody>
-              <tr><th scope="row">無障礙服務</th><td>讀取畫面文字、截圖，以及代替你點擊、滑動、輸入。自動跳過受保護 App 與密碼欄位，鎖屏時全部封鎖。</td><td>你在系統設定手動開啟</td></tr>
-              <tr><th scope="row">通知存取</th><td>只讀取你勾選的白名單 App 通知，並在你允許時回覆訊息。驗證碼會先遮蔽。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">無障礙服務</th><td>讀取畫面文字、截圖，以及代替你點擊、滑動、輸入。自動跳過受保護 App 與密碼欄位；手機鎖定時不能讀取或操作畫面。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">通知存取</th><td>只讀取你勾選的白名單 App 通知，並在你允許時回覆訊息。驗證碼預設會遮蔽。白名單 App 的通知會存在手機上作為通知紀錄（可關閉，保留天數可選），不會上傳到中繼。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">簡訊、通話紀錄、撥打電話、通訊錄</th><td>查詢簡訊、通話紀錄與聯絡人；傳簡訊、打電話預設每次都要你在手機上按允許。</td><td>Android 權限視窗</td></tr>
               <tr><th scope="row">位置</th><td>AI 詢問目前位置時回報定位。</td><td>Android 權限視窗</td></tr>
               <tr><th scope="row">日曆、鬧鐘、精確鬧鐘</th><td>查詢與新增行程、設定鬧鐘與計時器，以及在你排定的時間執行腳本。</td><td>Android 權限視窗／系統設定</td></tr>
@@ -130,7 +130,7 @@
             </tbody>
           </table>
         </div>
-        <p>密碼欄、銀行與錢包 App、驗證器、系統設定、安裝器、通知欄與快速設定不開放 AI 讀取或操作，這不受任何設定影響。詳細說明見<a href="/docs#permissions">說明文件第 2 節</a>與<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">無障礙權限揭露</a>。</p>
+        <p>密碼欄、系統設定、安裝器、通知欄、快速設定與「受保護 App」清單中的 App 不開放 AI 讀取或操作，這不受任何設定影響。受保護 App 會依套件名稱自動列入常見銀行、錢包、驗證器與密碼管理器，名稱沒有這些字樣的 App（例如部分支付、通訊或加密貨幣 App）請自行加入。詳細說明見<a href="/docs#permissions">說明文件第 2 節</a>與<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">無障礙權限揭露</a>。</p>
       </section>
 
       <section id="data">
@@ -140,8 +140,8 @@
             <thead><tr><th scope="col">資料</th><th scope="col">存在哪裡</th><th scope="col">保存期間</th></tr></thead>
             <tbody>
               <tr><th scope="row">截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位、剪貼簿</th><td>不儲存。經加密連線（TLS）即時從手機轉給你授權的 AI。</td><td>不保存</td></tr>
-              <tr><th scope="row">帳號（Email、密碼雜湊、選用的 TOTP 與 Passkey）</th><td>官方中繼資料庫。密碼以 scrypt 雜湊，權杖只存 SHA-256 雜湊。</td><td>直到你刪除帳號</td></tr>
-              <tr><th scope="row">每日工具呼叫次數</th><td>官方中繼資料庫，用來計算每日額度。</td><td>每日重置；不含帳號的統計保留 14 天</td></tr>
+              <tr><th scope="row">帳號（Email、密碼雜湊、選用的 TOTP 與 Passkey）</th><td>官方中繼資料庫。密碼以 PBKDF2-SHA256（100,000 次，Cloudflare Workers 的上限）加鹽雜湊，自架的開源中繼用 scrypt；權杖只存 SHA-256 雜湊。</td><td>直到你刪除帳號</td></tr>
+              <tr><th scope="row">每日工具呼叫次數</th><td>官方中繼資料庫，用來計算每日額度。</td><td>每個 24 小時視窗結束後清除；不含帳號的統計保留 14 天</td></tr>
               <tr><th scope="row">安全稽核紀錄（登入、授權變更）</th><td>官方中繼資料庫。</td><td>180 天，刪除帳號時立即刪除</td></tr>
               <tr><th scope="row">加密備份</th><td>每週一次，以只有營運者持有私鑰的公開金鑰加密後存放。</td><td>刪除帳號後最長 60 天</td></tr>
               <tr><th scope="row">偏好設定、白名單、工具呼叫日誌</th><td>只在你的手機上，以 Android Keystore 保護。</td><td>由你決定</td></tr>

@@ -9,7 +9,7 @@ Run:
   python relay/test_security_run2.py
   TEST_ALLOWED_ORIGIN="https://claude.ai" python relay/test_security_run2.py
 """
-import asyncio, base64, hashlib, hmac, importlib, json, os, sys, time
+import asyncio, base64, hashlib, hmac, json, os, sys, time
 from urllib.parse import urlencode
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -229,7 +229,7 @@ async def check_f07_and_f13_relay_hardening(failures: list[str]):
 
 async def check_run3_l6_async_client_approval(failures: list[str]):
     """Run3 L6: /internal/approve-client answers at once and reports the phone's answer by signed callback."""
-    import base64, hashlib, hmac, json, tempfile, time
+    import base64, hashlib, json, tempfile
     from multi_auth import MultiUserAuth
     from multi_relay import MultiRelayServer
 
