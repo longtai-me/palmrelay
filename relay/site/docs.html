@@ -23,7 +23,7 @@
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PalmRelay 說明文件","description":"PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。","inLanguage":"zh-Hant","url":"https://palmrelay.org/docs","dateModified":"2026-12-23","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","name":"PalmRelay","operatingSystem":"Android 12+"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PalmRelay 說明文件","description":"PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。","inLanguage":"zh-Hant","url":"https://palmrelay.org/docs","dateModified":"2026-12-24","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","name":"PalmRelay","operatingSystem":"Android 12+"}}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -98,21 +98,21 @@
       <section id="permissions">
         <h2>2. 權限與防護</h2>
         <ul>
-          <li><strong>12 個權限群組</strong>：每組皆可設為「一律允許／事先詢問／不允許」，新安裝全部預設「不允許」（之後新增的項目也是）。改成「一律允許」前會跳出提示，說明開了之後 AI 不經詢問能做什麼。</li>
+          <li><strong>細粒度權限群組</strong>：每組皆可設為「一律允許／事先詢問／不允許」，新安裝全部預設「不允許」（之後新增的項目也是）。改成「一律允許」前會跳出提示，說明開了之後 AI 不經詢問能做什麼。</li>
           <li><strong>自動封鎖受保護介面</strong>：密碼欄、系統設定、安裝器、通知欄與快速設定，以及「受保護 App」清單中的 App，都不開放 AI 讀取或操作。常見密碼管理器、驗證器、PayPal、街口、Binance、Coinbase 與名稱含 bank、wallet、pay 等字樣的金融 App 會自動列入；其他金融或通訊 App（例如 LINE、Revolut、Wise 或部分本地銀行／交易所）請自行加入。</li>
           <li><strong>手機鎖定時</strong>：一律不能讀取或操作畫面，也不會執行 shell 指令。讀取通知、簡訊、檔案、定位等資料，預設在鎖定時也會停止；如果你在「其他選項」開啟「鎖定時也允許讀取」，這些讀取就會照你的權限群組設定運作。</li>
           <li><strong>保護狀態</strong>：「AI 可以做什麼」頁最上方會顯示目前的保護程度：沒有任何項目設為「一律允許」是「完整保護」；只有低風險項目一律允許是「部分開放」；有高風險項目（例如操作手機、檔案、簡訊）一律允許時會顯示「保護降低」。</li>
           <li><strong>截圖不需分享畫面</strong>：截圖由無障礙服務擷取；只有 AI 要求螢幕錄影時，才會跳出 Android 的分享畫面視窗，每次都要你同意。</li>
           <li><strong>高風險動作</strong>：傳簡訊、打電話、回覆訊息、shell 指令、安裝 App、執行腳本，在「事先詢問」時每次都要在手機上確認；設成「一律允許」則直接執行，設定時 App 會先說明後果。受保護 App、密碼欄位，以及鎖定時不能讀取或操作畫面，這幾項不受任何設定影響。</li>
           <li><strong>驗證碼遮蔽</strong>：預設會把畫面文字、截圖、通知、簡訊與剪貼簿裡的一次性驗證碼換成 <code>[REDACTED-OTP]</code> 或塗黑。這是依文字特徵判斷，無法保證抓到每一種格式。你可以在「其他選項」開啟「把驗證碼顯示給 AI」。</li>
-          <li><strong>通知紀錄</strong>：白名單 App 的通知會存在手機上，清掉通知後 AI 仍能用 <code>notification_history</code> 讀到（例如幫你總結今天）。只存白名單 App，受保護 App 一律不存，也不會上傳到中繼。官方免費方案不開放本機歷史紀錄（但仍可用 <code>list_notifications</code> 即時讀取目前通知列）；Lite 保留 1 天；Plus 可選 7／14／21／30 天；Pro 與自架中繼另可選永久，也可以隨時關閉並刪除。內容多時 AI 會分包讀取，每包最多 40 則，每讀一包算一次工具呼叫，計入方案的每日用量。</li>
+          <li><strong>通知紀錄</strong>：白名單 App 的通知會存在手機上，清掉通知後 AI 仍能用 <code>notification_history</code> 讀到（例如幫你總結今天）。只存白名單 App，受保護 App 一律不存，也不會上傳到中繼。官方中繼依所選方案提供不同保留期間（詳見<a href="/#pricing">方案頁</a>與 App「訂閱管理」，免費版仍可用 <code>list_notifications</code> 即時讀取目前通知列），自架中繼不受官方方案限制，也可以隨時關閉並刪除。內容多時 AI 會分包讀取，每讀一包算一次工具呼叫，計入方案的每日用量。</li>
           <li><strong>通知讀取</strong>：AI 只讀得到白名單內 App 的通知；白名單與「允許回覆訊息」都在「AI 可以做什麼」設定。</li>
           <li><strong>即時急停</strong>：AI 操作期間狀態列會顯示動態脈動圖示，通知欄可直接一鍵「暫停所有動作」。</li>
           <li><strong>中繼防護</strong>：不同帳號完全隔離；封鎖內網網址與危險撥號碼；回傳給 AI 前再過濾一次驗證碼（OTP），並移除提示詞控制標記。</li>
           <li><strong>多支手機</strong>：每次工具呼叫的結果都附上 <code>_device</code>（執行操作的手機名稱），AI 可以分辨正在操作哪一支；要指定手機時，傳入 <code>device</code> 參數或先呼叫 <code>list_devices</code>。</li>
-          <li><strong>官方中繼用量</strong>：各方案皆設有每日工具呼叫與傳輸公平使用額度（Free 為基礎體驗額度，Lite 約 4 倍、Plus 約 20 倍、Pro 為最高額度，實際額度依系統動態維護）。額度以 24 小時滾動計算，App「訂閱管理」與控制台會顯示已用百分比與恢復時間。圖片與非圖片單檔上限依方案而異：Free 為固定 480px／1 MB、Lite 為預設 480px（最高 720px）／5 MB、Plus 為高解析／10 MB、Pro 為高解析／25 MB。等待通知事件（<code>get_events</code>）同樣計入每日額度。</li>
+          <li><strong>官方中繼用量</strong>：各方案皆設有分級之每日工具呼叫與傳輸公平使用額度，由系統依資源動態維護。額度以 24 小時滾動計算，App「訂閱管理」與控制台會顯示已用百分比與恢復時間。圖片解析度與非圖片單檔上限依方案而異，最新規格見<a href="/#pricing">方案頁</a>與 App「訂閱管理」。等待通知事件（<code>get_events</code>）同樣計入每日額度。</li>
           <li><strong>內建 Shell 不需 Wi-Fi</strong>：「系統權限」的「關閉 Wi-Fi 時也能用內建 Shell」預設關閉；開啟後，連上時把 ADB 切到 5555 埠直到重開機；關掉即關閉該埠。</li>
-          <li><strong>備援</strong>：Lite、Plus 與 Pro 直接由 Cloudflare 全球節點處理；免費方案的 Google Cloud 中繼無法連線時，會自動改由 Cloudflare 接手，規則與額度不變。</li>
+          <li><strong>混合雲調度與備援</strong>：官方中繼採 Cloudflare 全球節點與 Google Cloud 混合雲架構，依方案、負載與高可用性自動調度並容錯移轉；節點切換時手機會自動重新連線，規則與額度不變。</li>
         </ul>
         <p>完整威脅模型與合規文件見 <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a> 與 <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">無障礙權限揭露</a>；每個 Android 權限的用途列在<a href="/trust#permissions">信任與隱私</a>。</p>
       </section>
@@ -187,7 +187,7 @@ docker compose up -d --build</code></pre>
 }</code></pre>
         </div>
 
-        <p>自架中繼完全免費且<strong>不受官方付費方案的配額、通知紀錄或檔案門檻限制</strong>，App 的「訂閱管理」會顯示「自架中繼」。開源中繼內建預設值（1 支手機、1 個 AI、換手機後冷卻 1 小時、圖片最寬 720px、非圖片檔案每次 2 MB 等）都可以在 <code>.env</code> 自由調整或設為 <code>0</code> 關閉，本機通知紀錄亦不受官方免費方案限制。官方付費方案專屬的背景虛擬螢幕與 1 個月以下短效授權不提供；其他工具與官方中繼相同，結果也會附上執行的手機名稱（<code>_device</code>）。</p>
+        <p>自架中繼完全免費且<strong>不受官方付費方案的配額、通知紀錄或檔案門檻限制</strong>，App 的「訂閱管理」會顯示「自架中繼」。所有上限（手機數、AI 數、換機冷卻、每日呼叫次數、圖片寬度與單檔大小等）皆可在 <code>.env</code> 自由調整或設為 <code>0</code> 關閉（預設值詳見下方環境變數表與 <code>.env.example</code>），本機通知紀錄亦不受官方方案限制。官方進階方案專屬的背景虛擬螢幕與短效授權不提供；其他工具與官方中繼相同，結果也會附上執行的手機名稱（<code>_device</code>）。</p>
         <p>為了讓開源版簡單好架設，官方中繼與開源版在實作上可能有少數差異（例如官方中繼執行於 Cloudflare Workers，密碼雜湊改用 PBKDF2-SHA256，並另有每日傳輸量上限）；我們會盡量讓兩者提供的功能與防護保持一致。</p>
 
         <h3>讓 App 連到自架中繼</h3>
@@ -242,7 +242,7 @@ docker compose up -d --build</code></pre>
               </tr>
               <tr>
                 <td><code>WEBAUTHN_TRUSTED_ROOTS_FILE</code></td>
-                <td>硬體 Passkey 信任的 FIDO2 根憑證 PEM 路徑（預設 <code>/app/fido-roots.pem</code>，內建 Yubico 根憑證，可自行擴充其他硬體金鑰廠牌）。</td>
+                <td>硬體 Passkey 信任的 FIDO2 根憑證 PEM 路徑（自架部署須自行準備並掛載根憑證檔，例如於 Docker 掛載 Yubico FIDO Root CA 至 <code>/app/fido-roots.pem</code>，並可視需要加入其他廠牌）。</td>
               </tr>
               <tr>
                 <td><code>TRUSTED_PROXY_IPS</code></td>

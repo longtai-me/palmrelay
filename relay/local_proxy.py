@@ -35,6 +35,7 @@ from mcp.server.mcpserver import MCPServer, Image
 from e2ee_crypto import E2eeCipher, generate_e2ee_key
 from mcp_defenses import (
     HIGH_RISK_TOOLS,
+    TOOL_ANNOTATIONS,
     UI_MUTATING_TOOLS,
     enforce_argument_firewall,
     needs_otp_scrub,
@@ -181,7 +182,7 @@ class LocalE2eeProxy:
                     # pushed some before the proxy came up, or during a reconnect). Duplicates are dropped below.
                     try:
                         await ws.send(json.dumps({"type": "get_e2ee_events", "id": _CATCHUP_ID,
-                                                  "since_seq": self._last_event_seq}))
+                                                  "since_seq": 0}))
                     except Exception:
                         pass
                     async for raw in ws:
@@ -215,6 +216,9 @@ class LocalE2eeProxy:
             devs = msg.get("devices")
             if isinstance(devs, list):
                 self.devices = devs
+            ev = getattr(self, "_devices_event", None)
+            if ev is not None:
+                ev.set()
             return
         if mtype == "e2ee_event":
             evt_id = msg.get("evt_id")
@@ -369,7 +373,10 @@ class LocalE2eeProxy:
             # Same @mcp.tool() call sites, but deliberate error messages still reach the AI.
             @staticmethod
             def tool():
-                return lambda fn: server.tool(name=fn.__name__)(expose_tool_errors(fn))
+                def _dec(fn):
+                    ann = TOOL_ANNOTATIONS.get(fn.__name__)
+                    return server.tool(name=fn.__name__, annotations=ann)(expose_tool_errors(fn))
+                return _dec
 
         mcp = _Tools
 
@@ -379,8 +386,13 @@ class LocalE2eeProxy:
             await self.wait_connected(timeout=15.0)
             if self._ws is not None:
                 try:
+                    ev = asyncio.Event()
+                    self._devices_event = ev
                     await self._ws.send(json.dumps({"type": "list_devices"}))
-                    await asyncio.sleep(0.05)
+                    try:
+                        await asyncio.wait_for(ev.wait(), timeout=1.0)
+                    except asyncio.TimeoutError:
+                        pass
                 except Exception:
                     pass
             return list(self.devices)

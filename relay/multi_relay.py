@@ -83,6 +83,10 @@ class UserRuntime:
     window_count: int = 0
 
 
+class _PayloadTooLargeError(Exception):
+    pass
+
+
 def _env_int(name: str, default: int) -> int:
     raw = os.environ.get(name, "").strip()
     return int(raw) if raw.lstrip("-").isdigit() else default
@@ -733,6 +737,9 @@ class MultiRelayServer:
                 if expires_at > 0 and time.time() >= expires_at:
                     await ws.close(code=4401)
                     break
+                if ws not in rt.e2ee_proxies:
+                    await ws.close(code=4401)
+                    break
                 if len(raw) > 28_000_000:
                     continue
                 try:
@@ -921,9 +928,14 @@ class MultiRelayServer:
             b64 = r0.get("base64")
             size = max(int(r0.get("size") or 0), int(len(b64) * 0.75) if isinstance(b64, str) else 0)
             if size > FILE_MAX_BYTES and not str(r0.get("mime", "")).startswith("image/"):
+                cap_label = (
+                    f"{FILE_MAX_BYTES // 1024} KB"
+                    if FILE_MAX_BYTES < 1024 * 1024
+                    else f"{FILE_MAX_BYTES / (1024 * 1024):g} MB"
+                )
                 raise RuntimeError(
-                    f"Files other than images are limited to {FILE_MAX_BYTES // (1024 * 1024)} MB per read on this relay. "
-                    f"/ 此中繼每次讀取的檔案上限為 {FILE_MAX_BYTES // (1024 * 1024)} MB（圖片會自動縮小，不受此限）。")
+                    f"Files other than images are limited to {cap_label} per read on this relay. "
+                    f"/ 此中繼每次讀取的檔案上限為 {cap_label}（圖片會自動縮小，不受此限）。")
         result = sanitize_untrusted_data(msg["result"], scrub_otp=scrub_otp)
         # A list goes back as {"items": [...]}, as on the official relay: an empty list then still reads as
         # "nothing found" instead of an empty reply.
@@ -2092,6 +2104,8 @@ class MultiRelayServer:
                     str(body.get("new_password", "")), str(body.get("totp_code", "")),
                     body.get("passkey_assertion"), ip,
                 )
+                # Always run kick_user on the asyncio event loop after off-loop password change completes.
+                self.kick_user(user["id"])
                 clear = f"{SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
                 return await self._json(send, 200, {"status": "password_changed"}, scope,
                                         extra=[(b"set-cookie", clear.encode("latin-1"))])
@@ -2240,7 +2254,8 @@ class MultiRelayServer:
                 body = await self._read_json(receive)
                 if not body:
                     return await self._json(send, 400, {"error": "invalid_json"}, scope)
-                summary = self.auth.complete_passkey_registration(
+                summary = await asyncio.to_thread(
+                    self.auth.complete_passkey_registration,
                     user["id"], body.get("credential") or {}, name=str(body.get("name", "Hardware Key")),
                     step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"),
                     password=str(body.get("password", "")), ip=ip,
@@ -2347,6 +2362,12 @@ class MultiRelayServer:
                 if not user:
                     return await self._json(send, 401, {"error": "unauthorized"}, scope)
                 self.auth.revoke_all_ai_grants(user["id"], ip=ip)
+                for k in [k for k, c in self._oauth_codes.items() if c.get("user_id") == user["id"]]:
+                    self._oauth_codes.pop(k, None)
+                rt = self.users.get(user["id"])
+                if rt:
+                    for dev in rt.devices.values():
+                        dev.client_hashes.clear()
                 self.kick_e2ee(user["id"])
                 return await self._json(send, 200, self.auth.account_summary(user["id"]), scope)
 
@@ -2424,9 +2445,9 @@ class MultiRelayServer:
                 return await self._json(send, 200, res, scope)
 
             if path == "/api/app/version" and method == "GET":
-                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "43").strip()
-                latest_code = int(raw_code) if raw_code.isdigit() else 43
-                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.1"), 32) or "1.2.1"
+                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "49").strip()
+                latest_code = int(raw_code) if raw_code.isdigit() else 49
+                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.7"), 32) or "1.2.7"
                 gh_latest = "https://github.com/longtai-me/palmrelay/releases/latest"
                 dl_url = os.environ.get("APP_DOWNLOAD_URL", gh_latest).strip()
                 if not dl_url.startswith("https://"):
@@ -2545,7 +2566,8 @@ class MultiRelayServer:
 
             if path == "/api/app/passkey/register-verify" and method == "POST":
                 body = await self._read_json(receive) or {}
-                summary = self.auth.complete_passkey_registration(
+                summary = await asyncio.to_thread(
+                    self.auth.complete_passkey_registration,
                     uid, body.get("credential") or {}, name=str(body.get("name", "Hardware Key")),
                     step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"),
                     password=str(body.get("password", "")), ip=ip,
@@ -2627,6 +2649,12 @@ class MultiRelayServer:
 
             if path == "/api/app/revoke-all" and method == "POST":
                 self.auth.revoke_all_ai_grants(uid, ip=ip)
+                for k in [k for k, c in self._oauth_codes.items() if c.get("user_id") == uid]:
+                    self._oauth_codes.pop(k, None)
+                rt = self.users.get(uid)
+                if rt:
+                    for dev in rt.devices.values():
+                        dev.client_hashes.clear()
                 self.kick_e2ee(uid)
                 return await self._json(send, 200, self.auth.account_summary(uid, current_device_id=dev_id), scope)
 
@@ -3032,7 +3060,11 @@ class MultiRelayServer:
         elif kind == "refresh_token":
             try:
                 uid, access, refresh = self.auth.rotate_mcp_refresh_token(form.get("refresh_token", ""), client_id)
-            except PermissionError:
+            except PermissionError as exc:
+                revoked_gid = getattr(exc, "revoked_grant_id", None)
+                revoked_uid = getattr(exc, "revoked_user_id", None)
+                if revoked_uid and revoked_gid:
+                    self.kick_e2ee(revoked_uid, caller=f"oauth:{revoked_gid[:8]}")
                 return await self._json(send, 400, {"error": "invalid_grant"}, scope)
         else:
             return await self._json(send, 400, {"error": "unsupported_grant_type"}, scope)
@@ -3146,6 +3178,12 @@ class MultiRelayServer:
                 if link_exp > 0 and link_exp <= int(time.time()):
                     return await self._json(send, 403, {"error": "mcp_link_expired"}, scope)
 
+        # Enforce HTTP payload size cap matching the phone WebSocket limit (28 MB), including chunked bodies
+        if scope.get("type") == "http":
+            clen_raw = self._header(scope, b"content-length")
+            if clen_raw.isdigit() and int(clen_raw) > 28_000_000:
+                return await self._json(send, 413, {"error": "payload_too_large"}, scope)
+
         rewritten = dict(scope)
         if expected_slug is not None:
             suffix = scope["path"].split(f"/u/{expected_slug}", 1)[1] or "/mcp"
@@ -3154,8 +3192,25 @@ class MultiRelayServer:
 
         target_app = self._inner if expected_slug is not None else self._inner_directory
         ctx_tok = self._ctx_user.set(resolved)
+        orig_receive = receive
+        body_too_large = False
+        received_bytes = 0
+
+        async def _bounded_receive():
+            nonlocal received_bytes, body_too_large
+            msg = await orig_receive()
+            if msg.get("type") == "http.request":
+                chunk = msg.get("body", b"")
+                received_bytes += len(chunk)
+                if received_bytes > 28_000_000:
+                    body_too_large = True
+                    raise _PayloadTooLargeError()
+            return msg
+
         try:
-            await target_app(rewritten, receive, send)
+            await target_app(rewritten, _bounded_receive if scope.get("type") == "http" else receive, send)
+        except _PayloadTooLargeError:
+            return await self._json(send, 413, {"error": "payload_too_large"}, scope)
         finally:
             self._ctx_user.reset(ctx_tok)
 
@@ -3175,3 +3230,10 @@ def create_app_from_env() -> MultiRelayServer:
 
 if __name__ == "__main__" or os.environ.get("RELAY_SECRET"):
     app = create_app_from_env()
+
+
+def __getattr__(name: str):
+    if name == "app":
+        globals()["app"] = create_app_from_env()
+        return globals()["app"]
+    raise AttributeError(name)

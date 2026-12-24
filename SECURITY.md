@@ -23,11 +23,11 @@ PalmRelay 讓 AI 讀你的手機內容、替你操作手機。拿到存取權的
 - **中繼與容器防禦**：SQL 全數參數化；嚴格 nonce-only CSP、HSTS、`X-Frame-Options: DENY`、`nosniff`、`CORP: same-origin`、`Permissions-Policy`；MCP 層內建 SSRF／USSD 參數防火牆（涵蓋非標準 IPv4 格式與 `batch_actions`／`save_script` 巢狀步驟）、LLM 控制標記與五語系 OTP 清洗；Docker 容器以非 root UID `10790`、唯讀根目錄、`cap_drop: ALL`、`no-new-privileges`、`noexec` tmpfs、記憶體與 PIDs 上限運行。
 - **官方中繼維運**：
   - 付款通知只接受藍新金流以商店金鑰加密的內容，並核對商店代號、金額與委託編號；格式錯誤的通知一律只回 `ERR`，不透露原因。
-  - 免費方案的請求由 Cloudflare 以 HMAC 簽章轉送到 Google Cloud 主機，未簽章的請求一律拒絕。
-  - 帳號資料庫每週以**唯讀**金鑰匯出，匯出檔在寫入磁碟前即以營運者的 `age` 公開金鑰加密，存放於官方主機與營運者之 Google 雲端硬碟（最長保留 60 日；資料庫系統還原點最長保留 30 日）；伺服器上沒有可解密的私鑰。
-  - 官方網站、API 與免費中繼由外部可用性監控每 5 分鐘從三個地區檢查。
+  - 經由 Cloudflare Worker 轉發至 Google Cloud 分流節點的請求均以 HMAC 簽章（含 ±60 秒時間戳與操作類型 kind／載荷綁定）保護，未簽章或過期請求一律拒絕。
+  - 帳號資料庫定期以**唯讀**金鑰匯出，匯出檔在寫入磁碟前即以營運者的 `age` 公開金鑰加密，存放於官方主機與營運者之 Google 雲端硬碟（最長保留 60 日；資料庫系統還原點最長保留 30 日）；伺服器上沒有可解密的私鑰。
+  - 官方網站、API 與中繼節點由外部可用性監控定期自動探測。
 - **手機端保護**：
-  - 內建 4 大類共 12 個細粒度權限群組（支援「一律允許／事先詢問／不允許」三段式控制）；新安裝時所有群組皆為「不允許」。傳訊息、簡訊、電話、shell 指令、安裝 App（先以防 DNS 重綁定 `safeDns` 串流下載並解析套件名、版本、簽章指紋與 SHA-256 後才確認）、執行腳本在「事先詢問」時每次須手機端確認；使用者將該群組設為「一律允許」（App 先顯示後果說明）時則直接執行，此為使用者自行選擇的風險；確認畫面與 `MainActivity`／`ScreenCaptureActivity` 啟用防外部懸浮窗遮蔽（`setHideOverlayWindows(true)`），確認畫面另啟用 `FLAG_SECURE` 與 `filterTouchesWhenObscured`。
+  - 內建多組細粒度權限群組（支援「一律允許／事先詢問／不允許」三段式控制）；新安裝時所有群組皆為「不允許」。傳訊息、簡訊、電話、shell 指令、安裝 App（先以防 DNS 重綁定 `safeDns` 串流下載並解析套件名、版本、簽章指紋與 SHA-256 後才確認）、執行腳本在「事先詢問」時每次須手機端確認；使用者將該群組設為「一律允許」（App 先顯示後果說明）時則直接執行，此為使用者自行選擇的風險；確認畫面與 `MainActivity`／`ScreenCaptureActivity` 啟用防外部懸浮窗遮蔽（`setHideOverlayWindows(true)`），確認畫面另啟用 `FLAG_SECURE` 與 `filterTouchesWhenObscured`。
   - PalmRelay 自身、`com.android.settings`、系統權限／安裝器／CredentialManager／USB 與螢幕擷取授權視窗皆受保護；鎖屏時一律拒絕畫面讀取、操作、截圖與 shell；通知、簡訊、通話紀錄、聯絡人、檔案、定位、剪貼簿等讀取預設也於鎖屏時拒絕，除非使用者在「其他選項」開啟「鎖定時也允許讀取」；螢幕錄影期間即時監控前景，一旦切換至受保護畫面或鎖屏即中止並刪除暫存檔；背景虛擬螢幕截圖與控制檔使用每次會話獨立建立的 `0700` 隨機目錄並於結束時即時清除。
   - 配對金鑰、MCP 網址與內建 ADB 私鑰均以 Android Keystore（AES-256-GCM）加密保存，並透過 `dataExtractionRules` 排除雲端備份與換機轉移。
 
@@ -37,7 +37,7 @@ PalmRelay 讓 AI 讀你的手機內容、替你操作手機。拿到存取權的
 2. **受保護 App 清單**：常見密碼管理器、驗證器、PayPal、街口、Binance、Coinbase 等已預設列入清單，另依套件名稱關鍵字自動識別（如 `bank`、`wallet`、`pay`、`authenticator`）；名稱不含這些字樣且未在預設清單中的 App（例如 LINE、Revolut、Wise 或部分本地銀行／交易所 App）請手動加入受保護清單。
 3. **驗證碼遮蔽為盡力而為**：手機端與中繼依文字特徵遮蔽一次性驗證碼（含以不可見字元分隔的寫法），截圖會塗黑偵測到的驗證碼位置；仍可能漏掉罕見格式或圖片中的驗證碼。使用者可自行開啟「把驗證碼顯示給 AI」。
 4. **shell 權限很高**：內建 shell 以 `shell`（uid 2000）身分執行，可看到受保護 App 與其他 App 的資料，不受受保護 App 清單限制；鎖屏時一律拒絕。不需要時請將「系統」群組設為不允許。
-5. **手機上的通知紀錄**：白名單 App 的通知會存在 App 私有儲存區（不納入備份），官方免費方案不開放本機歷史紀錄（仍可即時讀取目前通知列）；Lite 保留 1 天；Plus 可選 7～30 天；Pro 與自架中繼另可選永久，並可隨時關閉與刪除。取得手機本機存取權的人可能讀到這些紀錄。
+5. **手機上的通知紀錄**：白名單 App 的通知會存在 App 私有儲存區（不納入備份），官方中繼依所選方案提供不同保留期間（詳見官網方案頁與 App「訂閱管理」），自架中繼不受官方方案限制，並可隨時關閉與刪除。取得手機本機存取權的人可能讀到這些紀錄。
 6. **內建 Shell 與 ADB**：App 透過 Android 11+ 的 TLS 無線偵錯配對與連線。「關閉 Wi-Fi 時也能用內建 Shell」（預設關閉，可在「系統權限」開啟）會在連上後把 adbd 切到 `tcpip:5555` 直到下次重開機，讓 Shell 在沒有 Wi-Fi 時也能透過本機使用；這段期間同一個 Wi-Fi 的裝置可以讓手機跳出「允許 USB 偵錯？」，不按允許就無法操作，關閉這個選項會立即把 adbd 切回 USB 模式並關閉該埠。無線偵錯只在 AI 需要執行 shell 指令時才由 App 開啟，閒置 10 分鐘後自動關閉；開著的期間同網段的裝置看得到配對服務，在不受信任的公共 Wi-Fi 上建議把「系統」與「虛擬螢幕」權限群組設為「不允許」。
 7. **相依套件與簽章金鑰**：App 內建純 Kotlin 實作之 ADB TLS 配對與 SPAKE25519（不依賴第三方 GPL 套件或外部 JitPack 儲存庫），所有開源相依套件皆採 Apache 2.0 或 MIT-style 授權（其中 AndroidX Credentials 整合之 Google Play services Auth 依 Android SDK License 授權，詳見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。自架或自行編譯請務必使用自己的簽章金鑰。
 

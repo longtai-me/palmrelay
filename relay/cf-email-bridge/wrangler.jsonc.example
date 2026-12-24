@@ -8,8 +8,19 @@
   },
   "vars": {
     "ALLOWED_FROM": "noreply@example.com",
-    "FROM_NAME": "PalmRelay"
+    "FROM_NAME": "PalmRelay",
+    "ALERT_TO": "alerts@example.com"
   },
+  "ratelimits": [
+    {
+      "name": "EMAIL_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    }
+  ],
   "send_email": [
     {
       "name": "EMAIL"

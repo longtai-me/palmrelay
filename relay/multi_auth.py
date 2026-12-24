@@ -270,6 +270,7 @@ class MultiUserAuth:
         self._social_states: dict[str, dict] = {}
         self._login_attempts: dict[str, collections.deque] = {}
         self._used_mfa_nonces: dict[str, float] = {}
+        self._refresh_grace: dict[tuple[str, int], tuple[float, str, str]] = {}
         self._active_delete_cooldown: dict[str, int] = {}
         self._conn = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
@@ -282,6 +283,7 @@ class MultiUserAuth:
     def _init_db(self) -> None:
         with self._lock:
             c = self._conn
+            c.execute("PRAGMA busy_timeout=5000")
             c.execute("PRAGMA journal_mode=WAL")
             c.execute("PRAGMA foreign_keys=ON")
             c.executescript("""
@@ -629,19 +631,20 @@ class MultiUserAuth:
             "otpauth_uri": build_otpauth_uri(email, totp_secret),
         }
 
-    def _require_current_password_locked(self, user_id: str, password: str) -> None:
-        """Re-authenticate before binding a new sign-in factor (stolen session/device token must not
-        be able to enrol the attacker's own TOTP/passkey and lock the owner out). Caller holds _lock."""
+    def _require_current_password(self, user_id: str, password: str) -> None:
+        """Re-authenticate before binding a new sign-in factor without holding _lock during scrypt."""
         key = f"factor_pw_fail:{user_id}"
-        now = time.monotonic()
-        dq = self._login_attempts.get(key)
-        if dq is not None:
-            while dq and now - dq[0] > 600.0:
-                dq.popleft()
-            if len(dq) >= 5:
-                raise PermissionError("rate_limited")
-        u = self._conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
-        if u is None or not verify_password(password or "", u["password_hash"]):
+        with self._lock:
+            now = time.monotonic()
+            dq = self._login_attempts.get(key)
+            if dq is not None:
+                while dq and now - dq[0] > 600.0:
+                    dq.popleft()
+                if len(dq) >= 5:
+                    raise PermissionError("rate_limited")
+            u = self._conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+            pw_hash = u["password_hash"] if u is not None else None
+        if pw_hash is None or not verify_password(password or "", pw_hash):
             self.record_failure(key)
             raise PermissionError("password_required: 綁定新的驗證因子須輸入目前密碼")
 
@@ -654,8 +657,8 @@ class MultiUserAuth:
     def verify_totp_setup(self, user_id: str, totp_code: str, password: str = "", ip: str = "",
                           passkey_assertion: dict | None = None) -> dict:
         self.consume_rate_limit(f"totp_verify:{user_id}", limit=5, window=300.0)
+        self._require_current_password(user_id, password)
         with self._lock:
-            self._require_current_password_locked(user_id, password)
             pk_cnt = self._conn.execute(
                 "SELECT COUNT(*) AS c FROM passkeys WHERE user_id = ?", (user_id,)
             ).fetchone()["c"]
@@ -686,8 +689,13 @@ class MultiUserAuth:
                      passkey_assertion: dict | None = None, ip: str = "") -> dict:
         self.consume_rate_limit(f"totp_disable:{user_id}", limit=5, window=300.0)
         with self._lock:
+            row_pw = self._conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+            pw_hash = row_pw["password_hash"] if row_pw is not None else None
+        if pw_hash is None or not verify_password(password, pw_hash):
+            raise PermissionError("密碼錯誤")
+        with self._lock:
             u = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-            if u is None or not verify_password(password, u["password_hash"]):
+            if u is None:
                 raise PermissionError("密碼錯誤")
             if int(u["totp_enabled"]):
                 secret = self._dec_totp(u["totp_secret_enc"], user_id)
@@ -944,10 +952,17 @@ class MultiUserAuth:
                         totp_code: str = "", passkey_assertion: dict | None = None, ip: str = "") -> None:
         self.consume_rate_limit(f"chpw:{user_id}", limit=5, window=300.0)
         with self._lock:
+            u0 = self._conn.execute("SELECT email, password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+            pw_hash0 = u0["password_hash"] if u0 is not None else None
+            email0 = u0["email"] if u0 is not None else ""
+        if pw_hash0 is None or not verify_password(old_password, pw_hash0):
+            raise PermissionError("原密碼錯誤")
+        validate_password_strength(new_password, email0)
+        new_hash = hash_password(new_password)
+        with self._lock:
             user = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-            if user is None or not verify_password(old_password, user["password_hash"]):
+            if user is None:
                 raise PermissionError("原密碼錯誤")
-            validate_password_strength(new_password, user["email"])
             next_step = int(user["last_totp_step"])
             if int(user["totp_enabled"]):
                 totp_secret = self._dec_totp(user["totp_secret_enc"], user["id"])
@@ -962,7 +977,6 @@ class MultiUserAuth:
                 if not isinstance(passkey_assertion, dict):
                     raise PermissionError("passkey_required: 帳號已綁定硬體 Passkey，變更密碼須觸碰硬體金鑰驗證")
                 self._verify_user_passkey_locked(user_id, passkey_assertion, purpose="change_password", context_id="")
-            new_hash = hash_password(new_password)
             self._conn.execute(
                 "UPDATE users SET password_hash = ?, last_totp_step = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?",
                 (new_hash, next_step, int(time.time()), user_id),
@@ -1635,8 +1649,8 @@ class MultiUserAuth:
                                       step_up_assertion: dict | None = None,
                                       password: str = "",
                                       ip: str = "") -> dict:
+        self._require_current_password(user_id, password)
         with self._lock:
-            self._require_current_password_locked(user_id, password)
             pk_cnt = self._conn.execute(
                 "SELECT COUNT(*) AS c FROM passkeys WHERE user_id = ?", (user_id,)
             ).fetchone()["c"]
@@ -2069,7 +2083,7 @@ class MultiUserAuth:
         })
 
     def rotate_mcp_refresh_token(self, raw_refresh: str, client_id: str) -> tuple[str, str, str]:
-        """Returns (user_id, new_access_token, new_refresh_token) with strict single-use rotation."""
+        """Returns (user_id, new_access_token, new_refresh_token) with rotation and a 60s transient retry grace window."""
         if not raw_refresh.startswith("pmr2_"):
             raise PermissionError("invalid refresh token")
         obj = self._verify_token(self._oauth_key, "mcp_refresh", raw_refresh[5:])
@@ -2077,7 +2091,11 @@ class MultiUserAuth:
             raise PermissionError("invalid refresh token")
         uid, gid, gen = obj["uid"], obj["gid"], int(obj["gen"])
         now = int(time.time())
+        now_m = time.monotonic()
         with self._lock:
+            # Sweep expired grace entries
+            for k in [k for k, v in self._refresh_grace.items() if v[0] < now_m]:
+                self._refresh_grace.pop(k, None)
             row = self._conn.execute(
                 "SELECT generation, created_at, expires_at FROM mcp_oauth_grants WHERE grant_id = ? AND user_id = ? AND client_id = ?",
                 (gid, uid, client_id),
@@ -2089,20 +2107,27 @@ class MultiUserAuth:
                 self._conn.execute("DELETE FROM mcp_oauth_grants WHERE grant_id = ?", (gid,))
                 raise PermissionError("grant expired")
             cur_gen = int(row["generation"])
+            if gen == cur_gen - 1:
+                cached = self._refresh_grace.get((gid, gen))
+                if cached and cached[0] >= now_m:
+                    return (uid, cached[1], cached[2])
             if gen != cur_gen:
                 # Replay detected: revoke the grant immediately
                 self._conn.execute("DELETE FROM mcp_oauth_grants WHERE grant_id = ?", (gid,))
+                self._refresh_grace = {k: v for k, v in self._refresh_grace.items() if k[0] != gid}
                 self._audit(uid, "mcp_refresh_replay_revoked", "", gid)
-                raise PermissionError("refresh token replay detected; grant revoked")
+                err = PermissionError("refresh token replay detected; grant revoked")
+                setattr(err, "revoked_user_id", uid)
+                setattr(err, "revoked_grant_id", gid)
+                raise err
             next_gen = cur_gen + 1
             self._conn.execute(
                 "UPDATE mcp_oauth_grants SET generation = ? WHERE grant_id = ?", (next_gen, gid)
             )
-        return (
-            uid,
-            self.issue_mcp_access_token(uid, gid, max_exp=grant_exp or None),
-            self.issue_mcp_refresh_token(uid, gid, client_id, next_gen, max_exp=grant_exp or None),
-        )
+            new_access = self.issue_mcp_access_token(uid, gid, max_exp=grant_exp or None)
+            new_refresh = self.issue_mcp_refresh_token(uid, gid, client_id, next_gen, max_exp=grant_exp or None)
+            self._refresh_grace[(gid, gen)] = (now_m + 60.0, new_access, new_refresh)
+        return (uid, new_access, new_refresh)
 
     def resolve_mcp_bearer(self, auth_header: str, phone_client_hashes_by_user: dict[str, set[str]] | None = None) -> dict | None:
         """Authenticates an AI client's Bearer token and returns {'user_id', 'caller', 'mcp_slug', 'mcp_slug_expires_at'}."""

@@ -109,10 +109,10 @@ export default {
     }
     const fromName = cleanHeader(env.FROM_NAME || "PalmRelay", 80);
 
-    // Grafana Unified Alerting webhook -> formatted email to ALERT_TO (defaults to support@palmrelay.org)
+    // Grafana Unified Alerting webhook -> formatted email to configured ALERT_TO (fail-closed if unset)
     if (url.pathname === "/grafana") {
-      const to = cleanHeader(env.ALERT_TO || "support@palmrelay.org", 254).toLowerCase();
-      if (!EMAIL_RE.test(to)) {
+      const to = cleanHeader(env.ALERT_TO || "", 254).toLowerCase();
+      if (!to || !EMAIL_RE.test(to)) {
         return jsonResponse({ success: false, error: "misconfigured" }, 500);
       }
       const status = String(payload.status || "firing").toLowerCase();

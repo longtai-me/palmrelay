@@ -10,7 +10,7 @@ No Cloudflare Tunnel required — phones connect outbound over `wss://`, and AI 
 - **MCP-side defenses**: Blocks SSRF (`169.254.169.254`, private IPs, and hostnames such as `127.0.0.1.nip.io` that resolve to them), USSD dialer codes, masks one-time codes in phone results (the phone masks them first), and neutralizes prompt-injection control tokens.
 - **Transactional email**: Supports Cloudflare Worker `send_email` bridge (`cf-email-bridge/`), Cloudflare Email Service REST API, or standard SMTP (587 STARTTLS / 465 SSL).
 - **End-to-end encrypted blind relay (`/e2ee` & `/u/<slug>/e2ee`)**: For local AI clients (Claude Desktop, Cursor, CLI), run `local_proxy.py` (stdio MCP) with a `pme2e_...` key generated on the phone. All notifications, screen trees, and screenshots are encrypted with `HKDF-SHA256 + AES-256-GCM` before leaving the phone so the relay only forwards opaque ciphertext.
-- **Self-host friendly**: Configurable limits in `.env`: `FREE_MAX_DEVICES` (phones, default `1`, up to `100`), `FREE_MAX_AI_GRANTS` (AI grants, default `1`, or 2 per phone when `FREE_MAX_DEVICES` is set), `DEVICE_SWITCH_COOLDOWN_SECONDS` (default `3600`, `0` turns it off), `DAILY_TOOL_CALLS` (default `6000` per 24h window, `0` = no limit), `IMAGE_MAX_WIDTH` (default `720` px, `0` = no cap) and `FILE_MAX_BYTES` (default 2 MB, `0` = no cap). Unlike the official Free tier (which has tighter call/data caps and no notification history), a self-hosted relay has no paid plans: you own your limits and local notification history works without a subscription, while official paid-plan features (background virtual screen and <1-month short-lived AI grants) are not included.
+- **Self-host friendly**: All limits (`FREE_MAX_DEVICES`, `FREE_MAX_AI_GRANTS`, `DEVICE_SWITCH_COOLDOWN_SECONDS`, `DAILY_TOOL_CALLS`, `IMAGE_MAX_WIDTH`, `FILE_MAX_BYTES`) are configurable in `.env` (set `0` to disable a cap; see `.env.example` for current defaults). Unlike the official relay's tiered plans, a self-hosted relay has no paid plans: you own your limits and local notification history works without a subscription, while official paid-only features (background virtual screen and short-lived AI grants under 1 month) are not included.
 - **Web console**: Manage your account, tokens, passkeys, and connected phones at `https://<PUBLIC_HOST>/console`.
 - **Hardware Passkey roots**: To bind hardware FIDO2 keys, configure `WEBAUTHN_TRUSTED_ROOTS_FILE` (for example pointing to `fido-roots.pem`) and, if registering from the Android app, set `ANDROID_CERT_SHA256` to your APK signing certificate SHA-256 fingerprint.
 - **Official vs. open-source relay**: to keep the open-source relay simple to run, it can differ from the official relay in a few details (for example, the official relay runs on Cloudflare Workers, hashes passwords with PBKDF2-SHA256 instead of scrypt, and also has a daily data allowance). We keep the features and protections of the two as close as we can.
@@ -40,13 +40,26 @@ The reverse proxy must overwrite `X-Real-IP` with the client address. With Docke
 ## Without Docker (systemd)
 
 ```bash
+sudo useradd --system --home-dir /opt/palmrelay --shell /usr/sbin/nologin palmrelay
+sudo git clone https://github.com/longtai-me/palmrelay.git /opt/palmrelay
+sudo install -d -m 700 -o palmrelay -g palmrelay /opt/palmrelay/relay/data
+cd /opt/palmrelay/relay
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 install -m 600 .env.example .env
+# Edit .env: set PUBLIC_HOST, RELAY_SECRET, email settings,
+# RELAY_DB_PATH=/opt/palmrelay/relay/data/palmrelay_multi.sqlite3,
+# and (if binding hardware Passkeys) WEBAUTHN_TRUSTED_ROOTS_FILE=/opt/palmrelay/relay/fido-roots.pem
+sudo chown -R palmrelay:palmrelay /opt/palmrelay/relay/.env /opt/palmrelay/relay/data
 ```
 
 `/etc/systemd/system/palmrelay.service`:
 
 ```ini
+[Unit]
+Description=PalmRelay Self-Hosted MCP Relay
+After=network-online.target
+Wants=network-online.target
+
 [Service]
 User=palmrelay
 Group=palmrelay
@@ -60,7 +73,12 @@ ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=/opt/palmrelay/relay/data
 UMask=0077
+
+[Install]
+WantedBy=multi-user.target
 ```
+
+Then enable and start the service with `sudo systemctl daemon-reload && sudo systemctl enable --now palmrelay`.
 
 ## Local E2EE Proxy (Zero-Knowledge Blind Relay)
 

@@ -300,6 +300,14 @@ def _assert_no_embedded_private_ip(host: str) -> None:
             hx = re.fullmatch(r"(?:.*-)?([0-9a-f]{8})", lbl, re.I)
             if hx and re.search(r"[0-9]", hx.group(1)):
                 _check_ip_blocked(ipaddress.IPv4Address(int(hx.group(1), 16)))
+            if "--" in lbl or lbl.count("-") == 7:
+                cand_v6 = lbl.replace("-", ":")
+                if re.fullmatch(r"[0-9a-f:]+", cand_v6, re.I):
+                    try:
+                        _check_ip_blocked(ipaddress.IPv6Address(cand_v6))
+                    except ValueError as e:
+                        if "SSRF" in str(e):
+                            raise
 
 
 def _validate_tg_uri(uri: str) -> None:
@@ -334,11 +342,11 @@ def _sanitize_nested_steps(steps, _depth: int = 0) -> list:
             if isinstance(val, str) and val:
                 if stype == "go_to" and k == "uri" and val.lower().startswith("tg://"):
                     _validate_tg_uri(val)
-                elif stype == "install_apk" and k == "uri" and val.lower().startswith("content://"):
+                elif stype in ("install_apk", "get_file") and k == "uri" and val.lower().startswith("content://"):
                     if len(val) > 2048 or "\\" in val or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in val):
                         raise ValueError("invalid content:// URI")
                 else:
-                    validate_safe_external_url(val, allow_http=(stype in ("open_url", "go_to")))
+                    validate_safe_external_url(val, allow_http=(stype in ("open_url", "open_and_wait", "go_to")))
         out.append(cleaned_step)
     return out
 
@@ -366,7 +374,7 @@ def enforce_argument_firewall(tool: str, args: dict, _depth: int = 0) -> dict:
             if tool == "go_to" and str(u_val).lower().startswith("tg://"):
                 _validate_tg_uri(str(u_val))
             else:
-                validate_safe_external_url(u_val, allow_http=(tool in ("open_url", "go_to")))
+                validate_safe_external_url(u_val, allow_http=(tool in ("open_url", "open_and_wait", "go_to")))
 
     if tool == "install_apk":
         apk_uri = clean_args.get("uri")
@@ -481,18 +489,20 @@ def _mask_otp(s: str, codes: set) -> str:
     return "\n".join(out)
 
 
-def _sanitize_inner(obj, scrub_otp: bool, codes: set, key: str = ""):
+def _sanitize_inner(obj, scrub_otp: bool, codes: set, key: str = "", depth: int = 0):
+    if depth > 32:
+        return obj
     if isinstance(obj, str):
         cleaned = _LLM_CONTROL_RE.sub("[filtered-token]", _clean_invisible(obj))
         if scrub_otp and key not in _OTP_SKIP_REDACT_KEYS:
             cleaned = _mask_otp(cleaned, codes)
         return cleaned
     if isinstance(obj, list):
-        return [_sanitize_inner(v, scrub_otp, codes, key) for v in obj]
+        return [_sanitize_inner(v, scrub_otp, codes, key, depth + 1) for v in obj]
     if isinstance(obj, dict):
         return {
             k: (sanitize_untrusted_data(v, scrub_otp=True) if k == "events" and not scrub_otp
-                else _sanitize_inner(v, scrub_otp, codes, k))
+                else _sanitize_inner(v, scrub_otp, codes, k, depth + 1))
             for k, v in obj.items()
         }
     return obj
@@ -709,10 +719,14 @@ def register_extended_phone_tools(
         return r
 
     @_tool
-    async def put_file(name: str, base64_data: str, folder: str = "Download",
-                       device: str | None = None) -> dict:
-        """Save a base64-encoded file into the phone's Download/Documents folder."""
-        return await call_phone("put_file", {"name": name, "base64": base64_data, "folder": folder}, device=device)
+    async def put_file(name: str, base64_data: str, mime: str = "application/octet-stream",
+                       folder: str = "Download", device: str | None = None) -> dict:
+        """Save a base64-encoded file into the phone's Download/PalmRelay folder."""
+        return await call_phone(
+            "put_file",
+            {"name": name, "base64": base64_data, "mime": mime, "folder": folder},
+            device=device,
+        )
 
     @_tool
     async def get_location(device: str | None = None) -> dict:

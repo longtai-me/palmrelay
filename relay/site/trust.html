@@ -23,7 +23,7 @@
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay 信任與隱私資訊","description":"PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。","inLanguage":"zh-Hant","url":"https://palmrelay.org/trust","dateModified":"2026-12-23","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay 信任與隱私資訊","description":"PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。","inLanguage":"zh-Hant","url":"https://palmrelay.org/trust","dateModified":"2026-12-24","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -84,7 +84,7 @@
         <h2>重點摘要</h2>
         <ul>
           <li><strong>誰在做</strong>：PalmRelay 是台灣的獨立開發專案，與 Anthropic、OpenAI、Google 等 AI 服務沒有從屬關係。中繼程式（<code>relay/</code>）以 Apache 2.0 授權開源，<a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">原始碼在 GitHub</a>；Android 應用程式以編譯好的簽章 APK 發行。</li>
-          <li><strong>AI 能做什麼由手機決定</strong>：12 個權限群組新安裝時全部是「不允許」，傳簡訊、打電話、回覆訊息、shell、安裝 App 在「事先詢問」時每次都要你在手機上按允許。</li>
+          <li><strong>AI 能做什麼由手機決定</strong>：多組細粒度權限群組新安裝時全部是「不允許」，傳簡訊、打電話、回覆訊息、shell、安裝 App 在「事先詢問」時每次都要你在手機上按允許。</li>
           <li><strong>中繼不儲存手機內容</strong>：截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位只即時轉給你授權的 AI，官方中繼不留副本。</li>
           <li><strong>App 只在 GitHub Releases 發佈</strong>：每個版本都可以用 SHA-256 與簽章憑證指紋自行驗證。</li>
         </ul>
@@ -92,19 +92,8 @@
 
       <section id="pricing">
         <h2>方案與價格</h2>
-        <p>目前只開放免費方案。付費方案正在等待金流審核，推出後以信用卡定期定額付款（藍新金流），隨時可在 App 取消自動續訂。自架中繼與官方 App 連線自架中繼都免費。</p>
-        <div class="docs-table-wrap">
-          <table>
-            <thead><tr><th scope="col">方案</th><th scope="col">價格（新台幣）</th><th scope="col">路由</th><th scope="col">手機／AI 授權</th><th scope="col">每日額度</th><th scope="col">截圖／單檔上限</th><th scope="col">本機通知紀錄</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">免費</th><td>0</td><td>GCP 免費中繼</td><td>1 支／1 個</td><td>較低基礎額度</td><td>固定 480px／1 MB</td><td>僅即時讀取</td></tr>
-              <tr><th scope="row">Lite</th><td>300／年（僅年繳）</td><td>Cloudflare</td><td>1 支／2 個</td><td>最高約為免費版 4 倍</td><td>最高 720px／5 MB</td><td>可選保留 1 天</td></tr>
-              <tr><th scope="row">Plus</th><td>100／月，1,000／年</td><td>Cloudflare</td><td>2 支／4 個</td><td>約為免費版 20 倍</td><td>最高 1080px／10 MB</td><td>上限 30 天</td></tr>
-              <tr><th scope="row">Pro</th><td>250／月，2,500／年</td><td>Cloudflare</td><td>5 支／12 個</td><td>最高每日額度</td><td>最高解析／25 MB</td><td>上限可選永久</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>每日工具呼叫與傳輸額度依系統動態維護調整，以 24 小時滾動視窗計算，並於 App 與控制台以百分比與恢復時間顯示。客服範圍：Free／Lite 採社群與文件自助；Plus 提供一般 Email 客服（帳務與官方中繼故障）；Pro 提供優先排程 Email 客服（2 個工作天內，限帳務、官方中繼與 App 異常）。完整方案比較見<a href="/#pricing">首頁方案說明</a>，退款規則見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">服務條款第 3 條</a>。</p>
+        <p><span data-paid-closed>目前先開放免費方案，付費訂閱方案即將推出；開放後將以信用卡定期定額付款（藍新金流），</span><span data-paid-open hidden>提供免費方案與多層級付費訂閱方案，於 App「訂閱管理」以信用卡定期定額付款（藍新金流），</span>隨時可在 App 取消自動續訂。自架中繼與官方 App 連線自架中繼都免費。</p>
+        <p>各方案的最新定價、裝置與 AI 授權上限、截圖與單檔上限、本機通知紀錄保留期與客服範圍，一律以<a href="/#pricing">首頁方案比較</a>及 App 內「訂閱管理」公告為準；每日工具呼叫與傳輸額度採 24 小時滾動視窗並依系統資源動態維護調整，退款規則見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">服務條款第 3 條</a>。</p>
       </section>
 
       <section id="permissions">
@@ -115,7 +104,7 @@
             <thead><tr><th scope="col">Android 權限</th><th scope="col">用途</th><th scope="col">怎麼取得</th></tr></thead>
             <tbody>
               <tr><th scope="row">無障礙服務</th><td>讀取畫面文字、截圖，以及代替你點擊、滑動、輸入。自動跳過受保護 App 與密碼欄位；手機鎖定時不能讀取或操作畫面。</td><td>你在系統設定手動開啟</td></tr>
-              <tr><th scope="row">通知存取</th><td>只讀取你勾選的白名單 App 通知，並在你允許時回覆訊息。驗證碼預設會遮蔽。白名單 App 的通知會存在手機上作為通知紀錄（官方免費方案不開放本機歷史紀錄，僅可即時讀取目前通知列；Lite 以上與自架中繼可保留或關閉），不會上傳到中繼。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">通知存取</th><td>只讀取你勾選的白名單 App 通知，並在你允許時回覆訊息。驗證碼預設會遮蔽。白名單 App 的通知會存在手機上作為通知紀錄（保留天數依官方方案而定，自架中繼不受限制，也可隨時關閉），不會上傳到中繼。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">簡訊、通話紀錄、撥打電話、通訊錄</th><td>查詢簡訊、通話紀錄與聯絡人；傳簡訊、打電話預設每次都要你在手機上按允許。</td><td>Android 權限視窗</td></tr>
               <tr><th scope="row">位置</th><td>AI 詢問目前位置時回報定位。</td><td>Android 權限視窗</td></tr>
               <tr><th scope="row">日曆、鬧鐘、精確鬧鐘</th><td>查詢與新增行程、設定鬧鐘與計時器，以及在你排定的時間執行腳本。</td><td>Android 權限視窗／系統設定</td></tr>
@@ -123,7 +112,7 @@
               <tr><th scope="row">使用情形存取、活動辨識</th><td>回報目前與最近使用的 App、步數等感測器資料。</td><td>系統設定／Android 權限視窗</td></tr>
               <tr><th scope="row">修改系統設定</th><td>調整亮度等系統設定。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">螢幕擷取（MediaProjection）</th><td>只用於螢幕錄影，每次錄影都會跳出 Android 的分享畫面視窗由你同意。</td><td>每次都問</td></tr>
-              <tr><th scope="row">安裝 App</th><td>AI 安裝 APK（「系統」群組，預設不允許），以及 App 內建檢查更新時手動安裝新版 APK。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">安裝與更新 App</th><td>AI 安裝 APK（「系統」群組，預設不允許），以及 App 內建檢查更新時安裝新版 APK（含使用者主動啟用自動更新時透過 <code>UPDATE_PACKAGES_WITHOUT_USER_ACTION</code> 減少重複系統確認）。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">寫入安全設定</th><td>內建 Shell 用來開關無線偵錯。只有在你親自完成無線偵錯配對後，才會透過該 Shell 取得。</td><td>你手動配對後自動取得</td></tr>
               <tr><th scope="row">Wi-Fi 狀態與多播（Multicast）</th><td>內建無線偵錯配對與連線時透過本機 mDNS 尋找手機自身的 ADB 連接埠。</td><td>自動</td></tr>
               <tr><th scope="row">隱藏覆蓋視窗</th><td>確認畫面不讓其他 App 疊在上面，防止誘騙點擊。</td><td>自動</td></tr>
@@ -141,16 +130,16 @@
             <thead><tr><th scope="col">資料</th><th scope="col">存在哪裡</th><th scope="col">保存期間</th></tr></thead>
             <tbody>
               <tr><th scope="row">截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位、剪貼簿</th><td>不儲存。標準遠端 MCP 模式下經 TLS 即時轉發給你授權的 AI（中繼於轉發時會過濾驗證碼與控制標記，不留存副本）；啟用本機 E2EE 盲中繼後中繼只看得到密文。</td><td>不保存</td></tr>
-              <tr><th scope="row">帳號（Email、密碼雜湊、選用的 TOTP 與 Passkey）</th><td>官方中繼資料庫。密碼以 PBKDF2-SHA256（100,000 次，Cloudflare Workers 的上限）加鹽雜湊，自架的開源中繼用 scrypt；權杖只存 SHA-256 雜湊。硬體 Passkey 預設信任 Yubico FIDO2 根憑證（自架中繼可自訂根憑證清單）。</td><td>直到你刪除帳號</td></tr>
-              <tr><th scope="row">每日工具呼叫次數與傳輸量</th><td>官方中繼資料庫，用來計算各方案的 24 小時滾動額度。</td><td>每個 24 小時視窗結束後清除；不含帳號的統計保留 14 天</td></tr>
-              <tr><th scope="row">安全稽核紀錄（登入、授權變更）</th><td>官方中繼資料庫。</td><td>180 天，刪除帳號時立即刪除</td></tr>
+              <tr><th scope="row">帳號（Email、密碼雜湊、選用的 TOTP 與 Passkey）</th><td>官方中繼資料庫。密碼以 PBKDF2-SHA256（100,000 次，Cloudflare Workers 的上限）加鹽雜湊，自架的開源中繼用 scrypt；權杖只存 SHA-256 雜湊。硬體 Passkey 預設信任 Yubico FIDO2 根憑證（自架中繼可自訂根憑證清單）。</td><td>直到你刪除帳號（刪除後得保留不可逆之 Email 單向雜湊以防重複領取贈送／濫用）</td></tr>
+              <tr><th scope="row">每日工具呼叫次數、傳輸量與維運遙測</th><td>官方中繼與監控堆疊，用來計算 24 小時滾動額度與容量監測。</td><td>每個 24 小時視窗結束後清除個人用量；不含帳號與個人內容之聚合統計與節點健康指標最長保留 90 天</td></tr>
+              <tr><th scope="row">安全稽核紀錄（登入、授權變更）</th><td>官方中繼資料庫。</td><td>最長 180 天，刪除帳號時立即刪除</td></tr>
               <tr><th scope="row">加密備份與資料庫還原點</th><td>每週一次以僅營運者持有私鑰的 <code>age</code> 公開金鑰加密後，存放於官方主機（Google Cloud）與營運者之 Google 雲端硬碟；資料庫服務商另保留系統還原點。</td><td>加密備份於刪除帳號後最長 60 天；資料庫系統還原點最長 30 天</td></tr>
               <tr><th scope="row">本機憑證、偏好設定、白名單、工具呼叫日誌與通知紀錄</th><td>只在你的手機上（排除於系統雲端備份之外）；配對權杖、E2EE 主金鑰、MCP 網址與內建 ADB 私鑰以 Android Keystore 加密保護，其餘偏好設定、白名單、日誌與本機通知紀錄存於 App 私有儲存區。</td><td>由你決定</td></tr>
               <tr><th scope="row">信用卡資料</th><td>由藍新金流直接處理，PalmRelay 不會取得。</td><td>不保存</td></tr>
             </tbody>
           </table>
         </div>
-        <p>僅免費方案的連線經過美國的 Google Cloud 主機，無法連線時改由 Cloudflare 接手；Lite、Plus 與 Pro 皆直接使用 Cloudflare 全球節點。用 Claude Desktop、Cursor 等本機 AI 時，可以開啟端對端加密（AES-256-GCM），中繼只轉送密文。在 App「登入管理」可以永久刪除帳號。完整內容見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權政策</a>。</p>
+        <p>官方中繼採用 Cloudflare 全球網路與 Google Cloud（美國地區）混合雲架構，依方案、負載與高可用性動態調度連線與容錯移轉。用 Claude Desktop、Cursor 等本機 AI 時，可以開啟端對端加密（AES-256-GCM），中繼只轉送密文。在 App「登入管理」可以永久刪除帳號。完整內容見<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權政策</a>。</p>
       </section>
 
       <section id="verify">
@@ -173,7 +162,7 @@
         <ul>
           <li>一般問題與建議：<a href="mailto:support@palmrelay.org">support@palmrelay.org</a> 或 <a href="https://github.com/longtai-me/palmrelay/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a></li>
           <li>安全漏洞：請依 <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a> 私下回報，不要公開發 Issue。</li>
-          <li>法律文件：<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">服務條款</a>、<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權政策</a>、<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCEPTABLE_USE_POLICY.md" target="_blank" rel="noopener noreferrer">可接受使用政策</a>、<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/DISCLAIMER.md" target="_blank" rel="noopener noreferrer">免責聲明</a></li>
+          <li>法律文件：<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">服務條款</a>、<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">隱私權政策</a>、<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCEPTABLE_USE_POLICY.md" target="_blank" rel="noopener noreferrer">合理使用政策</a>、<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/DISCLAIMER.md" target="_blank" rel="noopener noreferrer">免責聲明</a></li>
         </ul>
       </section>
     </main>

@@ -1,14 +1,14 @@
 # Third-Party Notices
 
-PalmRelay includes or depends on the following components. All bundled open-source Android App dependencies are licensed under permissive licenses (Apache-2.0); no GPL/LGPL libraries are linked into the Android App. Google Play services Auth (integrated via AndroidX Credentials, item 4 below) is distributed under the Android Software Development Kit License.
+PalmRelay includes or depends on the following components (Python relay version constraints are defined in `relay/requirements.txt`). All bundled open-source Android App dependencies are licensed under permissive licenses (Apache-2.0); no GPL/LGPL libraries are linked into the Android App. Google Play services Auth (integrated via AndroidX Credentials, item 4 below) is distributed under the Android Software Development Kit License.
 
 ## Android App (APK)
 
-1. **OkHttp (`com.squareup.okhttp3:okhttp:4.12.0`) & Okio (`com.squareup.okio:okio`)**
+1. **OkHttp (`com.squareup.okhttp3:okhttp`) & Okio (`com.squareup.okio:okio`)**
    - License: Apache License 2.0
    - Copyright: Square, Inc.
 
-2. **AndroidHiddenApiBypass (`org.lsposed.hiddenapibypass:hiddenapibypass:6.1`)**
+2. **AndroidHiddenApiBypass (`org.lsposed.hiddenapibypass:hiddenapibypass`)**
    - License: Apache License 2.0
    - Copyright: LSPosed Contributors
 
@@ -16,7 +16,7 @@ PalmRelay includes or depends on the following components. All bundled open-sour
    - License: Apache License 2.0
    - Copyright: JetBrains s.r.o.
 
-4. **AndroidX Credentials (`androidx.credentials:credentials:1.3.0`, `androidx.credentials:credentials-play-services-auth:1.3.0`) & AndroidX Core/Annotation Libraries**
+4. **AndroidX Credentials (`androidx.credentials:credentials`, `androidx.credentials:credentials-play-services-auth`) & AndroidX Core/Annotation Libraries**
    - License: Apache License 2.0
    - Copyright: The Android Open Source Project
    - Note: `credentials-play-services-auth` integrates with Google Play services Auth (`com.google.android.gms:play-services-auth`), which is distributed under the Android Software Development Kit License, not an open-source license.

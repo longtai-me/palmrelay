@@ -23,7 +23,7 @@
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay trust and privacy","description":"PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.","inLanguage":"en","url":"https://palmrelay.org/en/trust","dateModified":"2026-12-23","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay trust and privacy","description":"PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.","inLanguage":"en","url":"https://palmrelay.org/en/trust","dateModified":"2026-12-24","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -47,10 +47,8 @@
           <span>Menu</span>
         </button>
         <ul id="site-menu" class="site-menu" popover="auto">
-          <li><a href="/en#features">Features</a></li>
+          <li><a href="/en">Home</a></li>
           <li><a href="/en#pricing">Pricing</a></li>
-          <li><a href="/en/claude">Claude guide</a></li>
-          <li><a href="/en/connect">Other AI clients</a></li>
           <li><a href="/en/docs">Docs</a></li>
           <li><a href="/console">Console</a></li>
           <li><a href="/trust?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
@@ -82,7 +80,7 @@
         <h2>Summary</h2>
         <ul>
           <li><strong>Who makes it</strong>: PalmRelay is an independent project from Taiwan, not affiliated with Anthropic, OpenAI, Google or any other AI service. The relay (<code>relay/</code>) is open source under Apache 2.0 with <a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">source on GitHub</a>; the Android app is distributed as signed compiled APKs.</li>
-          <li><strong>The phone decides what the AI may do</strong>: all 12 permission groups start at “Don’t allow”. Sending texts, calling, replying to messages, shell and installing apps need your tap on the phone each time while set to “Ask first”.</li>
+          <li><strong>The phone decides what the AI may do</strong>: all granular permission groups start at “Don’t allow”. Sending texts, calling, replying to messages, shell and installing apps need your tap on the phone each time while set to “Ask first”.</li>
           <li><strong>The relay keeps no phone content</strong>: screenshots, screen text, notifications, texts, call log, contacts and location go straight to the AI you authorized; the official relay keeps no copy.</li>
           <li><strong>The app ships only on GitHub Releases</strong>: you can check every release with its SHA-256 and the signing certificate fingerprint.</li>
         </ul>
@@ -90,19 +88,8 @@
 
       <section id="pricing">
         <h2>Plans and prices</h2>
-        <p>Only the free plan is open for now. Paid plans are waiting for payment-provider review; they will be card subscriptions through NewebPay, cancellable in the app at any time. Self-hosting the relay, and connecting the official app to your own relay, are free.</p>
-        <div class="docs-table-wrap">
-          <table>
-            <thead><tr><th scope="col">Plan</th><th scope="col">Price (TWD)</th><th scope="col">Routing</th><th scope="col">Phones / AI grants</th><th scope="col">Daily allowance</th><th scope="col">Image / File cap</th><th scope="col">Local notification history</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Free</th><td>0</td><td>GCP free relay</td><td>1 / 1</td><td>Lower starter allowance</td><td>Fixed 480 px / 1 MB</td><td>Live reading only</td></tr>
-              <tr><th scope="row">Lite</th><td>300 / year (yearly only)</td><td>Cloudflare</td><td>1 / 2</td><td>Up to ~4× Free</td><td>Up to 720 px / 5 MB</td><td>Optional 1 day</td></tr>
-              <tr><th scope="row">Plus</th><td>100 / month, 1,000 / year</td><td>Cloudflare</td><td>2 / 4</td><td>~20× Free</td><td>Up to 1080 px / 10 MB</td><td>Up to 30 days</td></tr>
-              <tr><th scope="row">Pro</th><td>250 / month, 2,500 / year</td><td>Cloudflare</td><td>5 / 12</td><td>Highest allowance</td><td>Highest res / 25 MB</td><td>Optional forever</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>NT$100 is about US$3. Rolling 24-hour call and transfer allowances are dynamically maintained and shown in the app and console only as a percentage and reset time. Support: community / self-serve docs for Free &amp; Lite; standard email (billing &amp; official relay outages) for Plus; priority email (within 2 business days; billing, official relay &amp; app issues) for Pro. See <a href="/en#pricing">pricing on the home page</a> for details, and <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">section 3 of the terms</a> for refunds.</p>
+        <p><span data-paid-closed>Only the free plan is open for now, with paid subscription plans coming soon; paid plans are card subscriptions through NewebPay, </span><span data-paid-open hidden>Free and tiered paid plans are available via card subscriptions through NewebPay in the app's Subscription management page, </span>cancellable in the app at any time. Self-hosting the relay, and connecting the official app to your own relay, are free.</p>
+        <p>Current plan pricing, device and AI limits, media/file caps, local notification history retention, and support levels are listed under <a href="/en#pricing">pricing on the home page</a> and in the app's Subscription management page. Rolling 24-hour call and transfer allowances are dynamically maintained and shown as a percentage and reset time. See <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">section 3 of the terms</a> for refunds.</p>
       </section>
 
       <section id="permissions">
@@ -113,7 +100,7 @@
             <thead><tr><th scope="col">Android permission</th><th scope="col">Used for</th><th scope="col">How it is granted</th></tr></thead>
             <tbody>
               <tr><th scope="row">Accessibility service</th><td>Reading screen text, taking screenshots, and tapping, swiping and typing for you. Protected apps and password fields are skipped; the screen can't be read or controlled while the phone is locked.</td><td>You turn it on in Settings</td></tr>
-              <tr><th scope="row">Notification access</th><td>Reading notifications only from apps on your allowlist, and replying when you allow it. Verification codes are masked by default. Notifications from allowlisted apps are kept on the phone as local notification history on Lite+ and self-hosted relays (disabled on the official Free plan, where live notification reading still works); they are not uploaded to the relay.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">Notification access</th><td>Reading notifications only from apps on your allowlist, and replying when you allow it. Verification codes are masked by default. Notifications from allowlisted apps may be kept on the phone as local notification history depending on your plan (unrestricted on self-hosted relays, and always toggleable); they are not uploaded to the relay.</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">SMS, call log, phone calls, contacts</th><td>Looking up texts, calls and contacts. Sending a text or placing a call asks you on the phone each time by default.</td><td>Android permission dialog</td></tr>
               <tr><th scope="row">Location</th><td>Answering when the AI asks where the phone is.</td><td>Android permission dialog</td></tr>
               <tr><th scope="row">Calendar, alarms, exact alarms</th><td>Reading and adding events, setting alarms and timers, and running scripts at times you schedule.</td><td>Permission dialog / Settings</td></tr>
@@ -121,7 +108,7 @@
               <tr><th scope="row">Usage access, activity recognition</th><td>Reporting the current and recent apps, and sensor data such as steps.</td><td>Settings / permission dialog</td></tr>
               <tr><th scope="row">Modify system settings</th><td>Changing settings such as brightness.</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">Screen capture (MediaProjection)</th><td>Screen recording only; Android asks you to share the screen every time.</td><td>Asked every time</td></tr>
-              <tr><th scope="row">Install apps</th><td>Installing an APK for the AI (the “System” group, off by default) and installing in-app self-updates when you confirm.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">Install &amp; update apps</th><td>Installing an APK for the AI (the “System” group, off by default) and installing in-app updates (including optional user-enabled automatic updates via <code>UPDATE_PACKAGES_WITHOUT_USER_ACTION</code> to avoid repeated system prompts).</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">Write secure settings</th><td>Lets the built-in shell switch wireless debugging. Obtained through that shell only after you pair wireless debugging yourself.</td><td>After you pair</td></tr>
               <tr><th scope="row">Wi-Fi state &amp; multicast</th><td>Discovers the device's own local wireless-debugging port via mDNS when pairing or connecting the built-in shell.</td><td>Automatic</td></tr>
               <tr><th scope="row">Hide overlay windows</th><td>Keeps other apps from drawing over confirmation screens (anti-tapjacking).</td><td>Automatic</td></tr>
@@ -139,16 +126,16 @@
             <thead><tr><th scope="col">Data</th><th scope="col">Where</th><th scope="col">Kept for</th></tr></thead>
             <tbody>
               <tr><th scope="row">Screenshots, screen text, notifications, texts, call log, contacts, location, clipboard</th><td>Not stored. In standard remote MCP mode, forwarded live over TLS to the AI you authorized (the relay filters OTPs and control markers in transit and keeps no copy); with local E2EE blind relay enabled, the relay sees only ciphertext.</td><td>Not kept</td></tr>
-              <tr><th scope="row">Account (email, password hash, optional TOTP and passkeys)</th><td>Official relay database. Passwords are salted and hashed with PBKDF2-SHA256 (100,000 iterations, the Cloudflare Workers maximum); the self-hosted open-source relay uses scrypt. Tokens are stored only as SHA-256 hashes. Hardware passkey attestation trusts Yubico FIDO2 root CAs by default (customizable on self-hosted relays).</td><td>Until you delete the account</td></tr>
-              <tr><th scope="row">Daily tool-call counts &amp; transfer volume</th><td>Official relay database, for the rolling 24-hour allowance.</td><td>Cleared when each 24-hour rolling window ends; anonymous totals kept 14 days</td></tr>
-              <tr><th scope="row">Security audit log (sign-ins, grant changes)</th><td>Official relay database.</td><td>180 days; deleted at once if you delete the account</td></tr>
+              <tr><th scope="row">Account (email, password hash, optional TOTP and passkeys)</th><td>Official relay database. Passwords are salted and hashed with PBKDF2-SHA256 (100,000 iterations, the Cloudflare Workers maximum); the self-hosted open-source relay uses scrypt. Tokens are stored only as SHA-256 hashes. Hardware passkey attestation trusts Yubico FIDO2 root CAs by default (customizable on self-hosted relays).</td><td>Until you delete the account (an irreversible one-way email hash may be retained to prevent duplicate promotional claims or abuse)</td></tr>
+              <tr><th scope="row">Daily tool-call counts, transfer volume &amp; operational telemetry</th><td>Official relay database and monitoring stack, for the rolling 24-hour allowance and capacity health.</td><td>Per-account counters cleared when each 24-hour window ends; anonymous aggregate metrics and node health telemetry kept up to 90 days</td></tr>
+              <tr><th scope="row">Security audit log (sign-ins, grant changes)</th><td>Official relay database.</td><td>Up to 180 days; deleted at once if you delete the account</td></tr>
               <tr><th scope="row">Encrypted backups &amp; DB restore points</th><td>Weekly, encrypted to an <code>age</code> public key whose private key only the operator holds, stored on Google Cloud and the operator's Google Drive; database provider restore points also apply.</td><td>Encrypted backups up to 60 days after account deletion; DB restore points up to 30 days</td></tr>
               <tr><th scope="row">Local credentials, preferences, allowlists, tool-call log &amp; notification history</th><td>Only on your phone (excluded from system cloud backups): pairing tokens, E2EE master key, MCP URL and built-in ADB private key are encrypted with Android Keystore; preferences, allowlists, logs and local notification history stay in private app storage.</td><td>Up to you</td></tr>
               <tr><th scope="row">Card details</th><td>Handled by NewebPay directly; PalmRelay never sees them.</td><td>Not kept</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Only Free-plan connections pass through a Google Cloud server in the US, with Cloudflare taking over if it is down; Lite, Plus and Pro run directly on Cloudflare's global network. With a local AI client such as Claude Desktop or Cursor you can turn on end-to-end encryption (AES-256-GCM) so the relay only forwards ciphertext. You can delete your account permanently under “Login management” in the app. Full details: <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.en.md" target="_blank" rel="noopener noreferrer">privacy policy</a>.</p>
+        <p>The official relay uses a hybrid Cloudflare global network and Google Cloud (US region) infrastructure with dynamic routing and failover based on plan, load, and availability. With a local AI client such as Claude Desktop or Cursor you can turn on end-to-end encryption (AES-256-GCM) so the relay only forwards ciphertext. You can delete your account permanently under “Login management” in the app. Full details: <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.en.md" target="_blank" rel="noopener noreferrer">privacy policy</a>.</p>
       </section>
 
       <section id="verify">

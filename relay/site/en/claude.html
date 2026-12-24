@@ -47,10 +47,8 @@
           <span>Menu</span>
         </button>
         <ul id="site-menu" class="site-menu" popover="auto">
-          <li><a href="/en#features">Features</a></li>
+          <li><a href="/en">Home</a></li>
           <li><a href="/en#pricing">Pricing</a></li>
-          <li><a href="/en/claude" aria-current="page">Claude guide</a></li>
-          <li><a href="/en/connect">Other AI clients</a></li>
           <li><a href="/en/docs">Docs</a></li>
           <li><a href="/console">Console</a></li>
           <li><a href="/claude?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
@@ -109,13 +107,13 @@
           <button type="button" class="copy-btn" aria-label="Copy the Claude Code command">Copy</button>
           <pre role="region" aria-label="Claude Code command" tabindex="0"><code>claude mcp add --transport http palmrelay https://palmrelay.org/u/&lt;slug&gt;/mcp</code></pre>
         </div>
-        <p>To keep the relay from seeing any content, use the local end-to-end encrypted blind relay instead: see <a href="https://github.com/longtai-me/palmrelay/tree/main/relay" target="_blank" rel="noopener noreferrer">the relay README</a>.</p>
+        <p>To keep the relay from seeing any content, use the local end-to-end encrypted blind relay instead: see <a href="/en/docs#e2ee-proxy">section 3 of the docs</a>.</p>
       </section>
 
       <section id="examples">
         <h2>Things to ask Claude</h2>
         <ul>
-          <li>“What important notifications did I get today?” Claude reads live notifications from apps on your allow-list (Lite+ and self-hosted relays also unlock local notification history for cleared notifications); one-time codes are masked by default.</li>
+          <li>“What important notifications did I get today?” Claude reads live notifications from apps on your allow-list (paid plans and self-hosted relays also unlock local notification history for cleared notifications); one-time codes are masked by default.</li>
           <li>“Reply to Mom that I'll be late.” Claude replies through the notification's reply box in WhatsApp, LINE, Messages and similar apps.</li>
           <li>“Open Maps and find the nearest gas station.” Claude opens apps, reads the screen, taps and types.</li>
           <li>“Show me the photos I took yesterday.” Claude lists and reads photos and files.</li>
@@ -128,7 +126,7 @@
         <ul>
           <li>You turn on each kind of action yourself. On “Ask first”, sending SMS, calling, replying to messages, shell commands and installing apps need your confirmation on the phone every time.</li>
           <li>Password fields, system settings, the notification shade and protected apps (common banking, wallet and authenticator apps are added automatically) are off-limits; while the phone is locked the screen can't be read or controlled and other reading pauses by default.</li>
-          <li>“Pause all actions” in the app stops everything at once, and you can revoke Claude's access in Connection management.</li>
+          <li>“Pause all actions” in the app stops everything at once, and you can revoke Claude's access in Connection.</li>
           <li>The relay forwards in real time and does not store screens or notifications. Details: <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.</li>
         </ul>
       </section>
@@ -136,7 +134,7 @@
       <section id="faq">
         <h2>FAQ</h2>
         <h3>Does it cost anything?</h3>
-        <p>No. The free plan covers 1 phone and 1 AI authorization with live notification reading, screen control, and most phone tools (background virtual screen and local notification history require a paid plan or self-hosted relay). Paid plans are coming soon; see <a href="/en#pricing">pricing</a>.</p>
+        <p>No. The free plan includes live notification reading, screen control, and most phone tools, and connecting to a self-hosted relay is also free. Higher allowances, multiple phones, local notification history, and the background virtual screen are included in paid plans<span data-paid-closed> (coming soon)</span>; see <a href="/en#pricing">pricing</a> for details.</p>
         <h3>Does my computer need to stay on?</h3>
         <p>No. The phone connects to the relay by itself, and Claude connects to the same relay from the cloud.</p>
         <h3>Can I use ChatGPT or Gemini instead?</h3>

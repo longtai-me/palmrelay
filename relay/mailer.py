@@ -161,7 +161,7 @@ class Mailer:
         return cls(
             public_host=public_host,
             smtp_host=os.environ.get("SMTP_HOST", ""),
-            smtp_port=int(os.environ.get("SMTP_PORT", "587")),
+            smtp_port=int((os.environ.get("SMTP_PORT") or "").strip() or "587"),
             smtp_user=os.environ.get("SMTP_USER", ""),
             smtp_password=os.environ.get("SMTP_PASSWORD", ""),
             smtp_from=os.environ.get("SMTP_FROM", ""),

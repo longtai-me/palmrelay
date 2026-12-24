@@ -239,9 +239,10 @@ def verify_attestation_chain(x5c_ders: list[bytes], trusted_roots: list[x509.Cer
         try:
             ext_bytes = leaf.extensions.get_extension_for_oid(FIDO_AAGUID_EXT_OID).value.value
             # ASN.1 OCTET STRING: 0x04 0x10 <16-byte AAGUID>
-            if len(ext_bytes) == 18 and ext_bytes[0] == 0x04 and ext_bytes[1] == 0x10:
-                if ext_bytes[2:] != aaguid:
-                    raise ValueError("certificate AAGUID extension does not match authData AAGUID")
+            if len(ext_bytes) != 18 or ext_bytes[0] != 0x04 or ext_bytes[1] != 0x10:
+                raise ValueError("malformed certificate AAGUID extension")
+            if ext_bytes[2:] != aaguid:
+                raise ValueError("certificate AAGUID extension does not match authData AAGUID")
         except x509.ExtensionNotFound:
             pass
     # Verify chain signatures leaf -> ... -> last_cert -> one of trusted_roots
@@ -373,6 +374,8 @@ class HardwareWebAuthn:
             raise ValueError("clientDataJSON must be an object")
         if client_data.get("type") != "webauthn.create":
             raise ValueError("unexpected clientData type")
+        if client_data.get("crossOrigin") is True:
+            raise ValueError("cross-origin WebAuthn request is not allowed")
         if client_data.get("origin") not in self.allowed_origins:
             raise ValueError("clientData origin mismatch")
         challenge = client_data.get("challenge", "")
@@ -483,6 +486,8 @@ class HardwareWebAuthn:
             raise ValueError("clientDataJSON must be an object")
         if client_data.get("type") != "webauthn.get":
             raise ValueError("unexpected clientData type")
+        if client_data.get("crossOrigin") is True:
+            raise ValueError("cross-origin WebAuthn request is not allowed")
         if client_data.get("origin") not in self.allowed_origins:
             raise ValueError("clientData origin mismatch")
         challenge = client_data.get("challenge", "")
