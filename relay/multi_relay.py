@@ -135,6 +135,7 @@ class MultiRelayServer:
         self.allowed_origins = {*DEFAULT_ORIGINS, self.base_url, *(extra_origins or [])}
         self.users: dict[str, UserRuntime] = {}
         self._usage_windows: dict[str, tuple[float, int]] = {}   # open usage windows of users with no live connection
+        self._event_seqs: dict[str, tuple[int, int]] = {}        # monotonic (event_seq, e2ee_event_seq) across disconnects
         self._oauth_reqs: dict[str, dict] = {}
         self._oauth_codes: dict[str, dict] = {}
         self._pending_confirms: dict[str, dict] = {}
@@ -184,14 +185,27 @@ class MultiRelayServer:
             saved = self._usage_windows.pop(user_id, None)
             if saved and time.time() < saved[0] + USAGE_WINDOW_SECONDS:
                 rt.window_start, rt.window_count = saved
+            seq_pair = self._event_seqs.get(user_id)
+            if seq_pair is not None:
+                rt.event_seq, rt.e2ee_event_seq = seq_pair
             self.users[user_id] = rt
         return rt
 
-    def _drop_runtime(self, user_id: str) -> None:
-        """Forgets a user's connections but keeps the open usage window."""
+    def _drop_runtime(self, user_id: str, expected: UserRuntime | None = None) -> None:
+        """Forgets a user's connections (only if still the active runtime) while keeping usage window and event seqs."""
+        cur = self.users.get(user_id)
+        if cur is None:
+            return
+        if expected is not None and cur is not expected:
+            return
         rt = self.users.pop(user_id, None)
-        if rt is not None and rt.window_start:
-            self._usage_windows[user_id] = (rt.window_start, rt.window_count)
+        if rt is not None:
+            if rt.window_start:
+                self._usage_windows[user_id] = (rt.window_start, rt.window_count)
+            if rt.event_seq > 0 or rt.e2ee_event_seq > 0:
+                if len(self._event_seqs) >= 10_000 and user_id not in self._event_seqs:
+                    self._event_seqs.pop(next(iter(self._event_seqs)), None)
+                self._event_seqs[user_id] = (rt.event_seq, rt.e2ee_event_seq)
         now = time.time()
         for uid, (start, _) in list(self._usage_windows.items()):
             if now >= start + USAGE_WINDOW_SECONDS:
@@ -374,13 +388,20 @@ class MultiRelayServer:
             dev_name = dev_row["device_name"]
             summary = self.auth.account_summary(uid, current_device_id=dev_id)
             max_dev = summary["max_devices"]
-        rt = self._runtime(uid)
-        if dev_id not in rt.devices and len(rt.devices) >= max_dev:
+        existing_rt = self.users.get(uid)
+        if existing_rt is not None and dev_id not in existing_rt.devices and len(existing_rt.devices) >= max_dev:
             await ws.close(code=4403)
             return
 
         await ws.accept()
         self._loop = asyncio.get_running_loop()
+        # Re-fetch after awaiting accept() so an old socket's finally cannot orphan this new connection.
+        rt = self._runtime(uid)
+        if dev_id not in rt.devices and len(rt.devices) >= max_dev:
+            await ws.close(code=4403)
+            if not rt.devices and not rt.e2ee_proxies:
+                self._drop_runtime(uid, rt)
+            return
         old = rt.devices.get(dev_id)
         conn = ConnectedDevice(user_id=uid, device_id=dev_id, device_name=dev_name, ws=ws)
         rt.devices[dev_id] = conn
@@ -590,7 +611,7 @@ class MultiRelayServer:
                     rt.event_signal.set()
                     rt.e2ee_events.clear()
                     if not rt.e2ee_proxies:
-                        self._drop_runtime(uid)
+                        self._drop_runtime(uid, rt)
                 self._schedule_e2ee_devices_broadcast(uid)
 
     async def _reject_ws_status(self, ws: WebSocket, status_code: int, text: str, fallback_close: int) -> None:
@@ -662,13 +683,19 @@ class MultiRelayServer:
         if expires_at > 0 and time.time() >= expires_at:
             await self._reject_ws_unauth(ws)
             return
-        rt = self._runtime(uid)
-        if len(rt.e2ee_proxies) >= 8:
+        existing_rt = self.users.get(uid)
+        if existing_rt is not None and len(existing_rt.e2ee_proxies) >= 8:
             await ws.close(code=4429)
             return
 
         await ws.accept()
         self._loop = asyncio.get_running_loop()
+        rt = self._runtime(uid)
+        if len(rt.e2ee_proxies) >= 8:
+            await ws.close(code=4429)
+            if not rt.devices and not rt.e2ee_proxies:
+                self._drop_runtime(uid, rt)
+            return
         ws._expires_at = expires_at
         rt.e2ee_proxies.add(ws)
         rt.e2ee_proxy_callers[ws] = caller
@@ -828,7 +855,8 @@ class MultiRelayServer:
                         since = int(since)
                     except (TypeError, ValueError):
                         since = 0
-                    evs = [e for e in rt.e2ee_events if e["seq"] > since]
+                    eff_since = 0 if since > rt.e2ee_event_seq else since
+                    evs = [e for e in rt.e2ee_events if e["seq"] > eff_since]
                     if evs:
                         try:
                             self._charge_daily_call(rt)
@@ -866,7 +894,7 @@ class MultiRelayServer:
             rt.e2ee_proxies.discard(ws)
             rt.e2ee_proxy_callers.pop(ws, None)
             if not rt.devices and not rt.e2ee_proxies:
-                self._drop_runtime(uid)
+                self._drop_runtime(uid, rt)
 
     # ---------- MCP-Side Defense-in-Depth & Multi-Device Tool Routing ----------
 
@@ -1235,7 +1263,8 @@ class MultiRelayServer:
                 while True:
                     if not rt.devices or all(d.paused or not d.read_enabled or d.e2ee_only for d in rt.devices.values()):
                         raise RuntimeError("The phone disconnected or reading was turned off. / 手機連線中斷或讀取權限已關閉")
-                    new = [e for e in rt.events if e["seq"] > since_seq]
+                    eff_since = 0 if since_seq > rt.event_seq else since_seq
+                    new = [e for e in rt.events if e["seq"] > eff_since]
                     if new or time.monotonic() >= deadline:
                         return {"events": new, "last_seq": rt.event_seq}
                     rt.event_signal.clear()

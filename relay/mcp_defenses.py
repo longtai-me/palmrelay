@@ -219,7 +219,9 @@ _OTP_WORDS_RE = re.compile(
     r"(驗證碼|验证码|認證碼|认证码|動態密碼|动态密码|交易密碼|交易密码|簡訊密碼|短信密码|安全碼|安全码|授權碼|授权码|一次性密碼|一次性密码|"
     r"認証コード|確認コード|ワンタイム|暗証番号|인증번호|인증코드|보안코드|일회용\s*비밀번호|"
     r"\botp\b|\btotp\b|\b2fa\b|\bmfa\b|verification\s*code|passcode|security\s*code|login\s*code|"
-    r"auth(?:entication)?\s*code|access\s*code|one[\-\s]?time\s*(?:code|pin|password)|pin\s*code)",
+    r"auth(?:entication)?\s*code|access\s*code|one[\-\s]?time\s*(?:code|pin|password)|pin\s*code|"
+    r"\b(?:is\s+your|your)\s+(?!(?:zip|postal|area|error|status|exit|promo|coupon|discount|tracking|order|qr|bar|country|source|invite|referral|voucher|gift|bank|swift|branch|sort|routing|color|hex|sku|item|product|store)\b)(?:[A-Za-z0-9._-]{1,24}\s+){0,2}code\b|"
+    r"(?:^|\b(?!(?:zip|postal|area|error|status|exit|promo|coupon|discount|tracking|order|qr|bar|country|source|invite|referral|voucher|gift|bank|swift|branch|sort|routing|color|hex|sku|item|product|store)\b)[A-Za-z0-9._-]{1,24}\s+)code\s*(?:is\b|:)\s*(?:[A-Za-z]{1,3}[\-\s])?\d{3,4}[\-\s]?\d{3,4}\b)",
     re.IGNORECASE,
 )
 _SAFE_PHONE_RE = re.compile(r"^\+?[0-9][0-9\-\s()]{1,24}$")
@@ -257,7 +259,7 @@ def validate_safe_external_url(url: str, allow_http: bool = False) -> None:
         raise ValueError(f"URL must use {'http(s)' if allow_http else 'https'}")
     if u.username is not None or u.password is not None:
         raise ValueError("URL userinfo is not allowed")
-    host = u.hostname.lower().strip("[]").rstrip(".")
+    host = unicodedata.normalize("NFKC", u.hostname).replace("\u3002", ".").replace("\uff0e", ".").replace("\uff61", ".").lower().strip("[]").rstrip(".")
     if not host or host in ("localhost", "metadata.google.internal", "metadata") or host.endswith((".localhost", ".local", ".internal")):
         raise ValueError("internal host is blocked (SSRF protection)")
     try:
@@ -535,7 +537,7 @@ def _mask_otp(s: str, codes: set) -> str:
 
 def _sanitize_inner(obj, scrub_otp: bool, codes: set, key: str = "", depth: int = 0):
     if depth > 32:
-        return obj
+        return "[depth-limit]"
     if isinstance(obj, str):
         cleaned = _LLM_CONTROL_RE.sub("[filtered-token]", _clean_invisible(obj))
         if scrub_otp and key not in _OTP_SKIP_REDACT_KEYS:

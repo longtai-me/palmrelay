@@ -118,6 +118,7 @@ class LocalE2eeProxy:
         self._last_event_seq: int = 0
         self._seen_evt_ids: collections.OrderedDict[str, float] = collections.OrderedDict()
         self._evt_session_max_seq: dict[str, int] = {}
+        self._evt_session_seen: collections.OrderedDict[str, set[int]] = collections.OrderedDict()
         self._event_signal = asyncio.Event()
 
         self._tool_calls: collections.deque = collections.deque()
@@ -327,17 +328,38 @@ class LocalE2eeProxy:
                 return
             ts_ms = plain.get("ts") or plain.get("time") or 0
             now_ms = int(time.time() * 1000)
-            if not isinstance(ts_ms, (int, float)) or abs(now_ms - int(ts_ms)) > 120_000:
-                log.warning("Dropped expired/out-of-window e2ee_event id=%s", evt_id)
+            if not isinstance(ts_ms, (int, float)) or abs(now_ms - int(ts_ms)) > 600_000:
+                log.warning(
+                    "Dropped expired/out-of-window e2ee_event id=%s (clock skew=%sms; verify phone and host clocks)",
+                    evt_id,
+                    abs(now_ms - int(ts_ms)) if isinstance(ts_ms, (int, float)) else "invalid",
+                )
                 return
             if ":" in evt_id:
                 sess, _, seq_s = evt_id.partition(":")
                 if seq_s.isdigit():
                     seq_n = int(seq_s)
-                    if seq_n <= self._evt_session_max_seq.get(sess, 0):
-                        log.warning("Dropped out-of-order e2ee_event id=%s", evt_id)
+                    max_seq = self._evt_session_max_seq.get(sess, 0)
+                    seen_set = self._evt_session_seen.get(sess)
+                    if seen_set is None:
+                        seen_set = set()
+                        self._evt_session_seen[sess] = seen_set
+                    else:
+                        self._evt_session_seen.move_to_end(sess)
+                    # Per-session IPsec-style anti-replay sliding window (256 seqs): allows out-of-order
+                    # catch-up events after a live push while strictly preventing replays even if global LRU evicts.
+                    if (max_seq > 256 and seq_n <= max_seq - 256) or seq_n in seen_set:
+                        log.warning("Dropped replayed/stale e2ee_event id=%s", evt_id)
                         return
-                    self._evt_session_max_seq[sess] = seq_n
+                    seen_set.add(seq_n)
+                    if seq_n > max_seq:
+                        self._evt_session_max_seq[sess] = seq_n
+                        floor = seq_n - 256
+                        if floor > 0 and len(seen_set) > 256:
+                            seen_set.difference_update({x for x in seen_set if x <= floor})
+                    while len(self._evt_session_seen) > 64:
+                        oldest_sess, _ = self._evt_session_seen.popitem(last=False)
+                        self._evt_session_max_seq.pop(oldest_sess, None)
             self._seen_evt_ids[evt_id] = time.monotonic()
             while len(self._seen_evt_ids) > 512:
                 self._seen_evt_ids.popitem(last=False)
@@ -677,7 +699,8 @@ class LocalE2eeProxy:
             await self.wait_connected(timeout=15.0)
             deadline = time.monotonic() + max(0, min(wait_seconds, 60))
             while True:
-                new = [e for e in self._events if e["seq"] > since_seq]
+                eff_since = 0 if since_seq > self._last_event_seq else since_seq
+                new = [e for e in self._events if e["seq"] > eff_since]
                 if new or time.monotonic() >= deadline:
                     return {"events": new, "last_seq": self._last_event_seq}
                 self._event_signal.clear()

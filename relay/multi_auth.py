@@ -518,8 +518,14 @@ class MultiUserAuth:
                 )
                 send_verify = True
             else:
-                # Anti-enumeration: do not disclose whether this email is already registered;
-                # return the same shape with an unbacked reg_id and skip creating a pending row.
+                # Anti-enumeration: insert an unmatchable dummy pending row so complete_registration
+                # exhibits identical attempt-counting and lockout responses as an unregistered email.
+                self._conn.execute(
+                    """INSERT INTO pending_registrations
+                       (reg_id, email, password_hash, totp_secret_enc, email_code_sha256, expires_at, attempts)
+                       VALUES (?, ?, '', '', ?, ?, 0)""",
+                    (reg_id, norm_email, "!" + secrets.token_hex(32), now + 600),
+                )
                 self._audit(existing["id"], "register_duplicate_suppressed", ip, norm_email)
         if send_verify:
             await self.mailer.send_registration_verification(norm_email, email_code)
@@ -536,7 +542,7 @@ class MultiUserAuth:
                 "SELECT * FROM pending_registrations WHERE reg_id = ?", ((reg_id or "").strip(),)
             ).fetchone()
             if row is None or row["expires_at"] < now:
-                raise ValueError("註冊驗證已過期或不存在，請重新發起註冊")
+                raise ValueError("信箱驗證碼無效或已過期，請確認最新收到的驗證碼或重新發起註冊")
             if row["attempts"] >= 5:
                 self._conn.execute("DELETE FROM pending_registrations WHERE reg_id = ?", (row["reg_id"],))
                 raise PermissionError("驗證錯誤次數過多，請重新註冊")
@@ -548,7 +554,7 @@ class MultiUserAuth:
                     "UPDATE pending_registrations SET attempts = attempts + 1 WHERE reg_id = ?",
                     (row["reg_id"],),
                 )
-                raise ValueError("6 位數信箱驗證碼錯誤，請確認最新收到的驗證碼")
+                raise ValueError("信箱驗證碼無效或已過期，請確認最新收到的驗證碼或重新發起註冊")
 
             user_id = "usr_" + secrets.token_hex(16)
             mcp_slug = secrets.token_hex(12)
@@ -1043,7 +1049,7 @@ class MultiUserAuth:
                     "UPDATE password_resets SET attempts = attempts + 1 WHERE email = ?",
                     (norm_email,),
                 )
-                raise PermissionError("6 位數重設驗證碼錯誤")
+                raise PermissionError("密碼重設驗證碼無效或已過期，請重新申請")
             uid = row["user_id"]
             user = self._conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
             if user is None:
