@@ -12,7 +12,7 @@ Features:
 - Device quota: FREE_MAX_DEVICES phones and FREE_MAX_AI_GRANTS AIs per account (default 1 each). No paid plans.
 - Editable device name synced from the Android app's Settings tab.
 """
-import asyncio, base64, collections, contextvars, dataclasses, datetime, hashlib, hmac, html, ipaddress, json, logging, math, os, re, secrets, time, uuid
+import asyncio, base64, collections, contextvars, dataclasses, datetime, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time, uuid
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import httpx
