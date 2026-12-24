@@ -1,5 +1,4 @@
 """Verification tests for audit fixes in self-hosted relay (multi_relay, mcp_defenses, mailer, webauthn_hw)."""
-import os
 import pytest
 
 from mailer import Mailer
