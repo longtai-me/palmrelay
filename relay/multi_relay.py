@@ -2858,6 +2858,12 @@ class MultiRelayServer:
         if q.get("code_challenge_method") != "S256" or not re.fullmatch(r"[A-Za-z0-9_\-]{43}", challenge):
             return await self._page(send, 400, "登入請求無效", "<p>缺少或無效的 PKCE S256 code_challenge。</p>")
 
+        def back(**params):
+            if state:
+                params["state"] = state
+            params["iss"] = self.base_url
+            return redirect + ("&" if urlsplit(redirect).query else "?") + urlencode(params)
+
         # Multi-user OAuth: user MUST be logged in to their own account first (blocks stranger spam & binds user_id!)
         web_user = self._require_web_user(scope, check_csrf=False)
         if web_user is None:
