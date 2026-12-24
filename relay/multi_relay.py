@@ -12,13 +12,14 @@ Features:
 - Device quota: FREE_MAX_DEVICES phones and FREE_MAX_AI_GRANTS AIs per account (default 1 each). No paid plans.
 - Editable device name synced from the Android app's Settings tab.
 """
-import asyncio, base64, collections, contextvars, dataclasses, datetime, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time, uuid
+import asyncio, base64, collections, contextvars, dataclasses, datetime, hashlib, hmac, html, ipaddress, json, logging, math, os, re, secrets, time, uuid
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import httpx
 
 from mcp.server.mcpserver import MCPServer, Image
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.responses import PlainTextResponse
 from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
@@ -34,13 +35,14 @@ from mcp_defenses import (
     register_extended_phone_tools,
     sanitize_untrusted_data,
 )
-from multi_auth import CooldownError, DEFAULT_GRANT_DAYS, MultiUserAuth, clean_device_name, normalize_grant_days
+from multi_auth import CooldownError, DEFAULT_GRANT_DAYS, MultiUserAuth, SocialNotConfiguredError, clean_device_name, normalize_grant_days
 from oauth import DEFAULT_ORIGINS, SEC_HEADERS, _same_redirect, _single_params, redirect_label, redirect_ok
 from webauthn_hw import parse_android_cert_fingerprints
 
 log = logging.getLogger("uvicorn.error")
 
 SESSION_COOKIE = "__Host-pmcp_sess"
+SOCIAL_STATE_COOKIE = "__Host-pmcp_social_state"
 
 
 @dataclasses.dataclass
@@ -55,6 +57,7 @@ class ConnectedDevice:
     read_mode: str = "allow"
     e2ee_enabled: bool = False
     e2ee_only: bool = False
+    hello_seen: bool = False
     client_hashes: set[str] = dataclasses.field(default_factory=set)
     waiting: dict[str, asyncio.Future] = dataclasses.field(default_factory=dict)
     ui_action_seq: int = 0
@@ -220,6 +223,13 @@ class MultiRelayServer:
                 pass
 
     def kick_user(self, user_id: str, device_id: str | None = None) -> None:
+        try:
+            self._loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = getattr(self, "_loop", None)
+            if loop is not None and loop.is_running():
+                loop.call_soon_threadsafe(self.kick_user, user_id, device_id)
+            return
         rt = self.users.get(user_id)
         if not rt:
             return
@@ -252,6 +262,7 @@ class MultiRelayServer:
                 "device_name": d.device_name,
                 "paused": d.paused,
                 "read_enabled": d.read_enabled,
+                "notif_mode": d.read_mode,
                 "e2ee_enabled": d.e2ee_enabled,
                 "e2ee_only": d.e2ee_only,
             }
@@ -369,6 +380,7 @@ class MultiRelayServer:
             return
 
         await ws.accept()
+        self._loop = asyncio.get_running_loop()
         old = rt.devices.get(dev_id)
         conn = ConnectedDevice(user_id=uid, device_id=dev_id, device_name=dev_name, ws=ws)
         rt.devices[dev_id] = conn
@@ -412,6 +424,7 @@ class MultiRelayServer:
                         allowed_phone_tokens = 1
                     prev_hashes = set(conn.client_hashes)
                     conn.client_hashes = set(valid_hs[:allowed_phone_tokens])
+                    conn.hello_seen = True
                     removed_hashes = prev_hashes - conn.client_hashes
                     for rh in removed_hashes:
                         self.kick_e2ee(uid, caller=f"phone_tok:{rh[:8]}")
@@ -580,6 +593,19 @@ class MultiRelayServer:
                         self._drop_runtime(uid)
                 self._schedule_e2ee_devices_broadcast(uid)
 
+    async def _reject_ws_status(self, ws: WebSocket, status_code: int, text: str, fallback_close: int) -> None:
+        if hasattr(ws, "send_denial_response"):
+            try:
+                await ws.send_denial_response(PlainTextResponse(text, status_code=status_code))
+                return
+            except Exception:
+                pass
+        await ws.close(code=fallback_close)
+
+    async def _reject_ws_unauth(self, ws: WebSocket) -> None:
+        """Reject an unauthenticated / expired WebSocket upgrade with HTTP 401 (matching the Worker)."""
+        await self._reject_ws_status(ws, 401, "unauthorized", 4401)
+
     async def e2ee_proxy_ws(self, ws: WebSocket) -> None:
         """Zero-knowledge blind-relay WebSocket for local E2EE MCP proxies (`/e2ee` and `/u/<slug>/e2ee`).
 
@@ -594,21 +620,35 @@ class MultiRelayServer:
             caller = str(proxied.get("caller") or "local-e2ee-proxy")
             expires_at = int(proxied.get("expires_at") or 0)
             if not uid:
-                await ws.close(code=4401)
+                await self._reject_ws_unauth(ws)
                 return
         else:
             hdr = ws.headers.get("authorization", "")
             resolved = self.auth.resolve_mcp_bearer(hdr, self._phone_hashes_by_user()) if hdr else None
-            if resolved is None:
-                await ws.close(code=4401)
-                return
             expected_slug = ws.path_params.get("slug") if hasattr(ws, "path_params") else None
+            if resolved is None:
+                # Phone-generated pmcp_ tokens can only be verified once the phone connects and sends `hello`.
+                # If this slug's owner has 0 connected phones, return 503 (transient) instead of fatal 401
+                # so local_proxy.py backs off and retries until the phone comes online.
+                if expected_slug and hdr.lower().startswith("bearer pmcp_"):
+                    u_slug = self.auth.user_by_slug(str(expected_slug))
+                    if u_slug is not None:
+                        rt_slug = self.users.get(u_slug["id"])
+                        if not rt_slug or not rt_slug.devices or not all(d.hello_seen for d in rt_slug.devices.values()):
+                            await self._reject_ws_status(ws, 503, "phone_offline", 4403)
+                            return
+                await self._reject_ws_unauth(ws)
+                return
             if expected_slug is not None:
                 if not hmac.compare_digest(resolved["mcp_slug"], str(expected_slug)):
                     await ws.close(code=4403)
                     return
                 link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
                 if link_exp > 0 and link_exp <= int(time.time()):
+                    await ws.close(code=4403)
+                    return
+            else:
+                if not str(resolved.get("caller") or "").startswith("oauth:"):
                     await ws.close(code=4403)
                     return
 
@@ -620,7 +660,7 @@ class MultiRelayServer:
             ]
             expires_at = min(cand_exps) if cand_exps else 0
         if expires_at > 0 and time.time() >= expires_at:
-            await ws.close(code=4401)
+            await self._reject_ws_unauth(ws)
             return
         rt = self._runtime(uid)
         if len(rt.e2ee_proxies) >= 8:
@@ -628,6 +668,7 @@ class MultiRelayServer:
             return
 
         await ws.accept()
+        self._loop = asyncio.get_running_loop()
         ws._expires_at = expires_at
         rt.e2ee_proxies.add(ws)
         rt.e2ee_proxy_callers[ws] = caller
@@ -719,6 +760,9 @@ class MultiRelayServer:
                 return
             finally:
                 conn.waiting.pop(rid, None)
+                chunks_map = getattr(conn, "_chunks", None)
+                if chunks_map is not None:
+                    chunks_map.pop(rid, None)
 
             if reply.get("type") == "e2ee_res" and isinstance(reply.get("iv"), str) and isinstance(reply.get("ct"), str):
                 await self._safe_ws_send(ws, json.dumps({
@@ -932,8 +976,13 @@ class MultiRelayServer:
             msg = await asyncio.wait_for(fut, timeout)
         finally:
             conn.waiting.pop(rid, None)
+            chunks_map = getattr(conn, "_chunks", None)
+            if chunks_map is not None:
+                chunks_map.pop(rid, None)
         if not msg.get("ok"):
-            raise RuntimeError(msg.get("error", "error"))
+            raw_err = str(msg.get("error") or "error")
+            safe_err = sanitize_untrusted_data(raw_err, scrub_otp=False)
+            raise RuntimeError((safe_err if isinstance(safe_err, str) else str(safe_err))[:1000])
         if tool in UI_MUTATING_TOOLS:
             conn.ui_action_seq += 1
         # The owner chose to show verification codes to the AI: the phone says so, and the relay leaves them.
@@ -2169,13 +2218,15 @@ class MultiRelayServer:
                 if action == "login" and method == "GET":
                     self.auth.consume_rate_limit(f"social_login:{ip}", limit=20, window=300.0)
                     res = self.auth.start_social_flow(provider, purpose="login")
-                    return await self._json(send, 200, res, scope)
+                    st_cookie = f"{SOCIAL_STATE_COOKIE}={res['state']}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax"
+                    return await self._json(send, 200, res, scope, extra=[(b"set-cookie", st_cookie.encode("latin-1"))])
                 if action == "bind" and method == "POST":
                     user = self._require_web_user(scope, check_csrf=True)
                     if not user:
                         return await self._json(send, 401, {"error": "must_login_before_binding"}, scope)
                     res = self.auth.start_social_flow(provider, purpose="bind", user_id=user["id"])
-                    return await self._json(send, 200, res, scope)
+                    st_cookie = f"{SOCIAL_STATE_COOKIE}={res['state']}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax"
+                    return await self._json(send, 200, res, scope, extra=[(b"set-cookie", st_cookie.encode("latin-1"))])
                 if action == "callback" and method in ("GET", "POST"):
                     if method == "GET":
                         q = _single_params(scope.get("query_string", b"").decode("latin-1")) or {}
@@ -2185,19 +2236,27 @@ class MultiRelayServer:
                         state = str(body.get("state", ""))
                         code = str(body.get("code", ""))
                         totp = str(body.get("totp_code", ""))
+                    # Bind OAuth state to the initiating browser via HttpOnly cookie to prevent Login-CSRF.
+                    cookie_state = self._cookies(scope).get(SOCIAL_STATE_COOKIE, "")
+                    if not state or not cookie_state or not hmac.compare_digest(cookie_state, state):
+                        return await self._json(send, 403, {"error": "forbidden", "detail": "invalid_social_state_cookie"}, scope)
                     sess_user = self._require_web_user(scope, check_csrf=(method == "POST"))
                     res = await self.auth.handle_social_callback(
                         provider, state=state, code=code,
                         session_user_id=(sess_user["id"] if sess_user else ""),
                         totp_code=totp, ip=ip, user_agent=ua,
                     )
+                    clear_state = f"{SOCIAL_STATE_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
                     if res.get("action") == "logged_in":
                         cookie = f"{SESSION_COOKIE}={res['session']}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax"
                         return await self._json(
                             send, 200, {"action": "logged_in", "csrf_token": res["csrf_token"], "account": res["account"]},
-                            scope, extra=[(b"set-cookie", cookie.encode("latin-1"))],
+                            scope, extra=[
+                                (b"set-cookie", cookie.encode("latin-1")),
+                                (b"set-cookie", clear_state.encode("latin-1")),
+                            ],
                         )
-                    return await self._json(send, 200, res, scope)
+                    return await self._json(send, 200, res, scope, extra=[(b"set-cookie", clear_state.encode("latin-1"))])
 
             if path == "/auth/social/mfa" and method == "POST":
                 body = await self._read_json(receive)
@@ -2424,6 +2483,8 @@ class MultiRelayServer:
             return await self._json(send, status, {"error": "forbidden", "detail": msg}, scope)
         except ValueError as e:
             return await self._json(send, 400, {"error": "bad_request", "detail": str(e)}, scope)
+        except SocialNotConfiguredError as e:
+            return await self._json(send, 503, {"error": "service_unavailable", "detail": str(e)}, scope)
 
     # ---------- Android App Auto-Pairing, Settings, Passkey Confirm & Subscription Handlers ----------
 
@@ -2460,9 +2521,9 @@ class MultiRelayServer:
                 return await self._json(send, 200, res, scope)
 
             if path == "/api/app/version" and method == "GET":
-                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "49").strip()
-                latest_code = int(raw_code) if raw_code.isdigit() else 49
-                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.7"), 32) or "1.2.7"
+                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "50").strip()
+                latest_code = int(raw_code) if raw_code.isdigit() else 50
+                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.8"), 32) or "1.2.8"
                 gh_latest = "https://github.com/longtai-me/palmrelay/releases/latest"
                 dl_url = os.environ.get("APP_DOWNLOAD_URL", gh_latest).strip()
                 if not dl_url.startswith("https://"):
@@ -2705,6 +2766,8 @@ class MultiRelayServer:
             return await self._json(send, status, {"error": "forbidden", "detail": msg}, scope)
         except ValueError as e:
             return await self._json(send, 400, {"error": "bad_request", "detail": str(e)}, scope)
+        except SocialNotConfiguredError as e:
+            return await self._json(send, 503, {"error": "service_unavailable", "detail": str(e)}, scope)
 
     def _sweep_oauth(self) -> None:
         now = time.time()
@@ -3140,7 +3203,7 @@ class MultiRelayServer:
             callback_url = str(p.get("callback_url") or "")
             cb_ok = False
             try:
-                cu = urllib.parse.urlparse(callback_url)
+                cu = urlsplit(callback_url)
                 cb_origin = f"{cu.scheme}://{cu.netloc}".lower()
                 cb_ok = (
                     cu.scheme == "https"
@@ -3196,10 +3259,16 @@ class MultiRelayServer:
                 return await self._json(send, 401, {"error": "unauthorized"}, scope,
                                         extra=[(b"www-authenticate", challenge.encode("ascii"))])
 
-            # Anti-IDOR tenant check & link expiry check on `/u/<mcp_slug>/mcp`
+            # Anti-IDOR tenant check & link expiry check on `/u/<mcp_slug>/mcp` and shared `/mcp`
             if expected_slug is not None:
                 if not hmac.compare_digest(resolved["mcp_slug"], expected_slug):
                     return await self._json(send, 403, {"error": "forbidden_cross_tenant_mcp"}, scope)
+                link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
+                if link_exp > 0 and link_exp <= int(time.time()):
+                    return await self._json(send, 403, {"error": "mcp_link_expired"}, scope)
+            else:
+                if not str(resolved.get("caller") or "").startswith("oauth:"):
+                    return await self._json(send, 403, {"error": "slug_required"}, scope)
                 link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
                 if link_exp > 0 and link_exp <= int(time.time()):
                     return await self._json(send, 403, {"error": "mcp_link_expired"}, scope)

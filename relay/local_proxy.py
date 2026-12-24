@@ -23,6 +23,7 @@ import base64
 import collections
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -53,7 +54,10 @@ log = logging.getLogger("palmrelay-e2ee-proxy")
 
 
 def normalize_e2ee_ws_url(raw_url: str) -> str:
-    """Converts a relay base URL, `/u/<slug>/mcp` URL, or `/e2ee` WS URL into a `ws(s)://.../e2ee` URL."""
+    """Converts a personal `/u/<slug>/mcp` or `/u/<slug>/e2ee` URL into `ws(s)://.../u/<slug>/e2ee`.
+
+    Bare host URLs without `/u/<slug>` are rejected because static `pmcp_` tokens require a per-user slug.
+    """
     s = (raw_url or "").strip()
     if not s:
         raise ValueError("PALMRELAY_URL / --relay is required")
@@ -80,19 +84,14 @@ def normalize_e2ee_ws_url(raw_url: str) -> str:
         raise ValueError("relay URL is missing host")
 
     path = u.path.rstrip("/")
-    if path.endswith("/e2ee"):
-        ws_path = path
-    elif path.endswith("/mcp"):
-        ws_path = path[:-4] + "/e2ee"
-    elif path.startswith("/u/"):
-        parts = path.split("/")
-        if len(parts) >= 3 and parts[2]:
-            ws_path = f"/u/{parts[2]}/e2ee"
-        else:
-            ws_path = "/e2ee"
-    else:
-        ws_path = "/e2ee"
-    return f"{ws_scheme}://{u.netloc}{ws_path}"
+    parts = path.split("/")
+    # Accept /u/<slug>, /u/<slug>/mcp, or /u/<slug>/e2ee only.
+    if len(parts) in (3, 4) and parts[1] == "u" and parts[2] and (len(parts) == 3 or parts[3] in ("mcp", "e2ee")):
+        return f"{ws_scheme}://{u.netloc}/u/{parts[2]}/e2ee"
+    raise ValueError(
+        "PALMRELAY_URL must include your personal /u/<slug>/mcp (or /u/<slug>/e2ee) path; "
+        "bare relay URLs without a slug are rejected for Client Tokens."
+    )
 
 
 _CATCHUP_ID = "catchup"  # id of the connect-time get_e2ee_events request
@@ -108,7 +107,10 @@ class LocalE2eeProxy:
         self._reader_task: asyncio.Task | None = None
         self._connect_lock = asyncio.Lock()
         self._connected_event = asyncio.Event()
+        self._wake_event = asyncio.Event()
         self._closed = False
+        self._fatal_error: str | None = None
+        self._last_error: str | None = None
 
         self.devices: list[dict] = []
         self._pending: dict[str, asyncio.Future] = {}
@@ -137,8 +139,13 @@ class LocalE2eeProxy:
         self._register_tools()
 
     async def start(self) -> None:
+        if self._fatal_error:
+            raise RuntimeError(self._fatal_error)
         if self._reader_task is None or self._reader_task.done():
             self._closed = False
+            self._last_error = None
+            self._connected_event.clear()
+            self._wake_event.clear()
             self._reader_task = asyncio.create_task(self._ws_loop())
 
     async def stop(self) -> None:
@@ -159,12 +166,27 @@ class LocalE2eeProxy:
 
     async def wait_connected(self, timeout: float = 15.0) -> None:
         await self.start()
-        if not self._connected_event.is_set():
-            await asyncio.wait_for(self._connected_event.wait(), timeout)
+        if self._connected_event.is_set() and self._ws is not None:
+            return
+        if self._fatal_error:
+            raise RuntimeError(self._fatal_error)
+        if self._last_error:
+            raise RuntimeError(self._last_error)
+        self._wake_event.clear()
+        if self._connected_event.is_set() and self._ws is not None:
+            return
+        await asyncio.wait_for(self._wake_event.wait(), timeout)
+        if self._connected_event.is_set() and self._ws is not None:
+            return
+        raise RuntimeError(self._fatal_error or self._last_error or "與盲中繼的連線尚未建立")
 
     async def _ws_loop(self) -> None:
         backoff = 1.0
+        consec_4401 = 0
         while not self._closed:
+            next_backoff: float | None = None
+            max_backoff = 30.0
+            connected_at: float | None = None
             try:
                 headers = {"Authorization": f"Bearer {self.bearer_token}"}
                 async with websockets.connect(
@@ -175,7 +197,10 @@ class LocalE2eeProxy:
                     ping_timeout=20,
                 ) as ws:
                     self._ws = ws
+                    self._last_error = None
+                    connected_at = time.monotonic()
                     self._connected_event.set()
+                    self._wake_event.set()
                     backoff = 1.0
                     log.info("Connected to blind relay %s (E2EE key fingerprint: %s)", self.ws_url, self.cipher.fingerprint)
                     # Catch up on events the relay buffered while this proxy was not connected (the phone may have
@@ -186,23 +211,88 @@ class LocalE2eeProxy:
                     except Exception:
                         pass
                     async for raw in ws:
+                        if time.monotonic() - connected_at >= 30.0:
+                            consec_4401 = 0
                         if isinstance(raw, bytes):
                             continue
                         self._handle_ws_message(raw)
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                log.warning("Blind relay connection dropped: %s (retrying in %.1fs)", e, backoff)
+                if connected_at is not None and time.monotonic() - connected_at >= 30.0:
+                    consec_4401 = 0
+                status_code = getattr(getattr(e, "response", None), "status_code", None) or getattr(e, "status_code", None)
+                close_code = getattr(e, "code", None) or getattr(getattr(e, "rcvd", None), "code", None)
+                if status_code == 401:
+                    self._fatal_error = (
+                        f"Blind relay rejected credentials (status={status_code}): "
+                        f"PALMRELAY_TOKEN is invalid, revoked, or expired."
+                    )
+                    log.error("%s", self._fatal_error)
+                    self._closed = True
+                    self._wake_event.set()
+                    break
+                if close_code == 4401:
+                    # Relays also send 4401 when a socket's connect-time deadline passes (billing renewal, link
+                    # TTL extend/rotation). Never fatal on its own: reconnect quickly first, then escalate backoff;
+                    # a truly invalid/revoked token will be rejected with HTTP 401 on the reconnect handshake.
+                    consec_4401 += 1
+                    next_backoff = 0.5 if consec_4401 == 1 else min(2.0 ** (consec_4401 - 1), 30.0)
+                    log.warning("Blind relay closed connection with 4401 (reconnecting in %.1fs to re-verify credentials)", next_backoff)
+                elif status_code == 403 or close_code == 4403:
+                    consec_4401 = 0
+                    next_backoff = min(max(backoff, 30.0), 60.0)
+                    max_backoff = 60.0
+                    self._last_error = (
+                        f"Blind relay refused connection (status={status_code or close_code}): "
+                        f"verify PALMRELAY_URL includes /u/<slug>/mcp, the link is not expired, "
+                        f"and PALMRELAY_TOKEN has not been revoked (retrying in {next_backoff:.0f}s)."
+                    )
+                    log.error("%s", self._last_error)
+                    self._wake_event.set()
+                else:
+                    log.warning("Blind relay connection dropped: %s (retrying in %.1fs)", e, backoff)
             finally:
                 self._ws = None
                 self._connected_event.clear()
+                err_msg = self._fatal_error or self._last_error or "與盲中繼的連線中斷"
                 for fut in list(self._pending.values()):
                     if not fut.done():
-                        fut.set_exception(RuntimeError("與盲中繼的連線中斷"))
+                        fut.set_exception(RuntimeError(err_msg))
                 self._pending.clear()
             if not self._closed:
-                await asyncio.sleep(backoff)
-                backoff = min(backoff * 2.0, 30.0)
+                delay = next_backoff if next_backoff is not None else backoff
+                await asyncio.sleep(delay)
+                backoff = min(max(delay, backoff) * 2.0, max_backoff)
+
+    @staticmethod
+    def _clean_relay_str(val: object, max_len: int = 80) -> str:
+        if not isinstance(val, str):
+            return ""
+        cleaned = sanitize_untrusted_data(val, scrub_otp=False)
+        return (cleaned if isinstance(cleaned, str) else str(cleaned)).replace("\r", " ").replace("\n", " ").strip()[:max_len]
+
+    @classmethod
+    def _sanitize_device_entry(cls, item: object) -> dict | None:
+        if not isinstance(item, dict):
+            return None
+        dev_id = cls._clean_relay_str(item.get("device_id"), 64)
+        dev_name = cls._clean_relay_str(item.get("device_name"), 80)
+        notif_mode = str(item.get("notif_mode") or "")[:16]
+        if notif_mode not in ("allow", "ask", "deny", ""):
+            notif_mode = ""
+        raw_vc = item.get("app_version_code")
+        app_vc = int(raw_vc) if isinstance(raw_vc, (int, float)) and not isinstance(raw_vc, bool) and math.isfinite(raw_vc) else 0
+        return {
+            "device_id": dev_id,
+            "device_name": dev_name,
+            "paused": bool(item.get("paused", False)),
+            "read_enabled": bool(item.get("read_enabled", False)),
+            "notif_mode": notif_mode,
+            "app_version_code": app_vc,
+            "e2ee_enabled": bool(item.get("e2ee_enabled", False)),
+            "e2ee_only": bool(item.get("e2ee_only", False)),
+        }
 
     def _handle_ws_message(self, raw: str) -> None:
         try:
@@ -215,7 +305,8 @@ class LocalE2eeProxy:
         if mtype == "devices":
             devs = msg.get("devices")
             if isinstance(devs, list):
-                self.devices = devs
+                cleaned_devs = [d for item in devs[:32] if (d := self._sanitize_device_entry(item)) is not None]
+                self.devices = cleaned_devs
             ev = getattr(self, "_devices_event", None)
             if ev is not None:
                 ev.set()
@@ -250,18 +341,18 @@ class LocalE2eeProxy:
             self._seen_evt_ids[evt_id] = time.monotonic()
             while len(self._seen_evt_ids) > 512:
                 self._seen_evt_ids.popitem(last=False)
-            seq = int(msg.get("seq") or 0)
-            if seq > self._last_event_seq:
-                self._last_event_seq = seq
+            # Assign a proxy-local monotonic seq so relay restarts / shard switches never cause get_events to miss events.
+            self._last_event_seq += 1
+            local_seq = self._last_event_seq
             raw_ev = plain.get("data")
             ev_data = sanitize_untrusted_data(
                 raw_ev, scrub_otp=not (isinstance(raw_ev, dict) and raw_ev.get("_otp_visible") is True))
             self._events.append({
-                "seq": seq,
+                "seq": local_seq,
                 "evt_id": evt_id,
-                "device_id": msg.get("device_id", ""),
-                "device_name": msg.get("device_name", ""),
-                "event": str(plain.get("event") or "")[:64],
+                "device_id": self._clean_relay_str(msg.get("device_id", ""), 64),
+                "device_name": self._clean_relay_str(msg.get("device_name", ""), 80),
+                "event": self._clean_relay_str(plain.get("event") or "", 64),
                 "time": plain.get("time"),
                 "data": ev_data,
             })
@@ -308,6 +399,8 @@ class LocalE2eeProxy:
         timeout: float = 150.0,
     ):
         clean_args = self._enforce_local_defenses(tool, args or {})
+        if self._fatal_error:
+            raise RuntimeError(self._fatal_error)
         await self.wait_connected(timeout=15.0)
         ws = self._ws
         if ws is None:
@@ -340,15 +433,17 @@ class LocalE2eeProxy:
             self._pending.pop(req_id, None)
 
         if reply.get("type") == "e2ee_err":
-            raise RuntimeError(reply.get("error") or "E2EE 請求失敗")
+            relay_err = self._clean_relay_str(reply.get("error"), 240)
+            raise RuntimeError(relay_err or "E2EE 請求失敗")
         if reply.get("type") != "e2ee_res":
             raise RuntimeError("收到異常的中繼回應")
 
         plain = self.cipher.decrypt_res(req_id, reply["iv"], reply["ct"])
         if not plain.get("ok"):
-            raise RuntimeError(plain.get("error") or "手機執行失敗")
+            phone_err = self._clean_relay_str(plain.get("error"), 400)
+            raise RuntimeError(phone_err or "手機執行失敗")
 
-        dev_id = str(reply.get("device_id") or device or "default")
+        dev_id = self._clean_relay_str(reply.get("device_id") or device or "default", 64) or "default"
         if tool in UI_MUTATING_TOOLS:
             self._ui_seq_by_dev[dev_id] = self._ui_seq_by_dev.get(dev_id, 0) + 1
 
@@ -356,13 +451,13 @@ class LocalE2eeProxy:
         result = sanitize_untrusted_data(plain.get("result"), scrub_otp=scrub_otp)
         # A list goes back as {"items": [...]}, as on the relays, so an empty list still reads as "nothing found".
         out = {"items": result} if isinstance(result, list) else (dict(result) if isinstance(result, dict) else {"result": result})
-        dev_name = reply.get("device_name")
+        dev_name = self._clean_relay_str(reply.get("device_name"), 80)
         if not dev_name:
             for d in self.devices:
                 if d.get("device_id") == dev_id and d.get("device_name"):
-                    dev_name = d["device_name"]
+                    dev_name = self._clean_relay_str(d["device_name"], 80)
                     break
-        if isinstance(dev_name, str) and dev_name:
+        if dev_name:
             out["_device"] = dev_name
         return out
 

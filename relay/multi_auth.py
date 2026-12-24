@@ -154,6 +154,10 @@ def clean_device_name(name: str) -> str:
 
 # ---------- Pluggable Social OAuth IdP Client (Google / GitHub / Meta) ----------
 
+class SocialNotConfiguredError(RuntimeError):
+    """Raised when a social OAuth provider's CLIENT_ID / CLIENT_SECRET is not configured."""
+
+
 class SocialIdPClient:
     """Exchanges OAuth authorization code with Google / GitHub / Meta for verified provider_user_id."""
 
@@ -183,7 +187,7 @@ class SocialIdPClient:
         cid = os.environ.get(f"{p}_CLIENT_ID", "").strip()
         sec = os.environ.get(f"{p}_CLIENT_SECRET", "").strip()
         if not cid or not sec:
-            raise RuntimeError(f"{provider} OAuth client is not configured")
+            raise SocialNotConfiguredError(f"{provider} OAuth client is not configured")
         return cid, sec
 
     def authorize_url(self, provider: str, redirect_uri: str, state: str, code_challenge: str) -> str:
@@ -233,7 +237,7 @@ class SocialIdPClient:
             if ur.status_code != 200:
                 raise ValueError(f"{provider} userinfo failed")
             info = ur.json()
-        uid = str(info.get("sub") if provider == "google" else info.get("id") or "").strip()
+        uid = str((info.get("sub") if provider == "google" else info.get("id")) or "").strip()
         if not uid:
             raise ValueError(f"{provider} returned empty user id")
         return {
@@ -727,7 +731,7 @@ class MultiUserAuth:
         return f"{raw}.{sig}"
 
     def _verify_token(self, key: bytes, purpose: str, token: str) -> dict | None:
-        if not isinstance(token, str) or "." not in token or len(token) > 2048:
+        if not isinstance(token, str) or "." not in token or len(token) > 4096:
             return None
         raw, sig = token.rsplit(".", 1)
         expected = base64.urlsafe_b64encode(
@@ -984,6 +988,7 @@ class MultiUserAuth:
             self._conn.execute("DELETE FROM devices WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM mcp_oauth_grants WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM mcp_client_tokens WHERE user_id = ?", (user_id,))
+            self._conn.execute("DELETE FROM oauth_identities WHERE user_id = ?", (user_id,))
             self._audit(user_id, "password_changed", ip)
         if self.on_user_revoked:
             self.on_user_revoked(user_id)
@@ -1083,6 +1088,7 @@ class MultiUserAuth:
             self._conn.execute("DELETE FROM mcp_oauth_grants WHERE user_id = ?", (uid,))
             self._conn.execute("DELETE FROM mcp_client_tokens WHERE user_id = ?", (uid,))
             self._conn.execute("DELETE FROM devices WHERE user_id = ?", (uid,))
+            self._conn.execute("DELETE FROM oauth_identities WHERE user_id = ?", (uid,))
             self._audit(uid, "password_reset_completed", ip)
         if self.on_user_revoked:
             self.on_user_revoked(uid)

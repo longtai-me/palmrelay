@@ -260,9 +260,13 @@ async def check_run3_l6_async_client_approval(failures: list[str]):
                                             headers=signed({**base, "callback_url": "http://evil.example/cb"}))
                 if st != 400:
                     failures.append(f"L6b: non-https callback accepted (status={st})")
-                t0 = time.monotonic()
                 st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
                                             headers=signed({**base, "callback_url": "https://w.example/internal/oauth/approval-result"}))
+                if st != 400:
+                    failures.append(f"L6b2: untrusted-origin https callback accepted (status={st})")
+                t0 = time.monotonic()
+                st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
+                                            headers=signed({**base, "callback_url": f"https://{TEST_CONFIG['PUBLIC_HOST']}/internal/oauth/approval-result"}))
                 if st != 409 or time.monotonic() - t0 > 2:
                     failures.append(f"L6c: offline phone must be refused at once with 409 (status={st})")
             finally:

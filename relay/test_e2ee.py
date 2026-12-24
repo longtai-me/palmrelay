@@ -95,14 +95,22 @@ def test_crypto_primitives() -> None:
 
 
 def test_url_normalization() -> None:
-    assert normalize_e2ee_ws_url("https://palmrelay.org") == "wss://palmrelay.org/e2ee"
+    assert normalize_e2ee_ws_url("https://palmrelay.org/u/alice123") == "wss://palmrelay.org/u/alice123/e2ee"
     assert normalize_e2ee_ws_url("https://palmrelay.org/u/alice123/mcp") == "wss://palmrelay.org/u/alice123/e2ee"
     assert normalize_e2ee_ws_url("wss://palmrelay.org/u/alice123/e2ee") == "wss://palmrelay.org/u/alice123/e2ee"
     assert normalize_e2ee_ws_url("http://127.0.0.1:8790/u/test/mcp") == "ws://127.0.0.1:8790/u/test/e2ee"
-    for bad in ("http://palmrelay.org/u/a/mcp", "ws://palmrelay.org/e2ee", "ftp://palmrelay.org"):
+    for bad in (
+        "https://palmrelay.org",
+        "https://palmrelay.org/mcp",
+        "wss://palmrelay.org/e2ee",
+        "https://palmrelay.org/u/",
+        "http://palmrelay.org/u/a/mcp",
+        "ws://palmrelay.org/u/a/e2ee",
+        "ftp://palmrelay.org/u/a/mcp",
+    ):
         try:
             normalize_e2ee_ws_url(bad)
-            raise AssertionError(f"should reject insecure URL: {bad}")
+            raise AssertionError(f"should reject invalid or slug-less URL: {bad}")
         except ValueError:
             pass
 
@@ -143,8 +151,8 @@ async def _run_e2ee_integration() -> None:
     # Client token for Alice (phone-issued pmcp_ token) & Bob
     tok_a = "pmcp_" + "a" * 40
     tok_a_sha = hashlib.sha256(tok_a.encode()).hexdigest()
-    # Register Bob's OAuth access token directly for cross-tenant test
-    bob_access = auth.issue_mcp_access_token(uid_b, "grant_bob_1")
+    # Issue a valid client token for Bob to test real cross-tenant 403 rejection (not 401 auth failure)
+    bob_access = auth.create_mcp_client_token(uid_b, "BobClient", ip="127.0.0.1")["token"]
 
     e2ee_key = generate_e2ee_key()
     cipher = E2eeCipher.from_encoded(e2ee_key)
@@ -258,6 +266,31 @@ async def _run_e2ee_integration() -> None:
             assert e.response.status_code == 403, f"expected 403, got {e.response.status_code}"
         except websockets.exceptions.ConnectionClosed as e:
             assert e.code == 4403, f"expected 4403, got {e.code}"
+
+        # 1b. LocalE2eeProxy: HTTP 403 fails immediate AND subsequent wait_connected calls fast with RuntimeError
+        #     (never hanging 15s with TimeoutError), while keeping background retry alive; fatal 401 never restarts.
+        bad_proxy = LocalE2eeProxy(f"ws://127.0.0.1:{port}/u/{slug_a}/e2ee", bob_access, cipher)
+        try:
+            for attempt in range(2):
+                try:
+                    await bad_proxy.wait_connected(timeout=2.0)
+                    raise AssertionError(f"bad_proxy attempt {attempt} should have failed fast on 403/4403")
+                except RuntimeError as e:
+                    if "403" not in str(e) and "4403" not in str(e):
+                        raise AssertionError(str(e))
+            if bad_proxy._closed or bad_proxy._connected_event.is_set() or bad_proxy._ws is not None:
+                raise AssertionError("403/4403 should keep proxy alive for long-backoff retry and not set _connected_event")
+            # Simulate permanent 401 fatal state: start() / wait_connected() must raise immediately and never restart loop.
+            bad_proxy._fatal_error = "Blind relay rejected credentials (status=401)"
+            bad_proxy._closed = True
+            try:
+                await bad_proxy.wait_connected(timeout=1.0)
+                raise AssertionError("fatal 401 state must raise immediately without restarting")
+            except RuntimeError as e:
+                if "401" not in str(e):
+                    raise AssertionError(str(e))
+        finally:
+            await bad_proxy.stop()
 
         # 2. Unauthenticated test -> must be rejected (HTTP 403 or WS 4401)
         try:
@@ -409,6 +442,25 @@ async def _run_e2ee_integration() -> None:
             except websockets.exceptions.ConnectionClosed as e:
                 assert e.code == 4401, f"expected close code 4401, got {e.code}"
 
+        # 12b. Revoking a LocalE2eeProxy's token on self-hosted multi_relay.py kicks with 4401, then
+        #      reconnect fails with HTTP 401 -> proxy goes permanently fatal (does not spin on 403).
+        rev_tok = auth.create_mcp_client_token(uid_a, "RevokeProxy", ip="127.0.0.1")
+        rev_proxy = LocalE2eeProxy(f"ws://127.0.0.1:{port}/u/{slug_a}/e2ee", rev_tok["token"], cipher)
+        try:
+            await rev_proxy.wait_connected(timeout=3.0)
+            auth.revoke_mcp_client_token(uid_a, rev_tok["sha256"], ip="127.0.0.1")
+            relay.kick_e2ee(uid_a, caller=f"token:{rev_tok['sha256'][:8]}")
+            for _ in range(50):
+                if rev_proxy._fatal_error:
+                    break
+                await asyncio.sleep(0.05)
+            assert rev_proxy._fatal_error and "401" in rev_proxy._fatal_error, (
+                f"expected fatal 401 on multi_relay revoke, got {rev_proxy._fatal_error!r} / {rev_proxy._last_error!r}"
+            )
+            assert rev_proxy._closed
+        finally:
+            await rev_proxy.stop()
+
         await proxy.stop()
     finally:
         phone_stop.set()
@@ -418,9 +470,85 @@ async def _run_e2ee_integration() -> None:
         tmp.cleanup()
 
 
+async def _test_proxy_4401_reconnect() -> None:
+    """Verify routine/repeated 4401 closes trigger backed-off reconnects and only HTTP 401 is fatal."""
+    from http import HTTPStatus
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+
+    cipher = E2eeCipher.from_encoded(generate_e2ee_key())
+
+    # Case A: server closes active socket twice with 4401 (e.g. two rapid link TTL extends), then stays up.
+    conns_a = 0
+    reconnected = asyncio.Event()
+
+    async def handler_renew(ws):
+        nonlocal conns_a
+        conns_a += 1
+        await ws.send(json.dumps({"type": "devices", "devices": [{"device_id": f"d{conns_a}"}]}))
+        if conns_a <= 2:
+            await asyncio.sleep(0.05)
+            await ws.close(code=4401, reason="expired")
+            return
+        reconnected.set()
+        try:
+            async for _ in ws:
+                pass
+        except websockets.exceptions.ConnectionClosed:
+            pass
+
+    async with websockets.serve(handler_renew, "127.0.0.1", 0) as srv:
+        port = srv.sockets[0].getsockname()[1]
+        p = LocalE2eeProxy(f"ws://127.0.0.1:{port}/u/alice/e2ee", "tok", cipher)
+        try:
+            await p.wait_connected(timeout=3.0)
+            await asyncio.wait_for(reconnected.wait(), timeout=6.0)
+            await p.wait_connected(timeout=3.0)
+            assert p._fatal_error is None and not p._closed, f"unexpected fatal state: {p._fatal_error}"
+            assert conns_a == 3, f"expected 3 connections, got {conns_a}"
+        finally:
+            await p.stop()
+
+    # Case B: server closes active socket with 4401 ("revoked"), then rejects reconnect handshake with HTTP 401.
+    conns_b = 0
+
+    def reject_second(connection, request):
+        if conns_b >= 1:
+            return Response(HTTPStatus.UNAUTHORIZED, "Unauthorized", Headers(), b"unauthorized")
+        return None
+
+    async def handler_revoke(ws):
+        nonlocal conns_b
+        conns_b += 1
+        await ws.send(json.dumps({"type": "devices", "devices": []}))
+        await asyncio.sleep(0.05)
+        await ws.close(code=4401, reason="revoked")
+
+    async with websockets.serve(handler_revoke, "127.0.0.1", 0, process_request=reject_second) as srv:
+        port = srv.sockets[0].getsockname()[1]
+        p = LocalE2eeProxy(f"ws://127.0.0.1:{port}/u/alice/e2ee", "tok", cipher)
+        try:
+            await p.wait_connected(timeout=3.0)
+            # Wait for 4401 close -> single reconnect -> HTTP 401 fatal
+            for _ in range(40):
+                if p._fatal_error:
+                    break
+                await asyncio.sleep(0.05)
+            assert p._fatal_error and "401" in p._fatal_error, f"expected fatal 401, got {p._fatal_error}"
+            assert p._closed, "proxy should be closed after HTTP 401"
+            try:
+                await p.wait_connected(timeout=1.0)
+                raise AssertionError("wait_connected must raise after fatal 401")
+            except RuntimeError as e:
+                assert "401" in str(e), str(e)
+        finally:
+            await p.stop()
+
+
 def main() -> None:
     test_crypto_primitives()
     test_url_normalization()
+    asyncio.run(_test_proxy_4401_reconnect())
     asyncio.run(_run_e2ee_integration())
     print("ALL E2EE BLIND-RELAY TESTS PASSED")
 

@@ -344,16 +344,33 @@ async def test_auth_social_passkey_and_quota():
         auth_hdrs = [("cookie", sess_cookie), ("x-csrf-token", csrf)]
         print("ok  optional TOTP binding enforces TOTP + anti-replay on subsequent logins (and accepts spaced 6-digit codes)")
 
+        def _extract_cookie(hdrs, name: str) -> str:
+            sc = hdrs.get("set-cookie", "") if isinstance(hdrs, dict) else ""
+            for part in sc.split(","):
+                part = part.strip()
+                if part.startswith(f"{name}="):
+                    return part.split(";", 1)[0]
+            return ""
+
         # 3. Google / GitHub / Meta OAuth: CANNOT directly register even if email matches alice@example.test!
         for prv in ("google", "github", "meta"):
-            st, _, b = await asgi_req(srv, "GET", f"/auth/social/{prv}/login")
+            st, h_flow, b = await asgi_req(srv, "GET", f"/auth/social/{prv}/login")
             flow = json.loads(b)
-            st_cb, _, b_cb = await asgi_req(
+            st_cookie = _extract_cookie(h_flow, "__Host-pmcp_social_state")
+            assert st_cookie, f"missing social state cookie for {prv}"
+            # Login-CSRF check: callback without matching browser state cookie must be rejected (403)
+            st_csrf, _, _ = await asgi_req(
                 srv, "GET", f"/auth/social/{prv}/callback",
                 query=f"state={flow['state']}&code=ok_code",
             )
+            assert st_csrf == 403, f"expected 403 without state cookie, got {st_csrf}"
+            st_cb, _, b_cb = await asgi_req(
+                srv, "GET", f"/auth/social/{prv}/callback",
+                query=f"state={flow['state']}&code=ok_code",
+                headers=[("cookie", st_cookie)],
+            )
             assert st_cb == 403 and "social_not_bound" in b_cb.decode(), (prv, st_cb, b_cb)
-        print("ok  Google / GitHub / Meta cannot directly register or pre-takeover matching email")
+        print("ok  Google / GitHub / Meta cannot directly register or pre-takeover matching email (and enforce state cookie)")
 
         # Bind GitHub while authenticated + TOTP (step index advanced via simulated clock)
         base_now = time.time() + 120
@@ -361,17 +378,18 @@ async def test_auth_social_passkey_and_quota():
         real_time = ma_mod.time.time
         try:
             ma_mod.time.time = lambda: base_now
-            st, _, b = await asgi_req(
+            st, h_bind, b = await asgi_req(
                 srv, "POST", "/auth/social/github/bind",
                 headers=[("cookie", sess_cookie), ("x-csrf-token", csrf)],
             )
             assert st == 200
             bind_state = json.loads(b)["state"]
+            bind_st_cookie = _extract_cookie(h_bind, "__Host-pmcp_social_state")
             st, _, b = await asgi_req(
                 srv, "POST", "/auth/social/github/callback",
                 json_body={"state": bind_state, "code": "ok_code",
                            "totp_code": totp_at(totp_secret, int(base_now // 30))},
-                headers=[("cookie", sess_cookie), ("x-csrf-token", csrf)],
+                headers=[("cookie", f"{sess_cookie}; {bind_st_cookie}"), ("x-csrf-token", csrf)],
             )
             assert st == 200 and json.loads(b)["action"] == "bound", b
 
@@ -379,23 +397,27 @@ async def test_auth_social_passkey_and_quota():
             st_rep, _, _ = await asgi_req(
                 srv, "POST", "/auth/social/github/callback",
                 json_body={"state": bind_state, "code": "ok_code", "totp_code": "123456"},
-                headers=[("cookie", sess_cookie), ("x-csrf-token", csrf)],
+                headers=[("cookie", f"{sess_cookie}; {bind_st_cookie}"), ("x-csrf-token", csrf)],
             )
             assert st_rep == 400
 
             # Same provider_user_id ("10042") on Google MUST NOT collide with GitHub ("10042")! (B1 / RT-07)
-            st_g, _, b_g = await asgi_req(srv, "GET", "/auth/social/google/login")
+            st_g, h_g, b_g = await asgi_req(srv, "GET", "/auth/social/google/login")
             g_state = json.loads(b_g)["state"]
+            g_cookie = _extract_cookie(h_g, "__Host-pmcp_social_state")
             st_gcb, _, _ = await asgi_req(srv, "GET", "/auth/social/google/callback",
-                                          query=f"state={g_state}&code=ok_code")
+                                          query=f"state={g_state}&code=ok_code",
+                                          headers=[("cookie", g_cookie)])
             assert st_gcb == 403, "Google user 10042 must not match GitHub user 10042"
 
             # Bound GitHub login -> requires MFA -> sends login alert email!
             base_now += 60
-            st_gh, _, b_gh = await asgi_req(srv, "GET", "/auth/social/github/login")
+            st_gh, h_gh, b_gh = await asgi_req(srv, "GET", "/auth/social/github/login")
             gh_state = json.loads(b_gh)["state"]
+            gh_cookie = _extract_cookie(h_gh, "__Host-pmcp_social_state")
             st_mfa, _, b_mfa = await asgi_req(srv, "GET", "/auth/social/github/callback",
-                                              query=f"state={gh_state}&code=ok_code")
+                                              query=f"state={gh_state}&code=ok_code",
+                                              headers=[("cookie", gh_cookie)])
             assert st_mfa == 200 and json.loads(b_mfa)["action"] == "mfa_required"
             ticket = json.loads(b_mfa)["mfa_ticket"]
             before_mails = len(mailer.outbox)
@@ -1365,7 +1387,7 @@ async def test_run4_security_audit_fixes():
     - Hardware Passkey enforcement on password reset, change password, and account deletion
     - UserRuntime.user_id offline error handling & Web Console JS slider fix
     """
-    from mcp_defenses import enforce_argument_firewall, validate_safe_external_url
+    from mcp_defenses import enforce_argument_firewall, needs_otp_scrub, sanitize_untrusted_data, validate_safe_external_url
     from webauthn_hw import cbor_decode, verify_attestation_chain
 
     # 1. Non-canonical SSRF URLs & nested batch_actions / save_script firewall
@@ -1393,6 +1415,33 @@ async def test_run4_security_audit_fixes():
             raise AssertionError(f"{nested_tool} should block nested SSRF step")
         except ValueError:
             pass
+        try:
+            enforce_argument_firewall(nested_tool, {
+                "name": "loop",
+                "steps": [{"type": "run_script", "name": "other"}],
+            })
+            raise AssertionError(f"{nested_tool} should block nested run_script")
+        except ValueError:
+            pass
+
+    # 1b. Python relay OTP scrubbing parity: desc, adjacent JSON nodes, 4+4 split + year adjacency, and needs_otp_scrub
+    assert needs_otp_scrub("tap", {"x": 1, "y": 2}, {"current_screen": {"lines": "hi"}})
+    assert needs_otp_scrub("tap", {"x": 1, "y": 2}, {"removed": ["code 123456"]})
+    scrub_adj = sanitize_untrusted_data(
+        {"nodes": [{"desc": "Verification code"}, {"text": "1234 5678"}]},
+        scrub_otp=True,
+    )
+    assert scrub_adj["nodes"][1]["text"] == "[REDACTED-OTP]", scrub_adj
+    scrub_4x4_year = sanitize_untrusted_data(
+        {"nodes": [{"text": "驗證碼 4821 2026/01/05 前有效"}, {"text": "4821"}]},
+        scrub_otp=True,
+    )
+    assert scrub_4x4_year["nodes"][1]["text"] == "[REDACTED-OTP]", scrub_4x4_year
+    scrub_rev = sanitize_untrusted_data(
+        {"nodes": [{"text": "驗證碼 4821"}, {"text": "a"}, {"text": "b"}, {"text": "c"}, {"text": "4821 2026"}]},
+        scrub_otp=True,
+    )
+    assert scrub_rev["nodes"][4]["text"] == "[REDACTED-OTP] 2026", scrub_rev
 
     # 2. CBOR truncated uint raises ValueError (never IndexError / struct.error) & x5c depth capped
     for trunc in (b"\x18", b"\x19\x01", b"\x1a\x01\x02", b"\x1b\x01\x02\x03"):
@@ -1708,6 +1757,36 @@ async def test_run5_security_audit_fixes():
                 assert "端對端加密" in str(e), str(e)
         finally:
             srv._ctx_user.reset(tok)
+
+        # Shared /mcp hardening: static pmcp_ token rejected with 403 slug_required, and expired primary link rejected on /mcp
+        static_tok = auth.create_mcp_client_token(uid, "StaticSharedTest", ttl_days=0)["token"]
+        st_shared, _, b_shared = await asgi_req(
+            srv, "POST", "/mcp",
+            json_body={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers=[("authorization", f"Bearer {static_tok}")],
+        )
+        if st_shared != 403 or json.loads(b_shared).get("error") != "slug_required":
+            raise AssertionError(f"static pmcp_ on /mcp must return 403 slug_required, got {(st_shared, b_shared)}")
+
+        # Issue an OAuth access token and verify expired mcp_slug_expires_at is rejected with 403 mcp_link_expired on /mcp
+        gid_r5 = "grant_r5_shared_exp"
+        now_s = int(time.time())
+        auth._conn.execute(
+            "INSERT INTO mcp_oauth_grants (grant_id, user_id, client_id, client_name, redirect_host, created_at, expires_at) VALUES (?, ?, 'cid', 'TestAI', 'claude.ai', ?, ?)",
+            (gid_r5, uid, now_s, now_s + 3600),
+        )
+        auth._conn.execute("UPDATE users SET mcp_slug_expires_at = ? WHERE id = ?", (now_s - 60, uid))
+        auth._conn.commit()
+        oa_tok = auth.issue_mcp_access_token(uid, gid_r5)
+        st_exp, _, b_exp = await asgi_req(
+            srv, "POST", "/mcp",
+            json_body={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            headers=[("authorization", f"Bearer {oa_tok}")],
+        )
+        if st_exp != 403 or json.loads(b_exp).get("error") != "mcp_link_expired":
+            raise AssertionError(f"expired primary link on /mcp must return 403 mcp_link_expired, got {(st_exp, b_exp)}")
+        auth._conn.execute("UPDATE users SET mcp_slug_expires_at = 0 WHERE id = ?", (uid,))
+        auth._conn.commit()
 
         auth.close()
     print("ok  Run 5 security audit fixes (H-1/H-2/H-3/H-5/H-9/M-6/M-8/M-10/M-11)")

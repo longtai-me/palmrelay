@@ -211,7 +211,7 @@ _BIDI_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\x00]")
 # A code-like number. Not the coordinates read_screen appends ("@871,1650"), which must stay usable.
 _OTP_DIGITS_RE = re.compile(
     r"(?<![\d@])(?<!@\d,)(?<!@\d\d,)(?<!@\d\d\d,)(?<!@\d\d\d\d,)(?<!@\d\d\d\d\d,)"
-    r"(?:\d{4,10}|\d{3}[\s\-]\d{3,4}|(?:\d[\s\-]){3,7}\d|(?:\d{2}[\s\-]){2,3}\d{2}|[A-Za-z]{1,3}[\-\s]?\d{4,8})(?!\d)"
+    r"(?:\d{4}[\s\-]\d{4}|\d{4,10}|\d{3}[\s\-]\d{3,4}|(?:\d[\s\-]){3,7}\d|(?:\d{2}[\s\-]){2,3}\d{2}|[A-Za-z]{1,3}[\-\s]?\d{4,8})(?!\d)"
 )
 OTP_MASK = "[REDACTED-OTP]"
 # Precision OTP keywords: avoids over-matching generic "code"/"pin" in order or logistics notifications.
@@ -333,7 +333,7 @@ def _sanitize_nested_steps(steps, _depth: int = 0) -> list:
             out.append(step)
             continue
         stype = str(step.get("type") or "").strip()
-        if stype in ("batch_actions", "save_script"):
+        if stype in ("batch_actions", "save_script", "run_script"):
             raise ValueError(f"nested {stype} is not allowed inside steps")
         cleaned_step = enforce_argument_firewall(stype, step, _depth=_depth + 1)
         # Also guard raw url/uri fields even if step type is unknown or aliased
@@ -395,7 +395,7 @@ def enforce_argument_firewall(tool: str, args: dict, _depth: int = 0) -> dict:
     return clean_args
 
 
-_OTP_INSPECT_KEYS = ("title", "text", "body", "subText", "bigText", "message", "content", "snippet", "lines", "candidates", "header", "subject")
+_OTP_INSPECT_KEYS = ("title", "text", "desc", "body", "subText", "bigText", "message", "content", "snippet", "lines", "candidates", "header", "subject")
 _OTP_SKIP_REDACT_KEYS = frozenset({"key", "id", "device_id", "evt_id", "package", "package_name", "pkg", "uri", "_device",
                                    "next_cursor", "cursor", "from", "to", "time", "timezone"})
 
@@ -418,10 +418,21 @@ def _clean_invisible(s: str) -> str:
     return re.sub("[\uff10-\uff19]", lambda m: chr(ord(m.group(0)) - 0xFEE0), s)
 
 
+_SPLIT_4X4_RE = re.compile(r"^(\d{4})[\s\-](\d{4})$")
+
+
 def _otp_key(s: str) -> str:
     """A code without separators and without a letter prefix ("G-123456" and "is 123456" are both "123456")."""
     s = re.sub(r"^[A-Za-z]{1,3}[\-\s]?(?=\d)", "", s)
     return re.sub(r"[^0-9A-Za-z]", "", s).lower()
+
+
+def _add_otp_key(raw: str, codes: set) -> None:
+    codes.add(_otp_key(raw))
+    sp = _SPLIT_4X4_RE.match(raw)
+    if sp:
+        codes.add(sp.group(1))
+        codes.add(sp.group(2))
 
 
 def _mask_match(m: str) -> str:
@@ -457,7 +468,7 @@ def _collect_otp_codes(obj, codes: set, depth: int = 0) -> None:
             if not _has_otp_word(line):
                 continue
             for m in _OTP_DIGITS_RE.finditer(line):
-                codes.add(_otp_key(m.group(0)))
+                _add_otp_key(m.group(0), codes)
             for j in range(max(0, i - 2), min(len(lines), i + 3)):
                 if j != i:
                     c = _line_code(lines[j])
@@ -467,8 +478,29 @@ def _collect_otp_codes(obj, codes: set, depth: int = 0) -> None:
         if obj and all(isinstance(v, str) for v in obj):
             _collect_otp_codes("\n".join(obj), codes, depth + 1)
         else:
+            node_texts: list[str] = []
+            any_node_obj = False
             for v in obj:
+                if isinstance(v, dict):
+                    is_msg_rec = any(
+                        k in v for k in ("title", "sender", "address", "app", "package", "from", "body", "subject", "header")
+                    )
+                    txt = "" if is_msg_rec else _clean_invisible(_extract_dict_text(v)).strip()
+                    node_texts.append(txt)
+                    if txt:
+                        any_node_obj = True
+                else:
+                    node_texts.append("")
                 _collect_otp_codes(v, codes, depth + 1)
+            if any_node_obj and len(node_texts) > 1:
+                for i, line in enumerate(node_texts):
+                    if not line or not _has_otp_word(line):
+                        continue
+                    for j in range(max(0, i - 2), min(len(node_texts), i + 3)):
+                        if j != i and node_texts[j]:
+                            c = _line_code(node_texts[j])
+                            if c:
+                                codes.add(c)
     elif isinstance(obj, dict):
         if _has_otp_word(_clean_invisible(_extract_dict_text(obj))):
             for k in _OTP_INSPECT_KEYS + ("header", "subject"):
@@ -476,16 +508,28 @@ def _collect_otp_codes(obj, codes: set, depth: int = 0) -> None:
                 parts = [v] if isinstance(v, str) else [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
                 for p in parts:
                     for m in _OTP_DIGITS_RE.finditer(_clean_invisible(p)):
-                        codes.add(_otp_key(m.group(0)))
+                        _add_otp_key(m.group(0), codes)
         for v in obj.values():
             _collect_otp_codes(v, codes, depth + 1)
 
 
 def _mask_otp(s: str, codes: set) -> str:
+    def _repl(m, own: bool) -> str:
+        raw = m.group(0)
+        if own or _otp_key(raw) in codes:
+            return _mask_match(raw)
+        sp = _SPLIT_4X4_RE.match(raw)
+        if sp:
+            k1 = sp.group(1) in codes
+            k2 = sp.group(2) in codes
+            if k1 or k2:
+                return f"{OTP_MASK if k1 else sp.group(1)}{raw[4]}{OTP_MASK if k2 else sp.group(2)}"
+        return raw
+
     out = []
     for line in s.split("\n"):
         own = _has_otp_word(line)
-        out.append(_OTP_DIGITS_RE.sub(lambda m: _mask_match(m.group(0)) if own or _otp_key(m.group(0)) in codes else m.group(0), line))
+        out.append(_OTP_DIGITS_RE.sub(lambda m, _own=own: _repl(m, _own), line))
     return "\n".join(out)
 
 
@@ -524,7 +568,9 @@ def needs_otp_scrub(tool: str, args: dict, result) -> bool:
         return True
     if isinstance(args, dict) and (args.get("return_screen") or args.get("screen_text")):
         return True
-    return isinstance(result, dict) and any(k in result for k in ("screen", "screen_text", "steps", "nodes", "candidates", "lines"))
+    return isinstance(result, dict) and any(
+        k in result for k in ("screen", "screen_text", "current_screen", "steps", "nodes", "candidates", "lines", "added", "changed", "removed")
+    )
 
 
 def register_extended_phone_tools(
