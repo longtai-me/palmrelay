@@ -22,7 +22,7 @@ PalmRelay includes or depends on the following components (Python relay version 
    - Note: `credentials-play-services-auth` integrates with Google Play services Auth (`com.google.android.gms:play-services-auth`), which is distributed under the Android Software Development Kit License, not an open-source license.
 
 5. **Built-in ADB, SPAKE25519 & X.509 Certificate Support**
-   - Clean-room pure-Kotlin implementation (`AdbClient.kt`, `Spake25519.kt`, `X509Gen.kt`) written against the public AOSP `packages/modules/adb` and BoringSSL `spake25519` protocol specifications (both Apache License 2.0) and the X.509/DER (RFC 5280) format. No third-party cryptography library is linked into the APK.
+   - Clean-room pure-Kotlin implementation written against the public AOSP `packages/modules/adb` and BoringSSL `spake25519` protocol specifications (both Apache License 2.0) and the X.509/DER (RFC 5280) format. No third-party cryptography library is linked into the APK.
 
 ## Python Relay (`relay/`)
 

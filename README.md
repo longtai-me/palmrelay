@@ -44,7 +44,7 @@
 2. Open the app, sign up with your email, and the phone pairs itself.
 3. Copy the app’s **personal MCP URL** into your AI’s connector settings, tap **“Allow”** on the phone, then choose what the AI may do in **“What AI can do.”**
 
-Everything is off at install. Turn groups on one at a time, or tap **“Apply recommended settings.”**
+Everything is off at install. Turn groups on one at a time, or tap **“Use recommended settings.”**
 
 More: [Claude setup guide](https://palmrelay.org/en/claude) · [Docs](https://palmrelay.org/en/docs) · [Compare with mobile-mcp, scrcpy, Tasker](https://palmrelay.org/en/compare) · [Trust & privacy](https://palmrelay.org/en/trust) · [Self-host the relay](relay/README.md)
 
@@ -86,7 +86,7 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 | 🔐 **端對端加密（選用）** | 用電腦上的 AI 時，中繼只看得到密文。 |
 | 🧹 **隨時撤銷** | 在 App 或網頁一鍵撤銷 AI 授權，也能永久刪除帳號。 |
 
-**關於 App 本身**：Android App 的密碼學不依賴任何第三方套件——ADB 配對（SPAKE25519）、連線憑證（X.509／RSA）、端對端加密（HKDF-SHA256 + AES-256-GCM）全部以 Android 內建加密或自研 clean-room Kotlin 實作完成（`AdbClient.kt`、`Spake25519.kt`、`X509Gen.kt`、`E2eeCrypto.kt`）。正式版 APK 以 R8 全模式壓縮、混淆並重新打包，降低被反編譯與分析的難度。
+**關於 App 本身**：Android App 的密碼學不依賴任何第三方套件——ADB 配對（SPAKE25519）、連線憑證（X.509／RSA）、端對端加密（HKDF-SHA256 + AES-256-GCM）全部以 Android 內建加密或自研 clean-room Kotlin 實作完成。正式版 APK 以 R8 全模式壓縮、混淆並重新打包，降低被反編譯與分析的難度。
 
 完整的威脅模型和限制請看 [SECURITY.md](SECURITY.md)。
 
@@ -153,7 +153,7 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 
 需要一台有網域、開放 TCP 80/443 的 Linux 主機。App 連自架中繼完全免費，也不需要官方帳號，且**不受官方付費方案的配額、通知紀錄或檔案門檻限制**。
 
-自架中繼的預設值（裝置數、AI 數、冷卻時間、每日呼叫上限、圖片寬度與非圖片單檔上限）皆可在 `relay/.env` 自由調整或設為 `0` 取消上限；官方專屬的「背景虛擬螢幕」不提供。為了讓開源版簡單好架設，官方中繼與開源版在實作上可能有少數差異（例如官方中繼的密碼雜湊使用 PBKDF2-SHA256），但我們會盡量讓兩者的功能與防護保持一致。
+自架中繼的預設值（裝置數、AI 數、冷卻時間、每日呼叫上限、圖片寬度與非圖片單檔上限）皆可在 `relay/.env` 自由調整或設為 `0` 取消上限；官方專屬的「背景虛擬螢幕」不提供，此外開源中繼目前亦不提供 1 個月以下的短效授權與額外 MCP 連結。為了讓開源版簡單好架設，官方中繼與開源版在實作上可能有少數差異（例如官方中繼的密碼雜湊使用 PBKDF2-SHA256），但我們會盡量讓兩者的功能與防護保持一致。
 
 **1. 啟動中繼**
 

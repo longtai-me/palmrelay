@@ -39,7 +39,7 @@ PalmRelay 讓 AI 讀你的手機內容、替你操作手機。拿到存取權的
 4. **shell 權限很高**：內建 shell 以 `shell`（uid 2000）身分執行，可看到受保護 App 與其他 App 的資料，不受受保護 App 清單限制；鎖屏時一律拒絕。不需要時請將「系統」群組設為不允許。
 5. **手機上的通知紀錄**：白名單 App 的通知會存在 App 私有儲存區（不納入備份），官方中繼依所選方案提供不同保留期間（詳見官網方案頁與 App「訂閱管理」），自架中繼不受官方方案限制，並可隨時關閉與刪除。取得手機本機存取權的人可能讀到這些紀錄。
 6. **內建 Shell 與 ADB**：App 透過 Android 11+ 的 TLS 無線偵錯配對與連線。「關閉 Wi-Fi 時也能用內建 Shell」（預設關閉，可在「系統權限」開啟）會在連上後把 adbd 切到 `tcpip:5555` 直到下次重開機，讓 Shell 在沒有 Wi-Fi 時也能透過本機使用；這段期間同一個 Wi-Fi 的裝置可以讓手機跳出「允許 USB 偵錯？」，不按允許就無法操作，關閉這個選項會立即把 adbd 切回 USB 模式並關閉該埠。無線偵錯只在 AI 需要執行 shell 指令時才由 App 開啟，閒置 10 分鐘後自動關閉；開著的期間同網段的裝置看得到配對服務，在不受信任的公共 Wi-Fi 上建議把「系統」與「虛擬螢幕」權限群組設為「不允許」。
-7. **相依套件與簽章金鑰**：App 內建純 Kotlin 實作之 ADB TLS 配對與 SPAKE25519（不依賴第三方 GPL 套件或外部 JitPack 儲存庫），所有開源相依套件皆採 Apache 2.0 或 MIT-style 授權（其中 AndroidX Credentials 整合之 Google Play services Auth 依 Android SDK License 授權，詳見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。自架或自行編譯請務必使用自己的簽章金鑰。
+7. **相依套件與簽章驗證**：App 內建純 Kotlin 實作之 ADB TLS 配對與 SPAKE25519（不依賴第三方 GPL 套件或外部 JitPack 儲存庫），所有開源相依套件皆採 Apache 2.0 或 MIT-style 授權（其中 AndroidX Credentials 整合之 Google Play services Auth 依 Android SDK License 授權，詳見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。官方發布之 APK 只於 GitHub Releases 提供並以官方金鑰簽章，App 內建更新會核對 SHA-256 與簽章憑證指紋；自架中繼部署請務必設定自己的 `RELAY_SECRET` 與 `WEBAUTHN_TRUSTED_ROOTS_FILE`。
 
 ## 金鑰輪替與應變建議
 

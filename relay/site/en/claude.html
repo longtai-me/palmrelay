@@ -90,13 +90,13 @@
         <ol>
           <li><strong>Install the app.</strong> Download and install the APK. On Android 13+, open Settings → Apps → PalmRelay → ⋮ → “Allow restricted settings” so you can turn on the accessibility and notification permissions.</li>
           <li><strong>Sign up and pair.</strong> Open the app and sign up with an email verification code and a password of 12+ characters. The phone pairs automatically once you are signed in.</li>
-          <li><strong>Choose what Claude may do.</strong> In “What AI can do”, set each group to Deny, Ask first or Always allow. A fresh install starts with everything on Deny; “Apply recommended settings” is a quick start.</li>
+          <li><strong>Choose what Claude may do.</strong> In “What AI can do”, set each group to Don’t allow, Ask first or Always allow. A fresh install starts with everything on Don’t allow; “Use recommended settings” is a quick start.</li>
           <li><strong>Add it to Claude.</strong> Tap “Claude” on the app's home screen. It opens Claude's “Add custom connector” dialog with your MCP URL (<code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code>) filled in. Tap Add, then Connect.</li>
           <li><strong>Allow on the phone.</strong> The browser asks you to sign in to PalmRelay, then the phone shows a confirmation notification. Tap “Review and allow”, check that the 4-digit code matches the browser, and tap Allow.</li>
         </ol>
         <div class="callout">
           <strong>Claude says “login denied” or “not connected”?</strong>
-          Usually nobody tapped Allow on the phone within 2 minutes, Deny was tapped, or the app is on “Pause all actions”. The waiting page shows which one. Fix it, then tap Connect in Claude again.
+          Usually nobody tapped Allow on the phone within 2 minutes, Deny was tapped, or the app is on “Pause everything”. The waiting page shows which one. Fix it, then tap Connect in Claude again.
         </div>
       </section>
 
@@ -124,9 +124,9 @@
       <section id="safety">
         <h2>Safety limits</h2>
         <ul>
-          <li>You turn on each kind of action yourself. On “Ask first”, sending SMS, calling, replying to messages, shell commands and installing apps need your confirmation on the phone every time.</li>
+          <li>You turn on each kind of action yourself. On “Ask first”, sending SMS, calling, replying to messages, shell commands, installing apps and running scripts need your confirmation on the phone every time.</li>
           <li>Password fields, system settings, the notification shade and protected apps (common banking, wallet and authenticator apps are added automatically) are off-limits; while the phone is locked the screen can't be read or controlled and other reading pauses by default.</li>
-          <li>“Pause all actions” in the app stops everything at once, and you can revoke Claude's access in Connection.</li>
+          <li>“Pause everything” in the app stops everything at once, and you can revoke Claude's access in Connection.</li>
           <li>The relay forwards in real time and does not store screens or notifications. Details: <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.</li>
         </ul>
       </section>

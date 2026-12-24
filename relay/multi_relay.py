@@ -428,10 +428,17 @@ class MultiRelayServer:
                                 conn.device_name = self.auth.rename_device(uid, dev_id, new_name)
                             except Exception:
                                 conn.device_name = new_name
-                    if conn.paused or not conn.read_enabled:
-                        rt.events.clear()
+                    if conn.paused or not conn.read_enabled or conn.e2ee_only:
+                        rt.events = collections.deque(
+                            (e for e in rt.events if e.get("device_id") != dev_id),
+                            maxlen=rt.events.maxlen,
+                        )
                         rt.event_signal.set()
-                        rt.e2ee_events.clear()
+                    if conn.paused or not conn.read_enabled:
+                        rt.e2ee_events = collections.deque(
+                            (e for e in rt.e2ee_events if e.get("device_id") != dev_id),
+                            maxlen=rt.e2ee_events.maxlen,
+                        )
                     self._schedule_e2ee_devices_broadcast(uid)
                     continue
                 if mtype == "e2ee_event":
@@ -481,7 +488,7 @@ class MultiRelayServer:
                             self._tasks.add(t); t.add_done_callback(self._tasks.discard)
                     continue
                 if mtype == "event":
-                    if conn.paused or not conn.read_enabled:
+                    if conn.paused or not conn.read_enabled or conn.e2ee_only:
                         continue
                     now_ev = time.monotonic()
                     ev_hits = getattr(conn, "_ev_hits", None)
@@ -519,9 +526,11 @@ class MultiRelayServer:
                         not fut or fut.done()
                         or not isinstance(seq, int) or not isinstance(total, int)
                         or isinstance(seq, bool) or isinstance(total, bool)
-                        or total < 1 or total > 60 or seq < 0 or seq >= total
+                        or total < 1 or total > 120 or seq < 0 or seq >= total
                         or not isinstance(chunk_data, str)
                     ):
+                        if fut and not fut.done() and isinstance(total, int) and total > 120:
+                            fut.set_exception(RuntimeError("回應封包過大，超過分塊上限（120）"))
                         continue
                     chunks_map = getattr(conn, "_chunks", None)
                     if chunks_map is None:
@@ -832,7 +841,13 @@ class MultiRelayServer:
         if not rt.devices:
             raise RuntimeError(self._offline_phone_message(rt.user_id))
         if not device_selector:
-            return next(iter(rt.devices.values()))
+            if len(rt.devices) == 1:
+                return next(iter(rt.devices.values()))
+            names = ", ".join(f"{d.device_name} ({d.device_id})" for d in rt.devices.values())
+            raise ValueError(
+                f"Multiple phones are online ({names}); pass `device` (name or device_id) to choose which one. "
+                f"/ 目前有多支手機在線（{names}），請傳入 `device` 指定要操作的手機。"
+            )
         sel = device_selector.strip()
         if sel in rt.devices:
             return rt.devices[sel]
@@ -927,7 +942,7 @@ class MultiRelayServer:
             r0 = msg["result"]
             b64 = r0.get("base64")
             size = max(int(r0.get("size") or 0), int(len(b64) * 0.75) if isinstance(b64, str) else 0)
-            if size > FILE_MAX_BYTES and not str(r0.get("mime", "")).startswith("image/"):
+            if size > FILE_MAX_BYTES:
                 cap_label = (
                     f"{FILE_MAX_BYTES // 1024} KB"
                     if FILE_MAX_BYTES < 1024 * 1024
@@ -3123,7 +3138,18 @@ class MultiRelayServer:
             uid = str(p.get("user_id") or "")
             req_id = str(p.get("req_id") or "")
             callback_url = str(p.get("callback_url") or "")
-            if not uid or not req_id or not callback_url.startswith("https://"):
+            cb_ok = False
+            try:
+                cu = urllib.parse.urlparse(callback_url)
+                cb_origin = f"{cu.scheme}://{cu.netloc}".lower()
+                cb_ok = (
+                    cu.scheme == "https"
+                    and cu.path == "/internal/oauth/approval-result"
+                    and cb_origin in {"https://palmrelay.org", "https://beta.palmrelay.org", self.base_url}
+                )
+            except Exception:
+                cb_ok = False
+            if not uid or not req_id or not cb_ok:
                 return await self._json(send, 400, {"error": "invalid_payload"}, scope)
             rt = self.users.get(uid)
             if not (rt and self._e2ee_device_list(rt)):

@@ -1765,7 +1765,7 @@ class MultiUserAuth:
             self._verify_user_passkey_locked(user_id, assertion, purpose=purpose, context_id=context_id)
             self._audit(user_id, f"passkey_touch:{purpose}", ip, context_id[:40])
 
-    # ---------- Google Play Subscriptions (Plus NT$90 / Pro NT$150 / Lite NT$30) ----------
+    # ---------- Legacy Google Play Subscriptions (unused on self-hosted relays) ----------
 
     async def verify_and_apply_subscription(self, user_id: str, purchase_token: str, ip: str = "") -> dict:
         verified = await self.billing.verify(purchase_token)
