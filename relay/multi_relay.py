@@ -2550,9 +2550,9 @@ class MultiRelayServer:
                 return await self._json(send, 200, res, scope)
 
             if path == "/api/app/version" and method == "GET":
-                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "50").strip()
-                latest_code = int(raw_code) if raw_code.isdigit() else 50
-                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.8"), 32) or "1.2.8"
+                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "51").strip()
+                latest_code = int(raw_code) if raw_code.isdigit() else 51
+                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.9"), 32) or "1.2.9"
                 gh_latest = "https://github.com/longtai-me/palmrelay/releases/latest"
                 dl_url = os.environ.get("APP_DOWNLOAD_URL", gh_latest).strip()
                 if not dl_url.startswith("https://"):
