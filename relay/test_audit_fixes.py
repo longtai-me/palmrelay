@@ -676,7 +676,7 @@ def test_be06_redirect_uri_is_checked_against_a_strict_allowlist(monkeypatch):
         "https://chatgpt.com/connector_platform_oauth_redirect", "https://chat.openai.com/aip/g-1/oauth/callback",
         "https://platform.openai.com/cb", "https://gemini.google.com/cb", "https://grok.com/cb?x=1",
         "https://vscode.dev/redirect", "https://CLAUDE.AI/cb", "https://claude.ai:443/cb",
-        "cursor://anysphere.cursor-mcp/oauth/callback", "vscode://vscode.github-authentication/did-authenticate",
+        "cursor://anysphere.cursor-mcp/oauth/callback", "cursor://anysphere.cursor-retrieval/oauth/callback",
         "http://127.0.0.1:8787/callback", "http://localhost/cb", "http://[::1]:9000/cb",
     ):
         assert oauth.redirect_ok(good), good
@@ -687,7 +687,7 @@ def test_be06_redirect_uri_is_checked_against_a_strict_allowlist(monkeypatch):
         "https://claude.ai:notaport/cb", "http://claude.ai/cb", "http://192.168.1.10/cb",
         "http://localhost.attacker.example/cb", "myapp://oauth/callback", "com.example.app:/oauth",
         "intent://x#Intent;end", "javascript:alert(1)", "cursor:anysphere/cb", "cursor:///cb",
-        "vscode://user@host/cb", "", None,
+        "vscode://vscode.github-authentication/did-authenticate", "vscode://user@host/cb", "", None,
     ):
         assert not oauth.redirect_ok(bad), bad
 
