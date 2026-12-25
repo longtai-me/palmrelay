@@ -156,7 +156,7 @@ PALMRELAY_E2EE_KEY="pme2e_..." \
         <h2>4. Background virtual screen and hardware passkeys</h2>
         <ul>
           <li><strong>Background virtual screen (Plus / Pro)</strong>: pair “Wireless debugging” in the app once. The AI can then operate apps on a separate virtual screen without disturbing the screen you are using; the lock-screen and protected-app rules still apply. The app turns wireless debugging on only when needed and off again after 10 idle minutes.</li>
-          <li><strong>TOTP and hardware passkeys (optional)</strong>: only physical FIDO2 keys are accepted, not cloud-synced passkeys. The official relay bundles Yubico FIDO2 root CAs (supporting YubiKey) by default; self-hosted relays can add other hardware key vendors via <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code>. Adding a TOTP or key requires your current password and sends a notification email. With a key registered you can “Use Passkey touch instead of tapping Allow”; removing a key, turning off TOTP, changing or resetting the password, and deleting the account each need another touch.</li>
+          <li><strong>TOTP and hardware passkeys (optional)</strong>: only physical FIDO2 keys are accepted, not cloud-synced passkeys. Both the official and self-hosted relays bundle curated FIDO Alliance MDS3 hardware key CAs by default (supporting YubiKey incl. 5.7+, Google Titan, Feitian, Nitrokey, SoloKeys, Token2, Thetis, TrustKey, Swissbit, and more); self-hosted relays can also customize the bundle via <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code>. Adding a TOTP or key requires your current password and sends a notification email. With a key registered you can “Use Passkey touch instead of tapping Allow”; removing a key, turning off TOTP, changing or resetting the password, and deleting the account each need another touch.</li>
         </ul>
       </section>
 
@@ -212,7 +212,7 @@ docker compose up -d --build</code></pre>
               <tr><td><code>DAILY_TOOL_CALLS</code></td><td>Self-hosted rolling 24-hour tool-call limit per account (open-source default <code>6000</code>; <code>0</code> disables the limit).</td></tr>
               <tr><td><code>IMAGE_MAX_WIDTH</code></td><td>Max width in px for screenshots and photos sent to the AI, default <code>720</code>; <code>0</code> disables the cap.</td></tr>
               <tr><td><code>FILE_MAX_BYTES</code></td><td>Max size in bytes for non-image <code>get_file</code> reads, default <code>2097152</code> (2 MB); <code>0</code> disables the cap.</td></tr>
-              <tr><td><code>WEBAUTHN_TRUSTED_ROOTS_FILE</code></td><td>Path to the trusted FIDO2 attestation root CA PEM bundle (self-hosted deployments must supply and mount their own root CA PEM, e.g. Yubico's FIDO Root CA at <code>/app/fido-roots.pem</code> in Docker, plus any other vendors you trust).</td></tr>
+              <tr><td><code>WEBAUTHN_TRUSTED_ROOTS_FILE</code></td><td>Path to a custom FIDO2 attestation CA PEM bundle (self-hosted relays already ship with a curated default <code>/app/fido-roots.pem</code> covering major hardware key vendors; set this variable only if you want to override it).</td></tr>
               <tr><td><code>TRUSTED_PROXY_IPS</code></td><td>Which reverse proxies to trust for <code>X-Real-IP</code>. With Docker, add <code>172.16.0.0/12</code>, or everyone shares one rate limit.</td></tr>
               <tr><td><code>SMTP_*</code> / <code>CF_EMAIL_*</code></td><td>Email for sign-up codes and sign-in notices (see <code>relay/.env.example</code>).</td></tr>
             </tbody>

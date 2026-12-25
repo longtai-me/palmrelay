@@ -257,14 +257,22 @@ def verify_attestation_chain(x5c_ders: list[bytes], trusted_roots: list[x509.Cer
         if child_issuer_mismatch(certs[idx], parent) or not _verify_cert_sig(certs[idx], parent):
             raise ValueError("broken intermediate certificate chain in x5c")
     top = certs[-1]
+    top_fp = top.fingerprint(hashes.SHA256())
     anchored = False
     for root in trusted_roots:
-        if top.fingerprint(hashes.SHA256()) == root.fingerprint(hashes.SHA256()):
+        if top.subject == root.subject and top_fp == root.fingerprint(hashes.SHA256()):
             anchored = True
             break
-        if not child_issuer_mismatch(top, root) and _verify_cert_sig(top, root):
-            anchored = True
-            break
+        if not child_issuer_mismatch(top, root):
+            try:
+                r_bc = root.extensions.get_extension_for_class(x509.BasicConstraints).value
+                if not r_bc.ca:
+                    continue
+            except x509.ExtensionNotFound:
+                pass
+            if _verify_cert_sig(top, root):
+                anchored = True
+                break
     if not anchored:
         raise ValueError("attestation certificate is not signed by a trusted hardware key root CA")
     return leaf
@@ -286,10 +294,16 @@ class HardwareWebAuthn:
         self.allowed_origins = {f"https://{self.rp_id}", *apk_origins, *(extra_origins or [])}
         self.trusted_roots: list[x509.Certificate] = []
         pem_src = trusted_roots_pem or os.environ.get("WEBAUTHN_TRUSTED_ROOTS_PEM", "")
-        pem_file = os.environ.get("WEBAUTHN_TRUSTED_ROOTS_FILE", "")
-        if pem_file and os.path.isfile(pem_file):
-            with open(pem_file, "r", encoding="utf-8") as f:
-                pem_src = pem_src + "\n" + f.read()
+        pem_file = os.environ.get("WEBAUTHN_TRUSTED_ROOTS_FILE", "").strip()
+        if pem_file:
+            if os.path.isfile(pem_file):
+                with open(pem_file, "r", encoding="utf-8") as f:
+                    pem_src = pem_src + "\n" + f.read()
+        elif not pem_src.strip():
+            default_bundle = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fido-roots.pem")
+            if os.path.isfile(default_bundle):
+                with open(default_bundle, "r", encoding="utf-8") as f:
+                    pem_src = f.read()
         if pem_src.strip():
             self.load_trusted_roots_pem(pem_src)
         self._challenges: dict[str, dict] = {}

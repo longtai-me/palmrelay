@@ -160,7 +160,7 @@ PALMRELAY_E2EE_KEY="pme2e_..." \
         <h2>4. 背景虛擬螢幕與硬體 Passkey</h2>
         <ul>
           <li><strong>背景虛擬螢幕（Plus／Pro）</strong>：先在 App 完成一次「無線偵錯」配對。AI 可以在獨立的虛擬螢幕操作 App，不打擾你正在用的畫面；鎖屏與受保護 App 的限制一樣有效。無線偵錯只在需要時由 App 打開，閒置 10 分鐘後自動關閉。</li>
-          <li><strong>TOTP 與硬體 Passkey（選用）</strong>：只接受實體 FIDO2 金鑰，不接受雲端同步的 passkey。官方中繼預設內建 Yubico FIDO2 根憑證（支援 YubiKey）；自架中繼可透過 <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code> 自行加入其他廠牌的 FIDO2 根憑證。綁定新的 TOTP 或金鑰時需要輸入目前的密碼，並會寄通知信。綁定實體金鑰後，可以用觸碰金鑰代替按「允許」；刪除金鑰、停用 TOTP、變更或重設密碼與刪除帳號都要再觸碰一次金鑰。</li>
+          <li><strong>TOTP 與硬體 Passkey（選用）</strong>：只接受實體 FIDO2 金鑰，不接受雲端同步的 passkey。官方中繼與開源自架中繼皆預設內建精選 FIDO Alliance MDS3 主流硬體金鑰根憑證／中繼憑證（支援 YubiKey 含 5.7+、Google Titan、Feitian、Nitrokey、SoloKeys、Token2、Thetis、TrustKey、Swissbit 等）；自架中繼亦可透過 <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code> 自訂憑證清單。綁定新的 TOTP 或金鑰時需要輸入目前的密碼，並會寄通知信。綁定實體金鑰後，可以用觸碰金鑰代替按「允許」；刪除金鑰、停用 TOTP、變更或重設密碼與刪除帳號都要再觸碰一次金鑰。</li>
         </ul>
       </section>
 
@@ -242,7 +242,7 @@ docker compose up -d --build</code></pre>
               </tr>
               <tr>
                 <td><code>WEBAUTHN_TRUSTED_ROOTS_FILE</code></td>
-                <td>硬體 Passkey 信任的 FIDO2 根憑證 PEM 路徑（自架部署須自行準備並掛載根憑證檔，例如於 Docker 掛載 Yubico FIDO Root CA 至 <code>/app/fido-roots.pem</code>，並可視需要加入其他廠牌）。</td>
+                <td>硬體 Passkey 信任的 FIDO2 根憑證 PEM 路徑（自架中繼已預設內建 <code>/app/fido-roots.pem</code> 主流硬體金鑰清單，留空即自動載入；亦可掛載自訂 PEM 覆蓋）。</td>
               </tr>
               <tr>
                 <td><code>TRUSTED_PROXY_IPS</code></td>

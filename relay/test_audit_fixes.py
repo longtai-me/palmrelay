@@ -794,3 +794,22 @@ def test_be26_ordinary_text_is_not_rewritten():
     text = "Mon–Fri ९:३० ①②③ 10² — ok"
     assert sanitize_untrusted_data(text, scrub_otp=True) == text
     assert sanitize_untrusted_data("Total １２３ items", scrub_otp=False) == "Total 123 items"
+
+
+def test_default_fido_roots_bundle_loads_and_verifies_yubikey_57_chain(monkeypatch):
+    monkeypatch.delenv("WEBAUTHN_TRUSTED_ROOTS_PEM", raising=False)
+    monkeypatch.delenv("WEBAUTHN_TRUSTED_ROOTS_FILE", raising=False)
+    svc = HardwareWebAuthn("relay.example.com")
+    assert len(svc.trusted_roots) == 88
+    subjects = [c.subject.rfc4514_string() for c in svc.trusted_roots]
+    assert any("Yubico U2F Root CA Serial 457200631" in s for s in subjects)
+    assert any("Yubico FIDO Attestation A 1" in s for s in subjects)
+    assert any("Yubico FIDO Attestation B 1" in s for s in subjects)
+    assert any("Titan Security Key" in s for s in subjects)
+    assert any("Feitian FIDO" in s for s in subjects)
+    assert any("Nitrokey" in s for s in subjects)
+    assert not any("PIV Attestation" in s or "OPGP Attestation" in s for s in subjects)
+    from webauthn_hw import _verify_cert_sig
+    by_subj = {c.subject.rfc4514_string(): c for c in svc.trusted_roots}
+    assert _verify_cert_sig(by_subj["CN=Yubico Attestation Intermediate A 1"], by_subj["CN=Yubico Attestation Root 1"])
+    assert _verify_cert_sig(by_subj["CN=Yubico FIDO Attestation A 1"], by_subj["CN=Yubico Attestation Intermediate A 1"])
