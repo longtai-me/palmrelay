@@ -1336,21 +1336,13 @@ class MultiRelayServer:
         try:
             peer_ip = ipaddress.ip_address(peer)
             if peer_ip.is_loopback or any(peer_ip in net for net in cls._trusted_proxy_nets()):
-                # REAL_IP_HEADER: the header the trusted proxy sets to the client address. X-Real-IP for
-                # Caddy/Nginx; CF-Connecting-IP behind a Cloudflare Tunnel (cloudflared does not set
-                # X-Real-IP, so there it is absent or client-supplied and must not be trusted).
-                # BE-22: when the operator did not set REAL_IP_HEADER, a request that carries Cloudflare's
-                # CF-Ray is taken to have come through Cloudflare and CF-Connecting-IP is used. An explicit
-                # REAL_IP_HEADER always wins; set it whenever the proxy in front is not Cloudflare, because
-                # only Cloudflare overwrites the CF-* headers a client sends.
+                # REAL_IP_HEADER: the header the trusted proxy sets to the client address. Defaults to
+                # X-Real-IP (Caddy/Nginx). Behind a Cloudflare Tunnel (cloudflared), set
+                # REAL_IP_HEADER=CF-Connecting-IP explicitly. Never auto-switch on client-spoofable
+                # CF-Ray headers when REAL_IP_HEADER is unset (R2-BE-08).
                 headers = scope.get("headers") or []
                 explicit = os.environ.get("REAL_IP_HEADER", "").strip().lower()
-                if explicit:
-                    want = explicit.encode("latin-1")
-                elif any(k.lower() == b"cf-ray" for k, _ in headers):
-                    want = b"cf-connecting-ip"
-                else:
-                    want = b"x-real-ip"
+                want = explicit.encode("latin-1") if explicit else b"x-real-ip"
                 for k, v in headers:
                     if k.lower() == want:
                         cand = v.decode("latin-1").strip()
@@ -2302,7 +2294,15 @@ class MultiRelayServer:
                     user = self._require_web_user(scope, check_csrf=True)
                     if not user:
                         return await self._json(send, 401, {"error": "must_login_before_binding"}, scope)
-                    res = self.auth.start_social_flow(provider, purpose="bind", user_id=user["id"])
+                    body = await self._read_json(receive) or {}
+                    res = self.auth.start_social_flow(
+                        provider,
+                        purpose="bind",
+                        user_id=user["id"],
+                        password=str(body.get("password", "")),
+                        totp_code=str(body.get("totp_code", "")),
+                        passkey_assertion=body.get("passkey_assertion"),
+                    )
                     st_cookie = f"{SOCIAL_STATE_COOKIE}={res['state']}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax"
                     return await self._json(send, 200, res, scope, extra=[(b"set-cookie", st_cookie.encode("latin-1"))])
                 if action == "callback" and method in ("GET", "POST"):
@@ -2421,7 +2421,7 @@ class MultiRelayServer:
                     return await self._json(send, 401, {"error": "unauthorized"}, scope)
                 body = await self._read_json(receive) or {}
                 purpose = str(body.get("purpose", "")).strip()
-                if purpose not in ("delete_passkey", "passkey_policy", "delete_account", "change_password", "disable_totp", "add_passkey", "add_totp"):
+                if purpose not in ("delete_passkey", "passkey_policy", "delete_account", "change_password", "disable_totp", "add_passkey", "add_totp", "social_bind"):
                     return await self._json(send, 400, {"error": "invalid_stepup_purpose"}, scope)
                 ctx_id = str(body.get("context_id", ""))[:128]
                 return await self._json(
@@ -2651,7 +2651,7 @@ class MultiRelayServer:
                 body = await self._read_json(receive) or {}
                 purpose = str(body.get("purpose", "")).strip()
                 allowed_purposes = ("delete_account",) if not dev.get("is_active", True) else (
-                    "delete_passkey", "passkey_policy", "delete_account", "change_password", "disable_totp", "add_passkey", "add_totp"
+                    "delete_passkey", "passkey_policy", "delete_account", "change_password", "disable_totp", "add_passkey", "add_totp", "social_bind"
                 )
                 if purpose not in allowed_purposes:
                     return await self._json(send, 400, {"error": "invalid_stepup_purpose"}, scope)

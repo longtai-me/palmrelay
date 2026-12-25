@@ -642,32 +642,29 @@ def _scope(peer: str, **headers: str) -> dict:
             "headers": [(k.replace("_", "-").encode("latin-1"), v.encode("latin-1")) for k, v in headers.items()]}
 
 
-def test_be22_cf_connecting_ip_is_preferred_when_cf_ray_is_present(monkeypatch):
+def test_r2_be08_real_ip_header_never_auto_trusts_spoofable_cf_ray(monkeypatch):
     client_ip = MultiRelayServer._client_ip
     monkeypatch.delenv("REAL_IP_HEADER", raising=False)
     monkeypatch.delenv("TRUSTED_PROXY_IPS", raising=False)
     cloudflare = {"cf_ray": "8f2a1b3c4d5e6f70-TPE", "cf_connecting_ip": "198.51.100.7"}
 
-    # Behind a Cloudflare Tunnel X-Real-IP is whatever the client typed: it must lose to CF-Connecting-IP.
-    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", **cloudflare)) == "198.51.100.7"
-    assert client_ip(_scope("127.0.0.1", **cloudflare)) == "198.51.100.7"
-    assert client_ip(_scope("::1", CF_Ray="8f2a", CF_Connecting_IP="2001:db8::7")) == "2001:db8::7"
-    # Without CF-Ray nothing changes: X-Real-IP from Caddy / Nginx; CF-Connecting-IP alone is not believed.
+    # R2-BE-08: When REAL_IP_HEADER is unset/blank, NEVER auto-switch to CF-Connecting-IP on a client-spoofable CF-Ray.
+    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", **cloudflare)) == "203.0.113.9"
+    assert client_ip(_scope("127.0.0.1", **cloudflare)) == "127.0.0.1"
+    assert client_ip(_scope("::1", CF_Ray="8f2a", CF_Connecting_IP="2001:db8::7")) == "::1"
     assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9")) == "203.0.113.9"
-    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", cf_connecting_ip="198.51.100.7")) == "203.0.113.9"
-    # CF-Ray with a missing or unusable CF-Connecting-IP falls back to the proxy's address, never to X-Real-IP.
-    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", cf_ray="8f2a")) == "127.0.0.1"
-    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", cf_ray="8f2a", cf_connecting_ip="nope")) == "127.0.0.1"
     # Headers from a peer that is not a trusted proxy are never read.
     assert client_ip(_scope("192.0.2.50", x_real_ip="203.0.113.9", **cloudflare)) == "192.0.2.50"
 
-    # An explicit REAL_IP_HEADER always wins over the detection.
+    # Explicit REAL_IP_HEADER=CF-Connecting-IP enables Cloudflare Tunnel mode; blank still defaults to X-Real-IP.
+    monkeypatch.setenv("REAL_IP_HEADER", "CF-Connecting-IP")
+    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", **cloudflare)) == "198.51.100.7"
+    assert client_ip(_scope("::1", CF_Connecting_IP="2001:db8::7")) == "2001:db8::7"
+    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", cf_connecting_ip="nope")) == "127.0.0.1"
     monkeypatch.setenv("REAL_IP_HEADER", "X-Real-IP")
     assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", **cloudflare)) == "203.0.113.9"
-    monkeypatch.setenv("REAL_IP_HEADER", "CF-Connecting-IP")
-    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", cf_connecting_ip="198.51.100.7")) == "198.51.100.7"
-    monkeypatch.setenv("REAL_IP_HEADER", "   ")      # blank counts as not set
-    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", **cloudflare)) == "198.51.100.7"
+    monkeypatch.setenv("REAL_IP_HEADER", "   ")
+    assert client_ip(_scope("127.0.0.1", x_real_ip="203.0.113.9", **cloudflare)) == "203.0.113.9"
 
 
 # ---------- BE-06: OAuth redirect_uri allowlist ----------
@@ -813,3 +810,28 @@ def test_default_fido_roots_bundle_loads_and_verifies_yubikey_57_chain(monkeypat
     by_subj = {c.subject.rfc4514_string(): c for c in svc.trusted_roots}
     assert _verify_cert_sig(by_subj["CN=Yubico Attestation Intermediate A 1"], by_subj["CN=Yubico Attestation Root 1"])
     assert _verify_cert_sig(by_subj["CN=Yubico FIDO Attestation A 1"], by_subj["CN=Yubico Attestation Intermediate A 1"])
+
+
+def test_r2_be06_social_bind_requires_password_and_passkey_step_up(auth, monkeypatch):
+    uid = _new_user(auth)
+    monkeypatch.setenv("GITHUB_CLIENT_ID", "cid")
+    monkeypatch.setenv("GITHUB_CLIENT_SECRET", "csec")
+
+    with pytest.raises(PermissionError, match="password_required"):
+        auth.start_social_flow("github", purpose="bind", user_id=uid, password="")
+    with pytest.raises(PermissionError, match="password_required"):
+        auth.start_social_flow("github", purpose="bind", user_id=uid, password="Wrong-Password-99!")
+
+    # Valid password succeeds when no hardware Passkey is bound
+    res = auth.start_social_flow("github", purpose="bind", user_id=uid, password=PASSWORD)
+    assert res["state"] and res["url"]
+
+    # When a hardware Passkey is bound, password alone must be rejected until passkey_assertion is provided
+    with auth._lock:
+        auth._conn.execute(
+            "INSERT INTO passkeys (cred_id, user_id, name, public_key_pem, alg, sign_count, aaguid, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ("cred_r2_1", uid, "YubiKey", "pem", -7, 1, "aaguid", int(time.time())),
+        )
+    with pytest.raises(PermissionError, match="passkey_required"):
+        auth.start_social_flow("github", purpose="bind", user_id=uid, password=PASSWORD)

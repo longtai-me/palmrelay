@@ -29,7 +29,7 @@ docker compose up -d --build
 
 4. Point the PalmRelay Android app at `https://<PUBLIC_HOST>` (see below), register your account, and copy your personal MCP URL (`/u/<slug>/mcp`) into Claude / ChatGPT / Cursor.
 
-The reverse proxy must overwrite `X-Real-IP` with the client address. With Docker, the proxy reaches the container through the bridge network, so keep `172.16.0.0/12` in `TRUSTED_PROXY_IPS` (see `.env.example`); otherwise every client shares one rate-limit bucket. Behind a Cloudflare Tunnel (`cloudflared`), set `REAL_IP_HEADER=CF-Connecting-IP` instead, since cloudflared does not set `X-Real-IP`. If `REAL_IP_HEADER` is left empty, the relay uses `CF-Connecting-IP` for requests that carry `CF-Ray` and `X-Real-IP` otherwise; keep it set explicitly (as `.env.example` does) whenever the proxy in front is not Cloudflare, because only Cloudflare overwrites client-sent `CF-*` headers.
+The reverse proxy must overwrite `X-Real-IP` with the client address. With Docker, the proxy reaches the container through the bridge network, so keep `172.16.0.0/12` in `TRUSTED_PROXY_IPS` (see `.env.example`); otherwise every client shares one rate-limit bucket. Behind a Cloudflare Tunnel (`cloudflared`), explicitly set `REAL_IP_HEADER=CF-Connecting-IP` (cloudflared does not set `X-Real-IP`, and the relay never auto-trusts `CF-Ray` / `CF-Connecting-IP` unless configured).
 
 The built-in OAuth server only redirects to known AI clients (Claude, ChatGPT, Gemini, Grok, Cursor, VS Code, Glama) and to loopback addresses. To authorize another https client, list its exact hostname in `OAUTH_EXTRA_REDIRECT_HOSTS` (comma-separated).
 

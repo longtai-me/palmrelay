@@ -1550,13 +1550,50 @@ class MultiUserAuth:
 
     # ---------- Social OAuth (Google / GitHub / Meta — Bind-Only, NEVER Register) ----------
 
-    def start_social_flow(self, provider: str, purpose: str, user_id: str = "") -> dict:
+    def start_social_flow(
+        self,
+        provider: str,
+        purpose: str,
+        user_id: str = "",
+        password: str = "",
+        totp_code: str = "",
+        passkey_assertion: dict | None = None,
+    ) -> dict:
         if provider not in SOCIAL_PROVIDERS:
             raise ValueError("僅支援 google、github、meta")
         if purpose not in ("bind", "login"):
             raise ValueError("invalid social flow purpose")
-        if purpose == "bind" and not user_id:
-            raise PermissionError("必須先登入既有帳號才能綁定第三方帳號")
+        totp_verified = False
+        if purpose == "bind":
+            if not user_id:
+                raise PermissionError("必須先登入既有帳號才能綁定第三方帳號")
+            # R2-BE-06: binding a third-party OAuth login grants future sign-in access, so require
+            # Step-Up verification (current password + hardware Passkey if bound; optional TOTP here
+            # or mandatory at callback if TOTP is enabled).
+            self._require_current_password(user_id, password)
+            with self._lock:
+                u = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+                if u is None:
+                    raise PermissionError("帳號不存在")
+                pk_cnt = self._conn.execute(
+                    "SELECT COUNT(*) AS c FROM passkeys WHERE user_id = ?", (user_id,)
+                ).fetchone()["c"]
+                if pk_cnt > 0:
+                    if not isinstance(passkey_assertion, dict):
+                        raise PermissionError(
+                            "passkey_required: 帳號已綁定硬體 Passkey，綁定第三方帳號須觸碰硬體金鑰驗證"
+                        )
+                    self._verify_user_passkey_locked(user_id, passkey_assertion, purpose="social_bind", context_id="")
+                if int(u["totp_enabled"]) and (totp_code or "").strip():
+                    totp_secret = self._dec_totp(u["totp_secret_enc"], u["id"])
+                    step = verify_totp_code(totp_secret, totp_code, last_used_step=int(u["last_totp_step"]))
+                    if step is None:
+                        raise PermissionError("綁定第三方帳號需提供有效的 TOTP 六位數驗證碼")
+                    self._conn.execute(
+                        "UPDATE users SET last_totp_step = ?, updated_at = ? WHERE id = ?",
+                        (step, int(time.time()), user_id),
+                    )
+                    totp_verified = True
         now = time.time()
         with self._lock:
             for k in [k for k, v in list(self._social_states.items()) if v["exp"] < now]:
@@ -1571,6 +1608,7 @@ class MultiUserAuth:
                 "purpose": purpose,
                 "user_id": user_id,
                 "verifier": verifier,
+                "totp_verified": totp_verified,
                 "exp": now + 300,
             }
         cb = f"{self.base_url}/auth/social/{provider}/callback"
@@ -1603,8 +1641,9 @@ class MultiUserAuth:
                 if user is None:
                     raise PermissionError("帳號不存在")
                 # If software TOTP is enabled on this account, require TOTP verification for linking social login
+                # (unless already verified & burned during start_social_flow).
                 now = int(time.time())
-                if int(user["totp_enabled"]):
+                if int(user["totp_enabled"]) and not st.get("totp_verified"):
                     totp_secret = self._dec_totp(user["totp_secret_enc"], user["id"])
                     step = verify_totp_code(totp_secret, totp_code, last_used_step=int(user["last_totp_step"]))
                     if step is None:

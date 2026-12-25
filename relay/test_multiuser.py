@@ -378,8 +378,15 @@ async def test_auth_social_passkey_and_quota():
         real_time = ma_mod.time.time
         try:
             ma_mod.time.time = lambda: base_now
+            # R2-BE-06: social bind without current password must fail closed (403)
+            st_nopw, _, _ = await asgi_req(
+                srv, "POST", "/auth/social/github/bind",
+                headers=[("cookie", sess_cookie), ("x-csrf-token", csrf)],
+            )
+            assert st_nopw == 403
             st, h_bind, b = await asgi_req(
                 srv, "POST", "/auth/social/github/bind",
+                json_body={"password": "Correct-Horse-Battery-99!"},
                 headers=[("cookie", sess_cookie), ("x-csrf-token", csrf)],
             )
             assert st == 200
