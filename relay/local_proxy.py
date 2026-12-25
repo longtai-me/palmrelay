@@ -35,7 +35,7 @@ from mcp.server.mcpserver import MCPServer, Image
 
 from e2ee_crypto import E2eeCipher, generate_e2ee_key
 from mcp_defenses import (
-    HIGH_RISK_TOOLS,
+    is_high_risk_tool_call,
     TOOL_ANNOTATIONS,
     UI_MUTATING_TOOLS,
     enforce_argument_firewall,
@@ -404,7 +404,7 @@ class LocalE2eeProxy:
             raise RuntimeError("MCP 工具呼叫頻率超過每分鐘上限（120 次）")
         self._tool_calls.append(now)
 
-        if tool in HIGH_RISK_TOOLS:
+        if is_high_risk_tool_call(tool, args):
             while self._risky_calls and now - self._risky_calls[0] > 60.0:
                 self._risky_calls.popleft()
             if len(self._risky_calls) >= 10:

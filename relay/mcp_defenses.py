@@ -178,6 +178,16 @@ HIGH_RISK_TOOLS = {
     "shell", "install_apk", "send_sms", "call_phone",
     "reply_notification", "run_script", "reboot",
 }
+
+
+def is_high_risk_tool_call(tool: str, args: dict | None = None) -> bool:
+    if tool in HIGH_RISK_TOOLS:
+        return True
+    if tool == "batch_actions" and isinstance(args, dict):
+        steps = args.get("steps")
+        if isinstance(steps, list):
+            return any(isinstance(st, dict) and str(st.get("type") or "") in HIGH_RISK_TOOLS for st in steps)
+    return False
 URL_ARG_TOOLS = {
     "install_apk": "url",
     "download_url": "url",
@@ -238,7 +248,8 @@ def _check_ip_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None
         or ip.is_reserved or ip.is_unspecified
         or ip in ipaddress.ip_network("100.64.0.0/10")
         or (isinstance(ip, ipaddress.IPv6Address) and (
-            ip in ipaddress.ip_network("64:ff9b::/96")
+            ip in ipaddress.ip_network("64:ff9b::/96")       # NAT64 well-known prefix
+            or ip in ipaddress.ip_network("64:ff9b:1::/48")  # NAT64 local-use prefix (RFC 8215), BE-11
             or ip in ipaddress.ip_network("fc00::/7")
             or ip in ipaddress.ip_network("fec0::/10")
         ))
@@ -322,6 +333,30 @@ def _validate_tg_uri(uri: str) -> None:
         raise ValueError("invalid tg:// URI")
 
 
+def _validate_mediastore_uri(uri) -> None:
+    """get_file reads MediaStore items only (what list_files returns): never file://, another app's content
+    provider or a raw path. Same rule as validateMediaStoreUri in the TypeScript relays (BE-11)."""
+    if (not isinstance(uri, str) or not uri or len(uri) > 2048 or "\\" in uri
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in uri)
+            or not uri.lower().startswith("content://media/")):
+        raise ValueError("get_file uri must be a MediaStore content://media/ URI")
+
+
+# put_file may name one of the phone's standard public folders, never a path (BE-11).
+PUT_FILE_FOLDERS = ("Download", "Documents", "Pictures", "Movies", "Music")
+_PUT_FILE_FOLDER_BY_LOWER = {f.lower(): f for f in PUT_FILE_FOLDERS}
+
+
+def _validate_put_file_folder(folder) -> str:
+    canonical = _PUT_FILE_FOLDER_BY_LOWER.get(folder.strip().lower()) if isinstance(folder, str) else None
+    if canonical is None:
+        raise ValueError(
+            "put_file folder must be one of " + ", ".join(PUT_FILE_FOLDERS)
+            + " (a folder name only: no path, no '/', '\\' or '..')"
+        )
+    return canonical
+
+
 def _sanitize_nested_steps(steps, _depth: int = 0) -> list:
     if not isinstance(steps, list):
         return steps
@@ -344,7 +379,11 @@ def _sanitize_nested_steps(steps, _depth: int = 0) -> list:
             if isinstance(val, str) and val:
                 if stype == "go_to" and k == "uri" and val.lower().startswith("tg://"):
                     _validate_tg_uri(val)
-                elif stype in ("install_apk", "get_file") and k == "uri" and val.lower().startswith("content://"):
+                elif stype == "get_file" and k == "uri":
+                    # Already enforced by enforce_argument_firewall(stype, ...) above; repeated so this branch
+                    # stays fail-closed on its own and a MediaStore URI never reaches the http(s) check below.
+                    _validate_mediastore_uri(val)
+                elif stype == "install_apk" and k == "uri" and val.lower().startswith("content://"):
                     if len(val) > 2048 or "\\" in val or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in val):
                         raise ValueError("invalid content:// URI")
                 else:
@@ -387,6 +426,13 @@ def enforce_argument_firewall(tool: str, args: dict, _depth: int = 0) -> dict:
             else:
                 validate_safe_external_url(apk_uri, allow_http=False)
 
+    if tool == "get_file":
+        # BE-11: checked here for the top-level tool and, through _sanitize_nested_steps, for batch steps.
+        _validate_mediastore_uri(clean_args.get("uri"))
+
+    if tool == "put_file" and clean_args.get("folder") not in (None, ""):
+        clean_args["folder"] = _validate_put_file_folder(clean_args["folder"])
+
     if tool in PHONE_NUM_TOOLS:
         num_key = PHONE_NUM_TOOLS[tool]
         num_val = str(clean_args.get(num_key) or "").strip()
@@ -415,9 +461,24 @@ def _extract_dict_text(d: dict) -> str:
     return " ".join(parts)
 
 
+# Digits folded to ASCII before _OTP_DIGITS_RE runs (BE-26), the same set as cleanInvisible in the TypeScript
+# relays: fullwidth and mathematical (bold, double-struck, sans-serif, monospace) digits, whose NFKC form is 0-9,
+# plus Arabic-Indic and Extended Arabic-Indic (Persian) digits. The code keys below are ASCII-only, so without
+# this a code written in those digits was not matched against the lines around it.
+# Deliberately not all of NFKC and not every script: the cleaned text is what the AI reads, and the phone
+# matches click-by-text literally, so nothing is rewritten here beyond what hides a verification code.
+_FOLD_DIGIT_RE = re.compile("[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19\U0001d7ce-\U0001d7ff]")
+
+
+def _fold_digit(m: re.Match) -> str:
+    return str(unicodedata.decimal(m.group(0)))
+
+
 def _clean_invisible(s: str) -> str:
+    if s.isascii():
+        return s  # nothing below can match plain ASCII
     s = _ZERO_WIDTH_RE.sub("", s)
-    return re.sub("[\uff10-\uff19]", lambda m: chr(ord(m.group(0)) - 0xFEE0), s)
+    return _FOLD_DIGIT_RE.sub(_fold_digit, s)
 
 
 _SPLIT_4X4_RE = re.compile(r"^(\d{4})[\s\-](\d{4})$")
@@ -769,7 +830,8 @@ def register_extended_phone_tools(
     @_tool
     async def put_file(name: str, base64_data: str, mime: str = "application/octet-stream",
                        folder: str = "Download", device: str | None = None) -> dict:
-        """Save a base64-encoded file into the phone's Download/PalmRelay folder."""
+        """Save a base64-encoded file into the phone's Download/PalmRelay folder.
+        `folder` takes a standard top-level folder name only (Download, Documents, Pictures, Movies, Music): no path."""
         return await call_phone(
             "put_file",
             {"name": name, "base64": base64_data, "mime": mime, "folder": folder},

@@ -100,7 +100,7 @@ async def check_f06_oauth_refresh_ttl_and_hpp_and_basic_failclosed(failures: lis
                     lambda info: asyncio.sleep(0, result="allowed"), lambda: True)
     st, _, b = await _asgi_call(o.handle, "POST", "/register", body=json.dumps({
         "client_name": "SecTest",
-        "redirect_uris": ["https://client.example.test/cb"],
+        "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
         "token_endpoint_auth_method": "none",
     }).encode())
     assert st == 201
@@ -109,7 +109,7 @@ async def check_f06_oauth_refresh_ttl_and_hpp_and_basic_failclosed(failures: lis
 
     # 1. Duplicate query parameters (HTTP Parameter Pollution) must be rejected (400)
     dup_q = (f"response_type=code&client_id={cid}&client_id=forged"
-             f"&redirect_uri=https%3A%2F%2Fclient.example.test%2Fcb"
+             f"&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback"
              f"&code_challenge={ch}&code_challenge_method=S256")
     st_hpp, _, _ = await _asgi_call(o.handle, "GET", "/authorize", query=dup_q)
     if st_hpp == 200:

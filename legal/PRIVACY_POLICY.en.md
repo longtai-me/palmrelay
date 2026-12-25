@@ -22,9 +22,9 @@ The official PalmRelay shared relay forwards data in real time and stores no con
 
 ### 2.1 Account and security data (stored in the official relay database)
 - **Email address**: to identify your account, send registration codes, sign-in and security-key notices, billing/subscription reminders, and essential onboarding or promotional-grant service notices.
-- **Password hash**: the official relay stores a salted `PBKDF2-SHA256` hash (100,000 iterations); the self-hosted open-source relay uses salted `scrypt`. We cannot recover your plain-text password.
+- **Password hash**: the official relay stores a salted `Argon2id` hash (`m=19456 KiB, t=2, p=1`); the self-hosted open-source relay uses salted `scrypt`. We cannot recover your plain-text password.
 - **Multi-factor credentials (optional)**: if you add them, your TOTP secret encrypted with `AES-GCM` and/or the public key and signature counter of your hardware Passkey.
-- **Device pairing information**: a randomly generated device ID, the device name you choose, a `SHA-256` hash of the device token, active/standby state, last connection time, and the app version code (`app_version_code`, reported on connect solely for compatibility checks and version-targeted security notices).
+- **Device pairing information**: a device ID derived as a one-way `SHA-256` hash of Android's app-scoped `ANDROID_ID` (falling back to a random UUID if unavailable, used solely to prevent duplicate device records on reinstall), the device name you choose, a `SHA-256` hash of the device token, active/standby state, last connection time, and the app version code (`app_version_code`, reported on connect solely for compatibility checks and version-targeted security notices).
 - **AI authorization and link records**: for OAuth grants, the client name, callback domain and expiry; for tokens you create manually, the token name and its `SHA-256` hash (the plain-text token is not stored); and for primary/extra MCP links, the link name, slug and expiry.
 - **Subscription, payment and reset-voucher records**: plan, monthly or yearly billing, amount, expiry, the NewebPay order number, recurring-payment mandate number, each charge's transaction number, time and amount, and your available usage reset-voucher count. Card number, expiry date and security code are handled directly by NewebPay; we never receive or store them.
 - **Update and dynamic safety config checks**: the official Android app periodically queries `https://palmrelay.org/api/app/version` (falling back to `api.github.com` only if the official endpoint is unreachable) and `https://palmrelay.org/api/app/config` for release metadata, additive protected-app / OTP masking rules, and service announcements. Neither request includes account credentials or personal phone content. When connected to a self-hosted relay with "Check for updates automatically" turned off, the app skips these background checks.
@@ -71,7 +71,7 @@ We **never sell, rent or trade** your personal data. Data is sent to third parti
 ## 5. Security measures
 
 - All traffic is encrypted with HTTPS/WSS (TLS). Local AI clients can also use a blind-relay mode with `HKDF-SHA256 + AES-256-GCM` end-to-end encryption, so the relay cannot access any plain-text content.
-- Passwords are salted and hashed (`PBKDF2-SHA256` on the official relay, `scrypt` on the self-hosted open-source relay), TOTP secrets are encrypted with `AES-GCM`, and only `SHA-256` hashes of tokens are stored.
+- Passwords are salted and hashed (`Argon2id` on the official relay, `scrypt` on the self-hosted open-source relay), TOTP secrets are encrypted with `AES-GCM`, and only `SHA-256` hashes of tokens are stored.
 - Sensitive credentials on Android are protected with Android Keystore; code and confirmation screens use `FLAG_SECURE` against screenshots/recording, and `setHideOverlayWindows(true)` plus `filterTouchesWhenObscured` against overlay tap-jacking.
 - Server containers run with least privilege, a read-only file system and separated database permissions.
 - The backup job holds only a read-only access key, and backups are encrypted with a public key before being written to disk or uploaded.

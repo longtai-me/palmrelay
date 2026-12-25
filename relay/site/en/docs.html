@@ -184,7 +184,7 @@ docker compose up -d --build</code></pre>
         </div>
 
         <p>A self-hosted relay is free and <strong>not subject to official paid-plan quotas, notification-history locks, or file-size paywalls</strong>; “Subscription management” in the app shows “Self-hosted relay”. All limits (devices, AI grants, switch cooldown, daily calls, image width, single-file size) can be customized or disabled with <code>0</code> in <code>.env</code> (see the table below and <code>.env.example</code>), and local notification history works without a subscription. Official paid-only features (background virtual screen, short-lived AI grants, and extra MCP links) are not included; every other tool works as on the official relay, and results also carry the phone name (<code>_device</code>).</p>
-        <p>To keep the open-source relay simple to run, it can differ from the official relay in a few details (for example, the official relay runs on Cloudflare Workers, hashes passwords with PBKDF2-SHA256 and also has a daily data allowance). We keep the features and protections of the two as close as we can.</p>
+        <p>To keep the open-source relay simple to run, it can differ from the official relay in a few details (for example, the official relay runs on Cloudflare Workers, hashes passwords with Argon2id instead of scrypt, and also has a daily data allowance). We keep the features and protections of the two as close as we can.</p>
 
         <h3>Point the app at your relay</h3>
         <ol>

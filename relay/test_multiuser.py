@@ -435,7 +435,19 @@ async def test_auth_social_passkey_and_quota():
             assert st_pol == 400, "cannot enable passkey_replace_allow before binding a hardware passkey"
 
             # Reject software passkey (fmt="none"), self-attestation (no x5c), untrusted CA, cloud-synced (BE=1), and iCloud AAGUID
+            # BE-09: the account has TOTP bound, so binding a Passkey needs a fresh TOTP code as well. Without one
+            # the request is refused (403) before the attestation is even looked at.
+            _, _, ob = await asgi_req(srv, "POST", "/account/passkeys/register/options", headers=auth_hdrs)
+            _, _, no_totp_cred = build_hw_attestation_credential(
+                host, origin, json.loads(ob)["challenge"], leaf_key, leaf_der, hw_aaguid, flags=0x41
+            )
+            st_nt, _, b_nt = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
+                                            json_body={"credential": no_totp_cred, "name": "NoTotp", "password": "Correct-Horse-Battery-99!"}, headers=auth_hdrs)
+            assert st_nt == 403 and "totp_required" in b_nt.decode(), (st_nt, b_nt)
+            assert auth.account_summary(json.loads(b_tv)["user_id"])["passkey_count"] == 0
+
             for bad_case in ("fmt_none", "no_x5c", "untrusted_ca", "synced_be1", "icloud_aaguid", "no_touch_up0"):
+                base_now += 30  # each accepted TOTP step is single-use
                 _, _, ob = await asgi_req(srv, "POST", "/account/passkeys/register/options", headers=auth_hdrs)
                 opts = json.loads(ob)
                 assert opts["authenticatorSelection"]["authenticatorAttachment"] == "cross-platform"
@@ -457,17 +469,20 @@ async def test_auth_social_passkey_and_quota():
                 else:
                     _, _, cred = build_hw_attestation_credential(host, origin, ch, leaf_key, leaf_der, hw_aaguid, flags=0x40)  # UP=0
                 st_bad, _, _ = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
-                                              json_body={"credential": cred, "name": "BadKey", "password": "Correct-Horse-Battery-99!"}, headers=auth_hdrs)
+                                              json_body={"credential": cred, "name": "BadKey", "password": "Correct-Horse-Battery-99!",
+                                                         "totp_code": totp_at(totp_secret, int(base_now // 30))}, headers=auth_hdrs)
                 assert st_bad == 400, f"expected 400 for {bad_case}, got {st_bad}"
 
             # Register genuine attested hardware security key (UP=1, UV=0 touch-only without PIN!)
+            base_now += 30
             _, _, ob = await asgi_req(srv, "POST", "/account/passkeys/register/options", headers=auth_hdrs)
             ch = json.loads(ob)["challenge"]
             pk_priv, pk_cred_id, good_cred = build_hw_attestation_credential(
                 host, origin, ch, leaf_key, leaf_der, hw_aaguid, flags=0x41  # AT=1, UP=1, UV=0 (no PIN!)
             )
             st_ok, _, b_ok = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
-                                            json_body={"credential": good_cred, "name": "YubiKey 5 NFC", "password": "Correct-Horse-Battery-99!"}, headers=auth_hdrs)
+                                            json_body={"credential": good_cred, "name": "YubiKey 5 NFC", "password": "Correct-Horse-Battery-99!",
+                                                       "totp_code": totp_at(totp_secret, int(base_now // 30))}, headers=auth_hdrs)
             assert st_ok == 201, b_ok
             summary = json.loads(b_ok)
             assert summary["passkey_count"] == 1 and summary["passkey_switch_enabled"] is True
@@ -499,12 +514,15 @@ async def test_auth_social_passkey_and_quota():
             assert del_sum["passkey_count"] == 0 and del_sum["passkey_switch_enabled"] is False and del_sum["passkey_replace_allow"] is False
 
             # Re-bind hardware key & turn switch ON -> now BOTH Software TOTP + Hardware Passkey are bound!
+            base_now += 30
             _, _, ob = await asgi_req(srv, "POST", "/account/passkeys/register/options", headers=auth_hdrs)
             pk_priv, pk_cred_id, good_cred = build_hw_attestation_credential(
                 host, origin, json.loads(ob)["challenge"], leaf_key, leaf_der, hw_aaguid, flags=0x41
             )
-            await asgi_req(srv, "POST", "/account/passkeys/register/verify",
-                           json_body={"credential": good_cred, "name": "YubiKey 5", "password": "Correct-Horse-Battery-99!"}, headers=auth_hdrs)
+            st_rb, _, b_rb = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
+                                            json_body={"credential": good_cred, "name": "YubiKey 5", "password": "Correct-Horse-Battery-99!",
+                                                       "totp_code": totp_at(totp_secret, int(base_now // 30))}, headers=auth_hdrs)
+            assert st_rb == 201, b_rb
             await asgi_req(srv, "PATCH", "/account/passkey-policy",
                            json_body={"passkey_replace_allow": True}, headers=auth_hdrs)
             print("ok  hardware passkey attestation (rejects software/synced/untrusted, touch-only no PIN, greyed-out switch invariant)")
@@ -665,6 +683,7 @@ async def test_auth_social_passkey_and_quota():
             os.environ.pop("ANDROID_CERT_SHA256", None)
 
             dev_hdr = [("authorization", f"Bearer {pair1['device_token']}")]
+            base_now += 30  # fresh TOTP step for the registration below (BE-09)
             st_ro, _, b_ro = await asgi_req(srv, "POST", "/api/app/passkey/register-options", headers=dev_hdr)
             assert st_ro == 200
             app_pk_priv, app_pk_cid, app_cred = build_hw_attestation_credential(
@@ -692,7 +711,8 @@ async def test_auth_social_passkey_and_quota():
             st_rv, _, b_rv = await asgi_req(
                 srv, "POST", "/api/app/passkey/register-verify",
                 json_body={"credential": app_cred, "name": "Android NFC YubiKey", "step_up_assertion": add_pk_stepup,
-                           "password": "Correct-Horse-Battery-99!"},
+                           "password": "Correct-Horse-Battery-99!",
+                           "totp_code": totp_at(totp_secret, int(base_now // 30))},
                 headers=dev_hdr,
             )
             assert st_rv == 201 and json.loads(b_rv)["passkey_count"] == 2, b_rv
@@ -1669,9 +1689,10 @@ async def test_run5_security_audit_fixes():
         pk_priv, pk_cid, good_cred = build_hw_attestation_credential(
             host, origin, json.loads(ob)["challenge"], leaf_key, leaf_der, hw_aaguid, flags=0x41
         )
-        st, _, _ = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
-                                  json_body={"credential": good_cred, "name": "R5 Key", "password": "Run5-Strong-Password!99"}, headers=auth_hdrs)
-        assert st == 201
+        st, _, b_r5pk = await asgi_req(srv, "POST", "/account/passkeys/register/verify",
+                                       json_body={"credential": good_cred, "name": "R5 Key", "password": "Run5-Strong-Password!99",
+                                                  "totp_code": totp_at(t_sec, int(time.time() // 30) + 1)}, headers=auth_hdrs)
+        assert st == 201, b_r5pk
 
         # Wait or bump last_totp_step back so current TOTP code is valid for disable_totp
         auth._conn.execute("UPDATE users SET last_totp_step = -1 WHERE id = ?", (uid,))
@@ -1740,7 +1761,8 @@ async def test_run5_security_audit_fixes():
         # H-9: call_user_phone rejects paused & e2ee_only devices (except approve_client)
         from multi_relay import ConnectedDevice
         rt = srv._runtime(uid)
-        rt.devices["dev_h9"] = ConnectedDevice(user_id=uid, device_id="dev_h9", device_name="H9 Phone", ws=None, paused=True)
+        rt.devices["dev_h9"] = ConnectedDevice(user_id=uid, device_id="dev_h9", device_name="H9 Phone", ws=None, paused=True,
+                                               hello_seen=True)
         tok = srv._ctx_user.set({"user_id": uid, "caller": "test"})
         try:
             try:

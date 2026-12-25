@@ -26,7 +26,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from mailer import clean_header
 from mcp_defenses import (
     DIRECTORY_EXCLUDED_TOOLS,
-    HIGH_RISK_TOOLS,
+    is_high_risk_tool_call,
     TOOL_ANNOTATIONS,
     UI_MUTATING_TOOLS,
     enforce_argument_firewall,
@@ -43,6 +43,7 @@ log = logging.getLogger("uvicorn.error")
 
 SESSION_COOKIE = "__Host-pmcp_sess"
 SOCIAL_STATE_COOKIE = "__Host-pmcp_social_state"
+PHONE_INITIALIZING_MSG = "Phone is still initializing its session; try again in a moment. / 手機正在初始化連線狀態，請稍後再試"
 
 
 @dataclasses.dataclass
@@ -221,6 +222,14 @@ class MultiRelayServer:
                 out[uid] = merged
         return out
 
+    @staticmethod
+    def _token_deadline(summary: dict, token_sha256: str) -> int:
+        """Expiry (0 = permanent) of one static MCP token as listed in an account summary."""
+        for tok in summary.get("client_tokens") or []:
+            if tok.get("sha256") == token_sha256:
+                return int(tok.get("expires_at") or 0)
+        return 0
+
     def kick_e2ee(self, user_id: str, caller: str | None = None) -> None:
         rt = self.users.get(user_id)
         if not rt:
@@ -236,6 +245,16 @@ class MultiRelayServer:
             except RuntimeError:
                 pass
 
+    def _purge_oauth_state(self, user_id: str) -> None:
+        """Drops the user's pending /authorize requests and not-yet-redeemed authorization codes. A request
+        that is still waiting for the phone is marked `revoked` first, so a late answer cannot finalize it."""
+        for rid in [k for k, r in self._oauth_reqs.items() if r.get("user_id") == user_id]:
+            entry = self._oauth_reqs.pop(rid, None)
+            if entry is not None and entry.get("outcome") is None:
+                entry["outcome"] = "revoked"
+        for code in [k for k, c in self._oauth_codes.items() if c.get("user_id") == user_id]:
+            self._oauth_codes.pop(code, None)
+
     def kick_user(self, user_id: str, device_id: str | None = None) -> None:
         try:
             self._loop = asyncio.get_running_loop()
@@ -244,6 +263,10 @@ class MultiRelayServer:
             if loop is not None and loop.is_running():
                 loop.call_soon_threadsafe(self.kick_user, user_id, device_id)
             return
+        if not device_id:
+            # BE-09: a whole-account revocation (password change / reset, sign-out-everywhere, deletion) also
+            # voids authorizations still in flight, even when no phone or proxy is connected right now.
+            self._purge_oauth_state(user_id)
         rt = self.users.get(user_id)
         if not rt:
             return
@@ -475,6 +498,9 @@ class MultiRelayServer:
                         )
                     self._schedule_e2ee_devices_broadcast(uid)
                     continue
+                if not conn.hello_seen:
+                    # BE-03: events and results are only accepted once `hello` declared the phone's posture.
+                    continue
                 if mtype == "e2ee_event":
                     if conn.paused or not conn.read_enabled:
                         continue
@@ -648,16 +674,9 @@ class MultiRelayServer:
             resolved = self.auth.resolve_mcp_bearer(hdr, self._phone_hashes_by_user()) if hdr else None
             expected_slug = ws.path_params.get("slug") if hasattr(ws, "path_params") else None
             if resolved is None:
-                # Phone-generated pmcp_ tokens can only be verified once the phone connects and sends `hello`.
-                # If this slug's owner has 0 connected phones, return 503 (transient) instead of fatal 401
-                # so local_proxy.py backs off and retries until the phone comes online.
-                if expected_slug and hdr.lower().startswith("bearer pmcp_"):
-                    u_slug = self.auth.user_by_slug(str(expected_slug))
-                    if u_slug is not None:
-                        rt_slug = self.users.get(u_slug["id"])
-                        if not rt_slug or not rt_slug.devices or not all(d.hello_seen for d in rt_slug.devices.values()):
-                            await self._reject_ws_status(ws, 503, "phone_offline", 4403)
-                            return
+                # BE-23: every authentication failure gets the same 401. Answering "503 phone_offline" for an
+                # unverified pmcp_-shaped bearer told anyone whether a slug exists and whether its owner's
+                # phone is online right now, without holding any credential.
                 await self._reject_ws_unauth(ws)
                 return
             if expected_slug is not None:
@@ -732,6 +751,13 @@ class MultiRelayServer:
             except Exception as e:
                 await self._safe_ws_send(ws, json.dumps({
                     "type": "e2ee_err", "id": client_req_id, "error": str(e),
+                }, ensure_ascii=False))
+                return
+
+            if not conn.hello_seen:
+                # BE-03: no envelope is forwarded before the phone's first `hello` declared its posture.
+                await self._safe_ws_send(ws, json.dumps({
+                    "type": "e2ee_err", "id": client_req_id, "error": PHONE_INITIALIZING_MSG,
                 }, ensure_ascii=False))
                 return
 
@@ -963,7 +989,7 @@ class MultiRelayServer:
         if tool != "approve_client":
             self._charge_daily_call(rt)
 
-        if tool in HIGH_RISK_TOOLS:
+        if is_high_risk_tool_call(tool, args):
             while rt.risky_calls and now - rt.risky_calls[0] > 60.0:
                 rt.risky_calls.popleft()
             if len(rt.risky_calls) >= 10:
@@ -983,6 +1009,10 @@ class MultiRelayServer:
         rt = self._runtime(uid)
         clean_args = self._enforce_mcp_defenses(rt, tool, args or {})
         conn = self._select_device(rt, device)
+        if not conn.hello_seen:
+            # BE-03: until the phone's first `hello` frame the relay does not know whether it is paused or
+            # E2EE-only, so nothing is sent to it (fail closed) rather than assuming the permissive defaults.
+            raise RuntimeError(PHONE_INITIALIZING_MSG)
         if tool != "approve_client":
             if conn.paused:
                 raise RuntimeError("The phone is paused: every remote action is refused until the owner resumes it. / 手機已暫停 AI 存取")
@@ -1238,12 +1268,17 @@ class MultiRelayServer:
             rt = self._runtime(ctx["user_id"])
             if not rt.devices:
                 raise RuntimeError(self._offline_phone_message(ctx["user_id"]))
-            if all(d.paused for d in rt.devices.values()):
+            # BE-03: a phone's posture (paused / read / E2EE-only) is unknown until its first `hello` frame, so
+            # only initialized phones count; one that has not said hello is never treated as readable.
+            ready = [d for d in rt.devices.values() if d.hello_seen]
+            if not ready:
+                raise RuntimeError(PHONE_INITIALIZING_MSG)
+            if all(d.paused for d in ready):
                 raise RuntimeError("The phone is paused: every remote action is refused until the owner resumes it. / 手機端已暫停所有動作")
-            if all(d.e2ee_only for d in rt.devices.values()):
+            if all(d.e2ee_only for d in ready):
                 raise RuntimeError("This phone accepts end-to-end encrypted requests only (E2EE Only). Connect through the local E2EE proxy (local_proxy.py). / 手機已啟用「僅允許端對端加密」，拒絕明文請求")
-            if all(d.paused or not d.read_enabled for d in rt.devices.values()):
-                if any(not d.paused and d.read_mode == "ask" for d in rt.devices.values()):
+            if all(d.paused or not d.read_enabled for d in ready):
+                if any(not d.paused and d.read_mode == "ask" for d in ready):
                     raise RuntimeError(
                         "手機端將「read」權限設為「事先詢問」，因此不自動背景推送通知；請改用 list_notifications 或將「讀取」改為「一律允許」"
                     )
@@ -1261,7 +1296,9 @@ class MultiRelayServer:
             rt.event_waiters += 1
             try:
                 while True:
-                    if not rt.devices or all(d.paused or not d.read_enabled or d.e2ee_only for d in rt.devices.values()):
+                    if not rt.devices or all(
+                        not d.hello_seen or d.paused or not d.read_enabled or d.e2ee_only for d in rt.devices.values()
+                    ):
                         raise RuntimeError("The phone disconnected or reading was turned off. / 手機連線中斷或讀取權限已關閉")
                     eff_since = 0 if since_seq > rt.event_seq else since_seq
                     new = [e for e in rt.events if e["seq"] > eff_since]
@@ -1300,10 +1337,21 @@ class MultiRelayServer:
             peer_ip = ipaddress.ip_address(peer)
             if peer_ip.is_loopback or any(peer_ip in net for net in cls._trusted_proxy_nets()):
                 # REAL_IP_HEADER: the header the trusted proxy sets to the client address. X-Real-IP for
-                # Caddy/Nginx; CF-Connecting-IP behind a Cloudflare Tunnel (cloudflared passes client
-                # headers through, so X-Real-IP is unset there and every client would share one bucket).
-                want = (os.environ.get("REAL_IP_HEADER", "x-real-ip").strip().lower() or "x-real-ip").encode("latin-1")
-                for k, v in (scope.get("headers") or []):
+                # Caddy/Nginx; CF-Connecting-IP behind a Cloudflare Tunnel (cloudflared does not set
+                # X-Real-IP, so there it is absent or client-supplied and must not be trusted).
+                # BE-22: when the operator did not set REAL_IP_HEADER, a request that carries Cloudflare's
+                # CF-Ray is taken to have come through Cloudflare and CF-Connecting-IP is used. An explicit
+                # REAL_IP_HEADER always wins; set it whenever the proxy in front is not Cloudflare, because
+                # only Cloudflare overwrites the CF-* headers a client sends.
+                headers = scope.get("headers") or []
+                explicit = os.environ.get("REAL_IP_HEADER", "").strip().lower()
+                if explicit:
+                    want = explicit.encode("latin-1")
+                elif any(k.lower() == b"cf-ray" for k, _ in headers):
+                    want = b"cf-connecting-ip"
+                else:
+                    want = b"x-real-ip"
+                for k, v in headers:
                     if k.lower() == want:
                         cand = v.decode("latin-1").strip()
                         cand = cand[7:] if cand.startswith("::ffff:") else cand
@@ -1889,6 +1937,7 @@ class MultiRelayServer:
             '<div class="actions"><button id="btn-bind-pk" class="sm" type="button">綁定硬體 Passkey</button></div>'
             '<form id="bind-pk-form" class="subform" hidden>'
             '<input id="pk-pw" type="password" placeholder="目前密碼（綁定新硬體金鑰須驗證）" required autocomplete="current-password">'
+            '<input id="pk-totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="TOTP 驗證碼（未綁定留空）">'
             '<div class="actions"><button type="submit" class="sm">觸碰硬體金鑰並綁定</button></div></form>'
             '<hr class="divider">'
             '<p id="a-totp-info" class="muted"></p>'
@@ -2093,9 +2142,9 @@ class MultiRelayServer:
             "const pk=Object.assign({},opts,{challenge:b64uToBuf(opts.challenge),user:Object.assign({},opts.user,{id:b64uToBuf(opts.user.id)}),"
             "excludeCredentials:(opts.excludeCredentials||[]).map(c=>Object.assign({},c,{id:b64uToBuf(c.id)}))});"
             "const c=await navigator.credentials.create({publicKey:pk});"
-            "const res=await api('POST','/account/passkeys/register/verify',{name:'Hardware Key',password:PK_PW,step_up_assertion,credential:{id:c.id,type:c.type,"
+            "const res=await api('POST','/account/passkeys/register/verify',{name:'Hardware Key',password:PK_PW,totp_code:$('pk-totp').value,step_up_assertion,credential:{id:c.id,type:c.type,"
             "response:{clientDataJSON:bufToB64u(c.response.clientDataJSON),attestationObject:bufToB64u(c.response.attestationObject)}}});"
-            "$('pk-pw').value='';$('bind-pk-form').hidden=true;renderAccount(res);msg('已綁定實體硬體 Passkey！');}catch(e){msg(e.message||'綁定失敗');}});"
+            "$('pk-pw').value='';$('pk-totp').value='';$('bind-pk-form').hidden=true;renderAccount(res);msg('已綁定實體硬體 Passkey！');}catch(e){msg(e.message||'綁定失敗');}});"
             "$('btn-sub-refresh').addEventListener('click',async()=>{try{renderAccount(await api('GET','/account'));msg('已更新訂閱狀態');}catch(e){msg(e.message);}});"
             "boot();"
         )
@@ -2362,6 +2411,7 @@ class MultiRelayServer:
                     user["id"], body.get("credential") or {}, name=str(body.get("name", "Hardware Key")),
                     step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"),
                     password=str(body.get("password", "")), ip=ip,
+                    totp_code=str(body.get("totp_code", "")),
                 )
                 return await self._json(send, 201, summary, scope)
 
@@ -2449,6 +2499,10 @@ class MultiRelayServer:
                 sha = unquote(path.removeprefix("/account/tokens/").strip())
                 body = await self._read_json(receive) or {}
                 summary = self.auth.extend_mcp_client_token(user["id"], sha, ttl_days=body.get("ttl_days", 0), ip=ip)
+                # BE-24: a live /e2ee socket keeps the deadline it was opened with, so a new finite expiry closes
+                # the token's sockets; the proxy reconnects at once and is then held to the new deadline.
+                if self._token_deadline(summary, sha) > 0:
+                    self.kick_e2ee(user["id"], caller=f"token:{sha[:8]}")
                 return await self._json(send, 200, summary, scope)
 
             if path.startswith("/account/tokens/") and method == "DELETE":
@@ -2498,7 +2552,8 @@ class MultiRelayServer:
                 summary = self.auth.update_mcp_link(
                     user["id"], ttl_days=body.get("ttl_days", 0), rotate=rotate, ip=ip
                 )
-                if rotate:
+                # BE-24: besides rotation, a new finite link expiry must also reach sockets that are already open.
+                if rotate or int(summary.get("mcp_url_expires_at") or 0) > 0:
                     self.kick_e2ee(user["id"])
                 return await self._json(send, 200, summary, scope)
 
@@ -2676,6 +2731,7 @@ class MultiRelayServer:
                     uid, body.get("credential") or {}, name=str(body.get("name", "Hardware Key")),
                     step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"),
                     password=str(body.get("password", "")), ip=ip,
+                    totp_code=str(body.get("totp_code", "")),
                 )
                 return await self._json(send, 201, summary, scope)
 
@@ -2743,7 +2799,9 @@ class MultiRelayServer:
             if path.startswith("/api/app/tokens/") and method == "POST":
                 sha = unquote(path.removeprefix("/api/app/tokens/").strip())
                 body = await self._read_json(receive) or {}
-                self.auth.extend_mcp_client_token(uid, sha, ttl_days=body.get("ttl_days", 0), ip=ip)
+                tok_summary = self.auth.extend_mcp_client_token(uid, sha, ttl_days=body.get("ttl_days", 0), ip=ip)
+                if self._token_deadline(tok_summary, sha) > 0:  # BE-24, as on /account/tokens/<sha>
+                    self.kick_e2ee(uid, caller=f"token:{sha[:8]}")
                 return await self._json(send, 200, self.auth.account_summary(uid, current_device_id=dev_id), scope)
 
             if path.startswith("/api/app/tokens/") and method == "DELETE":
@@ -2782,7 +2840,7 @@ class MultiRelayServer:
                 summary = self.auth.update_mcp_link(
                     uid, ttl_days=body.get("ttl_days", 0), rotate=rotate, ip=ip
                 )
-                if rotate:
+                if rotate or int(summary.get("mcp_url_expires_at") or 0) > 0:  # BE-24, as on /account/mcp-link
                     self.kick_e2ee(uid)
                 return await self._json(send, 200, summary, scope)
 
@@ -3016,6 +3074,8 @@ class MultiRelayServer:
             finally:
                 self._ctx_user.reset(ctx_tok)
 
+            if req_entry["outcome"] is not None:
+                return  # voided while waiting (BE-09: the account was revoked and this request purged)
             if answer == "allowed":
                 try:
                     self._finalize_oauth_approval(req_entry, ttl_days=ttl_days)

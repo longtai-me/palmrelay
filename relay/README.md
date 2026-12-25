@@ -13,7 +13,7 @@ No Cloudflare Tunnel required — phones connect outbound over `wss://`, and AI 
 - **Self-host friendly**: All limits (`FREE_MAX_DEVICES`, `FREE_MAX_AI_GRANTS`, `DEVICE_SWITCH_COOLDOWN_SECONDS`, `DAILY_TOOL_CALLS`, `IMAGE_MAX_WIDTH`, `FILE_MAX_BYTES`) are configurable in `.env` (set `0` to disable a cap; see `.env.example` for current defaults). Unlike the official relay's tiered plans, a self-hosted relay has no paid plans: you own your limits and local notification history works without a subscription, while official paid-only features (background virtual screen, short-lived AI grants under 1 month, and extra MCP links) are not included.
 - **Web console**: Manage your account, tokens, passkeys, and connected phones at `https://<PUBLIC_HOST>/console`.
 - **Hardware Passkey roots**: To bind hardware FIDO2 keys, configure `WEBAUTHN_TRUSTED_ROOTS_FILE` (for example pointing to `fido-roots.pem`) and, if registering from the Android app, set `ANDROID_CERT_SHA256` to your APK signing certificate SHA-256 fingerprint.
-- **Official vs. open-source relay**: to keep the open-source relay simple to run, it can differ from the official relay in a few details (for example, the official relay runs on Cloudflare Workers, hashes passwords with PBKDF2-SHA256 instead of scrypt, and also has a daily data allowance). We keep the features and protections of the two as close as we can.
+- **Official vs. open-source relay**: to keep the open-source relay simple to run, it can differ from the official relay in a few details (for example, the official relay runs on Cloudflare Workers, hashes passwords with Argon2id instead of scrypt, and also has a daily data allowance). We keep the features and protections of the two as close as we can.
 - **Same tools as the official relay**: Every tool result names the phone that ran it (`_device`), so an AI driving several phones knows which one it used. The official Android APK verifies in-app updates only against `palmrelay.org` (or GitHub Releases as fallback) and ignores self-hosted `/api/app/version` endpoints.
 
 ## Quick Start (Docker Compose)
@@ -29,7 +29,9 @@ docker compose up -d --build
 
 4. Point the PalmRelay Android app at `https://<PUBLIC_HOST>` (see below), register your account, and copy your personal MCP URL (`/u/<slug>/mcp`) into Claude / ChatGPT / Cursor.
 
-The reverse proxy must overwrite `X-Real-IP` with the client address. With Docker, the proxy reaches the container through the bridge network, so keep `172.16.0.0/12` in `TRUSTED_PROXY_IPS` (see `.env.example`); otherwise every client shares one rate-limit bucket. Behind a Cloudflare Tunnel (`cloudflared`), set `REAL_IP_HEADER=CF-Connecting-IP` instead, since cloudflared does not set `X-Real-IP`.
+The reverse proxy must overwrite `X-Real-IP` with the client address. With Docker, the proxy reaches the container through the bridge network, so keep `172.16.0.0/12` in `TRUSTED_PROXY_IPS` (see `.env.example`); otherwise every client shares one rate-limit bucket. Behind a Cloudflare Tunnel (`cloudflared`), set `REAL_IP_HEADER=CF-Connecting-IP` instead, since cloudflared does not set `X-Real-IP`. If `REAL_IP_HEADER` is left empty, the relay uses `CF-Connecting-IP` for requests that carry `CF-Ray` and `X-Real-IP` otherwise; keep it set explicitly (as `.env.example` does) whenever the proxy in front is not Cloudflare, because only Cloudflare overwrites client-sent `CF-*` headers.
+
+The built-in OAuth server only redirects to known AI clients (Claude, ChatGPT, Gemini, Grok, Cursor, VS Code, Glama) and to loopback addresses. To authorize another https client, list its exact hostname in `OAUTH_EXTRA_REDIRECT_HOSTS` (comma-separated).
 
 ### Point the app at your relay
 

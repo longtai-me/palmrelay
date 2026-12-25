@@ -14,7 +14,7 @@ Revoking a login in the app, or changing PHONE_TOKEN, cuts that client off at on
 
 Only the Python standard library is used here.
 """
-import asyncio, base64, collections, hashlib, hmac, html, ipaddress, json, logging, re, secrets, time
+import asyncio, base64, collections, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 log = logging.getLogger("uvicorn.error")
@@ -26,14 +26,19 @@ REQUEST_TTL = 300          # seconds a finished login request stays readable by 
 PROMPT_WINDOW = 600        # at most PROMPT_MAX phone prompts per PROMPT_WINDOW seconds
 PROMPT_MAX = 6
 SCOPE = "phone"
-BAD_SCHEMES = {
-    "javascript", "data", "vbscript", "file", "about", "blob", "http", "ws", "wss",
-    "ftp", "ftps", "intent", "smb", "cifs", "afp", "nfs", "ssh", "sftp", "scp", "telnet",
-    "ldap", "ldaps", "mailto", "tel", "sms", "smsto", "mms", "mmsto", "content",
-    "android-app", "chrome", "chrome-extension", "moz-extension", "edge", "view-source",
-    "filesystem", "jar", "webcal", "feed",
-}
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+# Where an authorization code may be sent (BE-06): a strict allowlist, the same one the hosted PalmRelay service
+# uses, instead of "any https site or any custom scheme". A code only ever goes to a known AI client, to a program on
+# this computer, or to a host the operator added on purpose in OAUTH_EXTRA_REDIRECT_HOSTS.
+ALLOWED_REDIRECT_HOSTS = frozenset({
+    "claude.ai", "claude.com", "chatgpt.com", "chat.openai.com", "gemini.google.com", "grok.com",
+    "cursor.sh", "vscode.dev", "insiders.vscode.dev", "glama.ai",
+})
+ALLOWED_REDIRECT_HOST_SUFFIXES = (".claude.ai", ".openai.com")
+ALLOWED_NATIVE_SCHEMES = frozenset({"cursor", "vscode"})   # desktop clients' own callback schemes
+EXTRA_REDIRECT_HOSTS_ENV = "OAUTH_EXTRA_REDIRECT_HOSTS"    # comma-separated https hostnames, exact match
+_HOSTNAME_RE = re.compile(r"(?=.{1,253}\Z)[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)*")
+_NATIVE_AUTHORITY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-]{0,127}")
 DEFAULT_ORIGINS = ("https://claude.ai", "https://chatgpt.com", "https://gemini.google.com", "https://grok.com")
 SEC_HEADERS = (
     (b"cache-control", b"no-store, private"),
@@ -54,25 +59,39 @@ def _unb64(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
+def _extra_redirect_hosts() -> frozenset[str]:
+    """Hostnames the operator allows on top of the built-in list (read on every call, so no restart quirks)."""
+    raw = os.environ.get(EXTRA_REDIRECT_HOSTS_ENV, "")
+    return frozenset(h for h in (p.strip().lower() for p in raw.split(",")) if _HOSTNAME_RE.fullmatch(h))
+
+
 def redirect_ok(uri: str) -> bool:
-    """https anywhere, http only to this computer (CLI clients), or an app's own scheme."""
-    if (not uri or len(uri) > 400 or "\\" in uri
+    """An allowlisted AI client over https, http only to this computer (CLI clients), or a desktop client's own
+    cursor:// / vscode:// scheme. Everything else is refused, so a client that registers itself cannot have a
+    login's authorization code delivered to a site or app of its choosing."""
+    if (not isinstance(uri, str) or not uri or len(uri) > 400 or "\\" in uri
             or any(c.isspace() or ord(c) < 32 or ord(c) > 126 for c in uri)):
         return False
     try:
         u = urlsplit(uri)
+        _ = u.port  # a malformed port raises ValueError
     except ValueError:
         return False
     if u.fragment or "@" in u.netloc or u.username is not None or u.password is not None:
         return False
+    host = (u.hostname or "").lower()
     if u.scheme == "https":
-        host = u.hostname or ""
-        return bool(host) and ".." not in host and not host.startswith(".") and not host.endswith(".")
+        return bool(_HOSTNAME_RE.fullmatch(host)) and (
+            host in ALLOWED_REDIRECT_HOSTS
+            or host.endswith(ALLOWED_REDIRECT_HOST_SUFFIXES)
+            or host in _extra_redirect_hosts()
+        )
     if u.scheme == "http":
-        return u.hostname in LOOPBACK
-    return (bool(re.fullmatch(r"[a-z][a-z0-9+.\-]*", u.scheme))
-            and u.scheme not in BAD_SCHEMES
-            and bool(u.netloc or u.path))
+        return host in LOOPBACK
+    if u.scheme in ALLOWED_NATIVE_SCHEMES:
+        # e.g. cursor://anysphere.cursor-mcp/oauth/callback: `scheme://authority/...` with a plain authority.
+        return uri.startswith(f"{u.scheme}://") and bool(_NATIVE_AUTHORITY_RE.fullmatch(u.netloc))
+    return False
 
 
 def _single_params(raw_qs: str) -> dict[str, str] | None:
