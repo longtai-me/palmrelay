@@ -454,3 +454,56 @@ class Mailer:
             base_url=self.base_url,
         )
         return await self.send(to_addr, subject, body, kind="account_deleted", html_body=html_body)
+
+    async def send_security_factor_notification(
+        self, to_addr: str, factor: str, ip: str = "", action: str = "added"
+    ) -> SentEmail:
+        now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        safe_ip = clean_header(ip or "unknown", 64)
+        safe_factor = clean_header(factor, 80)
+        is_removed = action == "removed"
+        if is_removed:
+            subject = f"[PalmRelay] 帳號安全設定已移除或關閉：{safe_factor}（{self.public_host}）"
+            body = (
+                f"你的 PalmRelay 帳號（{self.base_url}）於 {now_iso}（來源 IP：{safe_ip}）移除或關閉了安全設定：{safe_factor}。\n\n"
+                f"若這不是你本人操作，請立即登入 {self.base_url}/console 變更密碼、重新啟用安全驗證並撤銷所有裝置與 AI 授權。"
+            )
+            content_html = (
+                '<p style="margin:0 0 14px;font-size:15px;line-height:1.7;color:#344a48;">'
+                f'你的帳號於 <strong>{html.escape(now_iso)}</strong>（來源 IP：<code>{html.escape(safe_ip)}</code>）'
+                f'移除或關閉了安全設定：<strong>{html.escape(safe_factor)}</strong>。</p>'
+                '<div style="margin:0 0 16px;padding:14px 16px;background-color:#fef2f2;border:1px solid #fecaca;border-radius:12px;'
+                'font-size:14px;line-height:1.65;color:#7f1d1d;">'
+                '若這不是你本人操作，請立即變更密碼、重新啟用安全驗證，並撤銷所有裝置與 AI 授權。</div>'
+            )
+            title = "安全驗證設定已變更"
+            preheader = f"你的 PalmRelay 帳號已移除或關閉 {safe_factor}"
+            accent, accent_bg, kind = "#b91c1c", "#fee2e2", "security_factor_removed"
+        else:
+            subject = f"[PalmRelay] 帳號已新增登入驗證因子：{safe_factor}（{self.public_host}）"
+            body = (
+                f"你的 PalmRelay 帳號（{self.base_url}）於 {now_iso}（來源 IP：{safe_ip}）新增了登入驗證因子：{safe_factor}。\n\n"
+                f"若這不是你本人操作，代表你的密碼或登入狀態可能已外洩，請立即變更密碼並檢查帳號頁的裝置、AI 授權與 Passkey 清單。"
+            )
+            content_html = (
+                '<p style="margin:0 0 14px;font-size:15px;line-height:1.7;color:#344a48;">'
+                f'你的帳號於 <strong>{html.escape(now_iso)}</strong>（來源 IP：<code>{html.escape(safe_ip)}</code>）'
+                f'新增了登入驗證因子：<strong>{html.escape(safe_factor)}</strong>。</p>'
+                '<div style="margin:0 0 16px;padding:14px 16px;background-color:#fff7ed;border:1px solid #fed7aa;border-radius:12px;'
+                'font-size:14px;line-height:1.65;color:#7c3a12;">'
+                '若這不是你本人操作，請立即變更密碼，並檢查帳號頁的裝置、AI 授權與 Passkey 清單。</div>'
+            )
+            title = "已新增登入驗證因子"
+            preheader = f"你的 PalmRelay 帳號新增了 {safe_factor}"
+            accent, accent_bg, kind = "#c2410c", "#ffedd5", "security_factor_added"
+        html_body = _render_email_html(
+            title=title,
+            preheader=preheader,
+            eyebrow="帳號安全",
+            accent=accent,
+            accent_bg=accent_bg,
+            content_html=content_html,
+            public_host=self.public_host,
+            base_url=self.base_url,
+        )
+        return await self.send(to_addr, subject, body, kind=kind, html_body=html_body)

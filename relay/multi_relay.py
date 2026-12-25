@@ -1419,6 +1419,14 @@ class MultiRelayServer:
         await self._send(send, status, json.dumps(obj, ensure_ascii=False).encode("utf-8"),
                          b"application/json; charset=utf-8", [*cors, *extra])
 
+    async def _notify_security_factor_safe(self, email: str, factor: str, ip: str, action: str = "added") -> None:
+        if not email:
+            return
+        try:
+            await self.auth.mailer.send_security_factor_notification(email, factor, ip=ip, action=action)
+        except Exception:
+            pass
+
     async def _serve_site_file(self, send, rel_path: str, ctype: bytes, method: str = "GET", cache_ctl: bytes = b"no-store") -> bool:
         site_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
         full_path = os.path.join(site_dir, rel_path)
@@ -2369,28 +2377,25 @@ class MultiRelayServer:
                 if not user:
                     return await self._json(send, 401, {"error": "unauthorized"}, scope)
                 body = await self._read_json(receive) or {}
-                return await self._json(
-                    send, 200,
-                    await asyncio.to_thread(
-                        self.auth.verify_totp_setup, user["id"], str(body.get("totp_code", "")),
-                        str(body.get("password", "")), ip, body.get("passkey_assertion"),
-                    ), scope
+                summary = await asyncio.to_thread(
+                    self.auth.verify_totp_setup, user["id"], str(body.get("totp_code", "")),
+                    str(body.get("password", "")), ip, body.get("passkey_assertion"),
                 )
+                await self._notify_security_factor_safe(summary.get("email", ""), "軟體金鑰（TOTP）", ip, "added")
+                return await self._json(send, 200, summary, scope)
 
             if path == "/account/totp/disable" and method == "POST":
                 user = self._require_web_user(scope, check_csrf=True)
                 if not user:
                     return await self._json(send, 401, {"error": "unauthorized"}, scope)
                 body = await self._read_json(receive) or {}
-                return await self._json(
-                    send, 200,
-                    await asyncio.to_thread(
-                        self.auth.disable_totp,
-                        user["id"], str(body.get("password", "")), str(body.get("totp_code", "")),
-                        body.get("passkey_assertion"), ip,
-                    ),
-                    scope,
+                summary = await asyncio.to_thread(
+                    self.auth.disable_totp,
+                    user["id"], str(body.get("password", "")), str(body.get("totp_code", "")),
+                    body.get("passkey_assertion"), ip,
                 )
+                await self._notify_security_factor_safe(summary.get("email", ""), "軟體金鑰（TOTP）", ip, "removed")
+                return await self._json(send, 200, summary, scope)
 
             if path == "/account/passkeys/register/options" and method == "POST":
                 user = self._require_web_user(scope, check_csrf=True)
@@ -2405,13 +2410,15 @@ class MultiRelayServer:
                 body = await self._read_json(receive)
                 if not body:
                     return await self._json(send, 400, {"error": "invalid_json"}, scope)
+                pk_name = str(body.get("name", "Hardware Key"))
                 summary = await asyncio.to_thread(
                     self.auth.complete_passkey_registration,
-                    user["id"], body.get("credential") or {}, name=str(body.get("name", "Hardware Key")),
+                    user["id"], body.get("credential") or {}, name=pk_name,
                     step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"),
                     password=str(body.get("password", "")), ip=ip,
                     totp_code=str(body.get("totp_code", "")),
                 )
+                await self._notify_security_factor_safe(summary.get("email", ""), f"硬體 Passkey（{pk_name}）", ip, "added")
                 return await self._json(send, 201, summary, scope)
 
             if path == "/account/stepup/options" and method == "POST":
@@ -2433,13 +2440,11 @@ class MultiRelayServer:
                     return await self._json(send, 401, {"error": "unauthorized"}, scope)
                 cred_id = path.removeprefix("/account/passkeys/").strip()
                 body = await self._read_json(receive) or {}
-                return await self._json(
-                    send, 200,
-                    self.auth.delete_passkey(
-                        user["id"], cred_id, passkey_assertion=body.get("passkey_assertion"), ip=ip
-                    ),
-                    scope,
+                summary = self.auth.delete_passkey(
+                    user["id"], cred_id, passkey_assertion=body.get("passkey_assertion"), ip=ip
                 )
+                await self._notify_security_factor_safe(summary.get("email", ""), "硬體 Passkey", ip, "removed")
+                return await self._json(send, 200, summary, scope)
 
             if path == "/account/passkey-policy" and method == "PATCH":
                 user = self._require_web_user(scope, check_csrf=True)
@@ -2675,25 +2680,22 @@ class MultiRelayServer:
 
             if path == "/api/app/totp/verify" and method == "POST":
                 body = await self._read_json(receive) or {}
-                return await self._json(
-                    send, 200,
-                    await asyncio.to_thread(
-                        self.auth.verify_totp_setup, uid, str(body.get("totp_code", "")),
-                        str(body.get("password", "")), ip, body.get("passkey_assertion"),
-                    ), scope
+                summary = await asyncio.to_thread(
+                    self.auth.verify_totp_setup, uid, str(body.get("totp_code", "")),
+                    str(body.get("password", "")), ip, body.get("passkey_assertion"),
                 )
+                await self._notify_security_factor_safe(summary.get("email", ""), "軟體金鑰（TOTP）", ip, "added")
+                return await self._json(send, 200, summary, scope)
 
             if path == "/api/app/totp/disable" and method == "POST":
                 body = await self._read_json(receive) or {}
-                return await self._json(
-                    send, 200,
-                    await asyncio.to_thread(
-                        self.auth.disable_totp,
-                        uid, str(body.get("password", "")), str(body.get("totp_code", "")),
-                        body.get("passkey_assertion"), ip,
-                    ),
-                    scope,
+                summary = await asyncio.to_thread(
+                    self.auth.disable_totp,
+                    uid, str(body.get("password", "")), str(body.get("totp_code", "")),
+                    body.get("passkey_assertion"), ip,
                 )
+                await self._notify_security_factor_safe(summary.get("email", ""), "軟體金鑰（TOTP）", ip, "removed")
+                return await self._json(send, 200, summary, scope)
 
             if path == "/api/app/device" and method == "PATCH":
                 body = await self._read_json(receive)
@@ -2725,23 +2727,23 @@ class MultiRelayServer:
 
             if path == "/api/app/passkey/register-verify" and method == "POST":
                 body = await self._read_json(receive) or {}
+                pk_name = str(body.get("name", "Hardware Key"))
                 summary = await asyncio.to_thread(
                     self.auth.complete_passkey_registration,
-                    uid, body.get("credential") or {}, name=str(body.get("name", "Hardware Key")),
+                    uid, body.get("credential") or {}, name=pk_name,
                     step_up_assertion=body.get("passkey_assertion") or body.get("step_up_assertion"),
                     password=str(body.get("password", "")), ip=ip,
                     totp_code=str(body.get("totp_code", "")),
                 )
+                await self._notify_security_factor_safe(summary.get("email", ""), f"硬體 Passkey（{pk_name}）", ip, "added")
                 return await self._json(send, 201, summary, scope)
 
             if path.startswith("/api/app/passkeys/") and method == "DELETE":
                 cid = path.removeprefix("/api/app/passkeys/").strip()
                 body = await self._read_json(receive) or {}
-                return await self._json(
-                    send, 200,
-                    self.auth.delete_passkey(uid, cid, passkey_assertion=body.get("passkey_assertion"), ip=ip),
-                    scope,
-                )
+                summary = self.auth.delete_passkey(uid, cid, passkey_assertion=body.get("passkey_assertion"), ip=ip)
+                await self._notify_security_factor_safe(summary.get("email", ""), "硬體 Passkey", ip, "removed")
+                return await self._json(send, 200, summary, scope)
 
             if path == "/api/app/passkey/confirm-options" and method == "POST":
                 body = await self._read_json(receive) or {}

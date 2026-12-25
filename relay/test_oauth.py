@@ -57,10 +57,20 @@ async def register(redirect="https://claude.ai/api/mcp/auth_callback", name="Tes
 
 
 async def authorize(client_id, redirect, challenge, state="xyz"):
-    st, h, b = await req("GET", "/authorize", urlencode({
+    qs = urlencode({
         "response_type": "code", "client_id": client_id, "redirect_uri": redirect,
-        "code_challenge": challenge, "code_challenge_method": "S256", "state": state}))
-    return st, h, b.decode()
+        "code_challenge": challenge, "code_challenge_method": "S256", "state": state})
+    st, h, b = await req("GET", "/authorize", qs)
+    page = b.decode()
+    if st != 200 or 'name="csrf"' not in page:
+        return st, h, page
+    csrf = page.split('name="csrf" value="', 1)[1].split('"', 1)[0]
+    st2, h2, b2 = await req(
+        "POST", "/authorize", qs,
+        body=urlencode({"csrf": csrf}).encode(),
+        headers=[("cookie", f"pr_oauth_csrf={csrf}"), ("origin", "https://phone.example.com")],
+    )
+    return st2, h2, b2.decode()
 
 
 async def wait_redirect(page):
@@ -285,6 +295,51 @@ async def main():
     assert "test_bkt:127.0.0.1" in o._ip_hits
     assert "test_bkt:not-a-valid-ip; spoofed" not in o._ip_hits
     print("ok  M-11 /oauth/status terminal consumption & X-Real-IP validation")
+
+    # Gemini / Google Account Linking redirect_uri allowlist (/r/ & /a/ path scoped, 6+ URIs) & long state
+    gemini_uris = [
+        "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc123",
+        "https://oauth-redirect.googleusercontent.com/a/user_bound_custom-mcp-abc123",
+        "https://oauth-redirect-sandbox.googleusercontent.com/r/user_bound_custom-mcp-abc123",
+        "https://oauth-redirect-sandbox.googleusercontent.com/a/user_bound_custom-mcp-abc123",
+        "https://oauth-redirect-test.googleusercontent.com/r/user_bound_custom-mcp-abc123",
+        "https://oauth-redirect-test.googleusercontent.com/a/user_bound_custom-mcp-abc123",
+    ]
+    for u in gemini_uris:
+        assert redirect_ok(u), u
+    assert redirect_ok("https://vertexaisearch.cloud.google.com/oauth/callback")
+    assert oauth_mod.redirect_label(gemini_uris[0]) == "oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc123"
+    assert not redirect_ok("https://oauth-redirect.googleusercontent.com/")
+    assert not redirect_ok("https://oauth-redirect.googleusercontent.com/r/")
+    assert not redirect_ok("https://oauth-redirect.googleusercontent.com/a/")
+    assert not redirect_ok("https://oauth-redirect.googleusercontent.com/r/.")
+    assert not redirect_ok("https://oauth-redirect.googleusercontent.com/r/abc?x=1")
+    assert not redirect_ok("https://oauth-redirect.googleusercontent.com:8443/r/abc")
+    assert not redirect_ok("https://oauth-redirect.googleusercontent.com/other/path")
+    assert not redirect_ok("https://oauth-redirect.googleusercontent.com/r/../evil")
+    assert not redirect_ok("https://evil.googleusercontent.com/r/user_bound_custom-mcp-abc123")
+    assert not redirect_ok("http://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc123")
+    assert not redirect_ok("vscode://evil.ext/callback")
+    assert not redirect_ok("cursor://evil.ext/callback")
+    st_g, _, b_g = await req("POST", "/register", body=json.dumps(
+        {"client_name": "Gemini", "redirect_uris": gemini_uris, "token_endpoint_auth_method": "none"}).encode())
+    assert st_g == 201, (st_g, b_g)
+    cid_g = json.loads(b_g)["client_id"]
+    assert o.client(cid_g) is not None and len(o.client(cid_g)["redirects"]) == 6
+    # GET /authorize must be read-only (does not consume prompts or call phone approve)
+    before_asked = len(asked)
+    _, ch_ro = pkce()
+    st_ro, _, b_ro = await req("GET", "/authorize", urlencode({
+        "response_type": "code", "client_id": cid_g, "redirect_uri": gemini_uris[0],
+        "code_challenge": ch_ro, "code_challenge_method": "S256", "state": "ro"}))
+    assert st_ro == 200 and 'name="csrf"' in b_ro.decode() and len(asked) == before_asked
+    # Cross-site POST without CSRF rejected (403)
+    st_csrf, _, _ = await req("POST", "/authorize", urlencode({
+        "response_type": "code", "client_id": cid_g, "redirect_uri": gemini_uris[0],
+        "code_challenge": ch_ro, "code_challenge_method": "S256", "state": "ro"}),
+        body=b"csrf=bad", headers=[("origin", "https://evil.example")])
+    assert st_csrf == 403
+    print("ok  Gemini 6-URI DCR, /r/+/a/ strict checks, redirect_label & GET/POST CSRF")
 
     print("ALL PASSED")
 

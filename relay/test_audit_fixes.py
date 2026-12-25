@@ -835,3 +835,21 @@ def test_r2_be06_social_bind_requires_password_and_passkey_step_up(auth, monkeyp
         )
     with pytest.raises(PermissionError, match="passkey_required"):
         auth.start_social_flow("github", purpose="bind", user_id=uid, password=PASSWORD)
+
+
+def test_selfhosted_mailer_security_factor_notifications():
+    import asyncio
+    from mailer import Mailer
+
+    mailer = Mailer(public_host="selfhost.example")
+    added = asyncio.run(
+        mailer.send_security_factor_notification("alice@example.com", "硬體 Passkey（YubiKey 5C）", ip="203.0.113.9", action="added")
+    )
+    removed = asyncio.run(
+        mailer.send_security_factor_notification("alice@example.com", "硬體 Passkey", ip="203.0.113.9", action="removed")
+    )
+    assert added.kind == "security_factor_added"
+    assert "YubiKey 5C" in added.subject
+    assert removed.kind == "security_factor_removed"
+    assert "移除或關閉" in removed.subject
+    assert len(mailer.outbox) == 2

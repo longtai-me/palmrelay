@@ -15,7 +15,7 @@ Revoking a login in the app, or changing PHONE_TOKEN, cuts that client off at on
 Only the Python standard library is used here.
 """
 import asyncio, base64, collections, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time
-from urllib.parse import parse_qs, unquote, urlencode, urlsplit
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 log = logging.getLogger("uvicorn.error")
 
@@ -32,11 +32,23 @@ LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 # this computer, or to a host the operator added on purpose in OAUTH_EXTRA_REDIRECT_HOSTS.
 ALLOWED_REDIRECT_HOSTS = frozenset({
     "claude.ai", "claude.com", "chatgpt.com", "chat.openai.com", "gemini.google.com", "grok.com",
-    "cursor.sh", "vscode.dev", "insiders.vscode.dev", "glama.ai",
+    "cursor.sh", "vscode.dev", "insiders.vscode.dev", "glama.ai", "vertexaisearch.cloud.google.com",
 })
+GOOGLE_OAUTH_REDIRECT_HOSTS = frozenset({
+    "oauth-redirect.googleusercontent.com",
+    "oauth-redirect-sandbox.googleusercontent.com",
+    "oauth-redirect-test.googleusercontent.com",
+})
+_GOOGLE_OAUTH_REDIRECT_PATH_RE = re.compile(
+    r"^/(?:r|a)/[A-Za-z0-9_\-][A-Za-z0-9._\-]{0,127}(?:/[A-Za-z0-9_\-][A-Za-z0-9._\-]{0,127})?$"
+)
 ALLOWED_REDIRECT_HOST_SUFFIXES = (".claude.ai", ".openai.com")
-ALLOWED_NATIVE_SCHEMES = frozenset({"cursor", "vscode"})   # desktop clients' own callback schemes
+ALLOWED_NATIVE_REDIRECTS = frozenset({
+    "cursor://anysphere.cursor-mcp/oauth/callback",
+    "cursor://anysphere.cursor-retrieval/oauth/callback",
+})
 EXTRA_REDIRECT_HOSTS_ENV = "OAUTH_EXTRA_REDIRECT_HOSTS"    # comma-separated https hostnames, exact match
+EXTRA_NATIVE_REDIRECTS_ENV = "OAUTH_EXTRA_NATIVE_REDIRECTS"  # comma-separated exact native callback URIs
 _HOSTNAME_RE = re.compile(r"(?=.{1,253}\Z)[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)*")
 _NATIVE_AUTHORITY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-]{0,127}")
 DEFAULT_ORIGINS = ("https://claude.ai", "https://chatgpt.com", "https://gemini.google.com", "https://grok.com")
@@ -65,13 +77,20 @@ def _extra_redirect_hosts() -> frozenset[str]:
     return frozenset(h for h in (p.strip().lower() for p in raw.split(",")) if _HOSTNAME_RE.fullmatch(h))
 
 
+def _extra_native_redirects() -> frozenset[str]:
+    raw = os.environ.get(EXTRA_NATIVE_REDIRECTS_ENV, "")
+    return frozenset(p.strip() for p in raw.split(",") if p.strip())
+
+
 def redirect_ok(uri: str) -> bool:
-    """An allowlisted AI client over https, http only to this computer (CLI clients), or a desktop client's own
-    cursor:// / vscode:// scheme. Everything else is refused, so a client that registers itself cannot have a
+    """An allowlisted AI client over https, http only to this computer (CLI clients), or an exact allowlisted
+    desktop callback URI. Everything else is refused, so a client that registers itself cannot have a
     login's authorization code delivered to a site or app of its choosing."""
-    if (not isinstance(uri, str) or not uri or len(uri) > 400 or "\\" in uri
+    if (not isinstance(uri, str) or not uri or len(uri) > 512 or "\\" in uri
             or any(c.isspace() or ord(c) < 32 or ord(c) > 126 for c in uri)):
         return False
+    if uri in ALLOWED_NATIVE_REDIRECTS or uri in _extra_native_redirects():
+        return True
     try:
         u = urlsplit(uri)
         _ = u.port  # a malformed port raises ValueError
@@ -81,6 +100,16 @@ def redirect_ok(uri: str) -> bool:
         return False
     host = (u.hostname or "").lower()
     if u.scheme == "https":
+        if host in GOOGLE_OAUTH_REDIRECT_HOSTS:
+            segs = [s for s in u.path.split("/") if s]
+            return (
+                u.port is None
+                and not u.query
+                and bool(_GOOGLE_OAUTH_REDIRECT_PATH_RE.fullmatch(u.path))
+                and not any(s in (".", "..") for s in segs)
+                and ".." not in u.path
+                and "%2e" not in uri.lower()
+            )
         return bool(_HOSTNAME_RE.fullmatch(host)) and (
             host in ALLOWED_REDIRECT_HOSTS
             or host.endswith(ALLOWED_REDIRECT_HOST_SUFFIXES)
@@ -88,9 +117,6 @@ def redirect_ok(uri: str) -> bool:
         )
     if u.scheme == "http":
         return host in LOOPBACK
-    if u.scheme in ALLOWED_NATIVE_SCHEMES:
-        # e.g. cursor://anysphere.cursor-mcp/oauth/callback: `scheme://authority/...` with a plain authority.
-        return uri.startswith(f"{u.scheme}://") and bool(_NATIVE_AUTHORITY_RE.fullmatch(u.netloc))
     return False
 
 
@@ -120,6 +146,9 @@ def redirect_label(uri: str) -> str:
     """What the phone shows as the place the login returns to."""
     u = urlsplit(uri)
     if u.scheme == "https":
+        host = (u.hostname or "").lower()
+        if host in GOOGLE_OAUTH_REDIRECT_HOSTS:
+            return f"{u.netloc or host}{u.path}"[:96]
         return u.hostname or uri
     if u.scheme == "http":
         return "這台電腦上的程式 (localhost)"
@@ -161,7 +190,7 @@ class OAuth:
         return f"pmc_{payload}.{self._sig('client', payload)[:22]}"
 
     def client(self, client_id: str) -> dict | None:
-        if not client_id.startswith("pmc_") or len(client_id) > 2400 or "." not in client_id:
+        if not client_id.startswith("pmc_") or len(client_id) > 4096 or "." not in client_id:
             return None
         payload, sig = client_id[4:].rsplit(".", 1)
         if not hmac.compare_digest(sig.encode(), self._sig("client", payload)[:22].encode()):
@@ -272,19 +301,22 @@ class OAuth:
         await self._send(send, status, json.dumps(obj).encode(), b"application/json",
                          [*cors_hdrs, *extra])
 
-    async def _page(self, send, status: int, title: str, body_html: str, script: str = ""):
+    async def _page(self, send, status: int, title: str, body_html: str, script: str = "",
+                    extra=(), allow_form: bool = False):
         nonce = secrets.token_urlsafe(12)
         doc = (f'<!doctype html><html lang="zh-Hant"><meta charset="utf-8">'
                f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>PalmRelay</title>'
                f'<style nonce="{nonce}">body{{font-family:system-ui,sans-serif;max-width:28rem;margin:12vh auto;'
                f'padding:0 1.2rem;line-height:1.6}}.code{{font-size:2.6rem;letter-spacing:.3em;font-weight:700}}'
-               f'.muted{{color:#666}}@media(prefers-color-scheme:dark){{body{{background:#111;color:#eee}}'
-               f'.muted{{color:#aaa}}}}</style><h1>{html.escape(title)}</h1>{body_html}'
+               f'.muted{{color:#666}}button{{padding:.7rem 1.4rem;font-size:1rem;border-radius:10px;border:0;'
+               f'background:#111;color:#fff;cursor:pointer}}@media(prefers-color-scheme:dark){{body{{background:#111;color:#eee}}'
+               f'.muted{{color:#aaa}}button{{background:#fff;color:#111}}}}</style><h1>{html.escape(title)}</h1>{body_html}'
                + (f'<script nonce="{nonce}">{script}</script>' if script else "") + "</html>")
+        form_act = "'self'" if allow_form else "'none'"
         csp = (f"default-src 'none'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; "
-               f"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+               f"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action {form_act}")
         await self._send(send, status, doc.encode(), b"text/html; charset=utf-8", [
-            (b"content-security-policy", csp.encode())])
+            (b"content-security-policy", csp.encode()), *extra])
 
     @staticmethod
     async def _body(receive, limit: int = 16384, timeout: float = 15.0) -> bytes | None:
@@ -376,11 +408,11 @@ class OAuth:
             return await self._json(send, 400, {"error": "invalid_client_metadata",
                                                 "error_description": "body must be a JSON object"}, scope=scope)
         redirects = req.get("redirect_uris")
-        if (not isinstance(redirects, list) or not 1 <= len(redirects) <= 5
+        if (not isinstance(redirects, list) or not 1 <= len(redirects) <= 12
                 or not all(isinstance(r, str) and redirect_ok(r) for r in redirects)):
             return await self._json(send, 400, {
                 "error": "invalid_redirect_uri",
-                "error_description": "1 to 5 redirect_uris: https, http://localhost, or an app scheme"}, scope=scope)
+                "error_description": "1 to 12 redirect_uris: https, http://localhost, or an app scheme"}, scope=scope)
         auth = req.get("token_endpoint_auth_method") or "none"
         if auth not in ("none", "client_secret_post", "client_secret_basic"):
             return await self._json(send, 400, {"error": "invalid_client_metadata",
@@ -388,6 +420,9 @@ class OAuth:
         name = req.get("client_name") if isinstance(req.get("client_name"), str) else ""
         name = "".join(ch for ch in name if ch.isprintable()).strip()[:60] or "AI"
         client_id = self.make_client_id(name, redirects, auth)
+        if len(client_id) > 4096:
+            return await self._json(send, 400, {"error": "invalid_client_metadata",
+                                                "error_description": "client metadata too large"}, scope=scope)
         out = {"client_id": client_id, "client_id_issued_at": int(time.time()), "client_name": name,
                "redirect_uris": redirects, "token_endpoint_auth_method": auth,
                "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
@@ -409,10 +444,40 @@ class OAuth:
         while self.prompts and now - self.prompts[0] > PROMPT_WINDOW:
             self.prompts.popleft()
 
+    def _make_csrf(self) -> str:
+        exp = str(int(time.time()) + 300)
+        tok = secrets.token_urlsafe(18)
+        sig = self._sig("csrf", tok, exp)[:22]
+        return f"{tok}.{exp}.{sig}"
+
+    def _check_csrf(self, val: str) -> bool:
+        parts = val.split(".")
+        if len(parts) != 3:
+            return False
+        tok, exp, sig = parts
+        try:
+            if int(exp) < time.time():
+                return False
+        except ValueError:
+            return False
+        return hmac.compare_digest(sig.encode(), self._sig("csrf", tok, exp)[:22].encode())
+
+    @staticmethod
+    def _cookie_value(scope, name: str) -> str:
+        for k, v in (scope.get("headers") or []):
+            if k.lower() == b"cookie":
+                for part in v.decode("latin-1").split(";"):
+                    ck, _, cv = part.strip().partition("=")
+                    if ck.strip() == name:
+                        return cv.strip()
+        return ""
+
     async def _authorize(self, scope, receive, send):
-        if scope["method"] != "GET":
-            return await self._page(send, 405, "不支援的請求", "<p>Use GET.</p>")
-        q = _single_params(scope.get("query_string", b"").decode("latin-1"))
+        method = scope["method"]
+        if method not in ("GET", "POST"):
+            return await self._page(send, 405, "不支援的請求", "<p>Use GET or POST.</p>")
+        raw_qs = scope.get("query_string", b"").decode("latin-1")
+        q = _single_params(raw_qs)
         if q is None:
             return await self._page(send, 400, "登入請求無效", "<p>查詢參數不可重複。</p>")
         client = self.client(q.get("client_id", ""))
@@ -423,14 +488,19 @@ class OAuth:
                                     "<p>這個 AI 的登入資料不對（client_id 或 redirect_uri）。請在 AI 那邊移除這個連接器後重新加入。</p>"
                                     "<p class=muted>Unknown client_id or redirect_uri. Remove the connector and add it again.</p>")
         state = q.get("state", "")
-        if len(state) > 512 or any(ord(c) < 32 for c in state):
+        if len(state) > 2048 or any(ord(c) < 32 for c in state):
             return await self._page(send, 400, "登入請求無效", "<p>state 參數無效。</p>")
 
         def back(**params):
+            u = urlsplit(redirect)
+            existing = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True)
+                        if k not in ("code", "state", "iss", "error", "error_description")]
             if state:
                 params["state"] = state
             params["iss"] = self.base
-            return redirect + ("&" if urlsplit(redirect).query else "?") + urlencode(params)
+            for k, v in params.items():
+                existing.append((k, v))
+            return urlunsplit((u.scheme, u.netloc, u.path, urlencode(existing), ""))
 
         async def bounce(error: str, why: str):
             await self._send(send, 302, b"", b"text/plain",
@@ -441,6 +511,43 @@ class OAuth:
         challenge = q.get("code_challenge", "")
         if q.get("code_challenge_method") != "S256" or not re.fullmatch(r"[A-Za-z0-9_\-]{43}", challenge):
             return await bounce("invalid_request", "PKCE with S256 is required")
+        label = redirect_label(redirect)
+
+        # GET /authorize is strictly read-only: render a CSRF-protected confirmation interstitial
+        # so cross-site GET navigations/prefetches cannot trigger phone prompts or consume PROMPT_MAX.
+        if method == "GET":
+            csrf = self._make_csrf()
+            action = f"/authorize?{raw_qs}" if raw_qs else "/authorize"
+            body = (
+                f"<p><b>{html.escape(client['name'])}</b> 想要求存取你的手機，授權完成後會回到 "
+                f"<b>{html.escape(label)}</b>。</p>"
+                f"<p>確認是你親自發起後，點擊下方按鈕送出手機確認請求：</p>"
+                f'<form method="POST" action="{html.escape(action, quote=True)}">'
+                f'<input type="hidden" name="csrf" value="{html.escape(csrf, quote=True)}">'
+                f'<button type="submit">送出手機確認請求 / Continue to phone approval</button></form>'
+            )
+            cookie = f"pr_oauth_csrf={csrf}; Path=/authorize; HttpOnly; Secure; SameSite=Lax; Max-Age=300".encode()
+            return await self._page(
+                send, 200, "確認 AI 登入請求", body,
+                extra=[(b"set-cookie", cookie), (b"referrer-policy", b"same-origin")],
+                allow_form=True,
+            )
+
+        # POST /authorize: verify same-origin headers and double-submit signed CSRF token before mutating state.
+        hdrs = {k.lower(): v.decode("latin-1").strip() for k, v in (scope.get("headers") or [])}
+        origin = hdrs.get(b"origin", "")
+        sfs = hdrs.get(b"sec-fetch-site", "").lower()
+        if sfs and sfs not in ("same-origin", "none"):
+            return await self._page(send, 403, "跨站請求已被拒絕", "<p>Cross-site POST refused.</p>")
+        if origin and origin != self.base and not (origin.lower() == "null" and sfs == "same-origin"):
+            return await self._page(send, 403, "跨站請求已被拒絕", "<p>Origin mismatch.</p>")
+        raw_body = await self._body(receive, limit=4096)
+        form = _single_params((raw_body or b"").decode("latin-1"))
+        csrf_form = (form or {}).get("csrf", "")
+        csrf_cookie = self._cookie_value(scope, "pr_oauth_csrf")
+        if not csrf_form or not csrf_cookie or not hmac.compare_digest(csrf_form, csrf_cookie) or not self._check_csrf(csrf_form):
+            return await self._page(send, 403, "確認工作階段已過期", "<p>請回到 AI 應用程式重新發起登入。</p>")
+
         self._sweep()
         if any(r["outcome"] is None for r in self.requests.values()):
             return await self._page(send, 429, "目前已有另一個登入請求在等待",
@@ -460,7 +567,6 @@ class OAuth:
         grant = secrets.token_hex(8)
         req = {"created": time.time(), "outcome": None, "redirect": None}
         self.requests[rid] = req
-        label = redirect_label(redirect)
 
         async def ask():
             try:
