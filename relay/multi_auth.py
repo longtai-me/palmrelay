@@ -672,7 +672,7 @@ class MultiUserAuth:
             if dq is not None:
                 while dq and now - dq[0] > 600.0:
                     dq.popleft()
-                if len(dq) >= 5:
+                if len(dq) >= 20:
                     raise PermissionError("rate_limited")
             u = self._conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
             pw_hash = u["password_hash"] if u is not None else None
@@ -688,7 +688,7 @@ class MultiUserAuth:
 
     def verify_totp_setup(self, user_id: str, totp_code: str, password: str = "", ip: str = "",
                           passkey_assertion: dict | None = None) -> dict:
-        self.consume_rate_limit(f"totp_verify:{user_id}", limit=5, window=300.0)
+        self.consume_rate_limit(f"totp_verify:{user_id}", limit=20, window=300.0)
         self._require_current_password(user_id, password)
         with self._lock:
             pk_cnt = self._conn.execute(
@@ -719,7 +719,7 @@ class MultiUserAuth:
 
     def disable_totp(self, user_id: str, password: str, totp_code: str,
                      passkey_assertion: dict | None = None, ip: str = "") -> dict:
-        self.consume_rate_limit(f"totp_disable:{user_id}", limit=5, window=300.0)
+        self.consume_rate_limit(f"totp_disable:{user_id}", limit=20, window=300.0)
         with self._lock:
             row_pw = self._conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
             pw_hash = row_pw["password_hash"] if row_pw is not None else None
@@ -825,7 +825,7 @@ class MultiUserAuth:
         # BE-01: the per-IP limit is reserved BEFORE the email is parsed or any scrypt work runs, so a flood of
         # garbage emails is throttled like any other failed login and never burns scrypt CPU.
         ip_key = f"login_ip:{ip}"
-        ip_ts = self.consume_rate_limit(ip_key, limit=10, window=300.0)
+        ip_ts = self.consume_rate_limit(ip_key, limit=20, window=300.0)
         try:
             norm_email = normalize_email(email)
         except ValueError:
@@ -836,7 +836,7 @@ class MultiUserAuth:
         # enough to lock them out; a looser limit across all addresses still slows spread-out guessing.
         acct_ip_key = f"login_acct_ip:{norm_email}:{ip}"
         acct_key = f"login_acct:{norm_email}"
-        acct_ip_ts = self.consume_rate_limit(acct_ip_key, limit=6, window=600.0)
+        acct_ip_ts = self.consume_rate_limit(acct_ip_key, limit=20, window=600.0)
         acct_ts = self.consume_rate_limit(acct_key, limit=50, window=3600.0)
 
         with self._lock:
@@ -959,7 +959,7 @@ class MultiUserAuth:
             )
         method_suffix = ""
         if need_totp:
-            ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=10, window=300.0)
+            ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
             mfa_ts = self._reserve_mfa_attempt(user["id"])
             with self._lock:
                 fresh = self._conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
@@ -980,7 +980,7 @@ class MultiUserAuth:
                                      passkey_assertion: dict | None = None,
                                      ip: str = "", user_agent: str = "") -> dict:
         # BE-08: every limit is reserved up front and refunded only when the login succeeds.
-        ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=10, window=300.0)
+        ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
         ticket = self._verify_token(self._mfa_ticket_key, "login_mfa", mfa_ticket)
         if ticket is None or ticket.get("flow") != "web":
             raise PermissionError("登入驗證票證無效或已過期")
@@ -1009,7 +1009,7 @@ class MultiUserAuth:
 
     def change_password(self, user_id: str, old_password: str, new_password: str,
                         totp_code: str = "", passkey_assertion: dict | None = None, ip: str = "") -> None:
-        self.consume_rate_limit(f"chpw:{user_id}", limit=5, window=300.0)
+        self.consume_rate_limit(f"chpw:{user_id}", limit=20, window=300.0)
         with self._lock:
             u0 = self._conn.execute("SELECT email, password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
             pw_hash0 = u0["password_hash"] if u0 is not None else None
@@ -1152,7 +1152,7 @@ class MultiUserAuth:
     async def delete_account(self, user_id: str, password: str, totp_code: str = "",
                              passkey_assertion: dict | None = None, ip: str = "") -> None:
         """Permanently deletes the account and all associated devices, passkeys, grants, and audit records."""
-        self.consume_rate_limit(f"del_acct:{user_id}", limit=5, window=300.0)
+        self.consume_rate_limit(f"del_acct:{user_id}", limit=20, window=300.0)
         with self._lock:
             user = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
             if user is None:
@@ -1320,7 +1320,7 @@ class MultiUserAuth:
             )
         method_label = "Android App 登入並自動配對"
         if need_totp:
-            ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=10, window=300.0)
+            ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
             mfa_ts = self._reserve_mfa_attempt(user["id"])
             with self._lock:
                 fresh = self._conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
@@ -1338,7 +1338,7 @@ class MultiUserAuth:
                                      passkey_assertion: dict | None = None,
                                      ip: str = "", user_agent: str = "") -> dict:
         # BE-08: every limit is reserved up front and refunded only when the login succeeds.
-        ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=10, window=300.0)
+        ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
         ticket = self._verify_token(self._mfa_ticket_key, "login_mfa", mfa_ticket)
         if ticket is None or ticket.get("flow") != "app":
             raise PermissionError("登入驗證票證無效或已過期")
@@ -1698,7 +1698,7 @@ class MultiUserAuth:
                                         passkey_assertion: dict | None = None,
                                         ip: str = "", user_agent: str = "") -> dict:
         # BE-08: every limit is reserved up front and refunded only when the login succeeds.
-        ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=10, window=300.0)
+        ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
         ticket = self._verify_token(self._mfa_ticket_key, "login_mfa", mfa_ticket)
         if ticket is None or ticket.get("flow") != "social":
             raise PermissionError("MFA 驗證票證無效或已過期")
@@ -1761,10 +1761,10 @@ class MultiUserAuth:
                                       totp_code: str = "") -> dict:
         # BE-09: a new sign-in factor may only be bound after EVERY factor already on the account has been
         # presented again; password + session alone must not be enough to add a Passkey to a TOTP account.
-        # The attempt is reserved atomically up front (5 per 5 minutes per account) and given back once the
+        # The attempt is reserved atomically up front (20 per 5 minutes per account) and given back once the
         # existing factors check out, so only failed re-authentication (i.e. guessing) is throttled.
         add_key = f"add_pk:{user_id}"
-        add_ts = self.consume_rate_limit(add_key, limit=5, window=300.0)
+        add_ts = self.consume_rate_limit(add_key, limit=20, window=300.0)
         self._require_current_password(user_id, password)
         with self._lock:
             u_totp = self._conn.execute(

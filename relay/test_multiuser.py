@@ -1720,16 +1720,16 @@ async def test_run5_security_audit_fixes():
                                               headers=auth_hdrs)
         assert st_dt_ok == 200 and json.loads(b_dt_ok)["totp_enabled"] is False, (st_dt_ok, b_dt_ok)
 
-        # M-6: Rate limit on change_password (5/300s -> 6th returns 429)
-        for i in range(5):
+        # M-6: Rate limit on change_password (20/300s -> 21st returns 429)
+        for i in range(20):
             st_cp, _, _ = await asgi_req(srv, "POST", "/auth/password",
                                          json_body={"old_password": "wrong", "new_password": "Run5-New-Password!99"},
                                          headers=auth_hdrs)
             assert st_cp == 403, (i, st_cp)
-        st_cp6, _, _ = await asgi_req(srv, "POST", "/auth/password",
-                                      json_body={"old_password": "wrong", "new_password": "Run5-New-Password!99"},
-                                      headers=auth_hdrs)
-        assert st_cp6 == 429, f"M-6: expected 429 on 6th change_password, got {st_cp6}"
+        st_cp21, _, _ = await asgi_req(srv, "POST", "/auth/password",
+                                       json_body={"old_password": "wrong", "new_password": "Run5-New-Password!99"},
+                                       headers=auth_hdrs)
+        assert st_cp21 == 429, f"M-6: expected 429 on 21st change_password, got {st_cp21}"
 
         # M-6: Password reset increments attempts on MFA (Passkey) failure
         st, _, _ = await asgi_req(srv, "POST", "/auth/password-reset/start",

@@ -215,7 +215,7 @@ def test_be01_ip_limit_precedes_email_parsing_and_bad_emails_skip_scrypt(auth, m
     monkeypatch.setattr(multi_auth, "verify_password", counting_verify)
     malformed = ["", None, "plainaddress", "no-at.example.test", "a b@example.test", "evil\r\nx@example.test",
                  "@example.test", "user@", "x" * 300 + "@example.test", "two@@example.test"]
-    for bad in malformed:
+    for bad in malformed * 2:
         with pytest.raises(ValueError):
             normalize_email(bad)
         with pytest.raises(PermissionError) as err:
@@ -223,7 +223,7 @@ def test_be01_ip_limit_precedes_email_parsing_and_bad_emails_skip_scrypt(auth, m
         assert str(err.value) == "帳號或密碼錯誤"     # same answer as a wrong password
     assert scrypt_runs == [], "a malformed email must not cost a scrypt run"
 
-    # Those 10 requests used up the address's allowance: the limiter answers before the email is even parsed.
+    # Those 20 requests used up the address's allowance: the limiter answers before the email is even parsed.
     for email in ("still-not-an-email", "someone@example.test"):
         with pytest.raises(PermissionError, match="rate_limited"):
             auth._authenticate_password(email, "some-password-guess", IP)
@@ -260,14 +260,14 @@ def test_be08_parallel_wrong_passwords_cannot_outrun_the_limiter(auth, monkeypat
     for t in threads:
         t.start()
     deadline = time.monotonic() + 10
-    while outcomes.count("rate_limited") < 34 and time.monotonic() < deadline:
+    while outcomes.count("rate_limited") < 20 and time.monotonic() < deadline:
         time.sleep(0.005)
     release.set()
     for t in threads:
         t.join(10)
-    # 6 per account+address per 10 minutes: of 40 simultaneous guesses exactly 6 got a password comparison.
-    assert len(in_scrypt) == 6, f"{len(in_scrypt)} parallel guesses reached the password check"
-    assert outcomes.count("rate_limited") == 34 and outcomes.count("帳號或密碼錯誤") == 6
+    # 20 per account+address per 10 minutes: of 40 simultaneous guesses exactly 20 got a password comparison.
+    assert len(in_scrypt) == 20, f"{len(in_scrypt)} parallel guesses reached the password check"
+    assert outcomes.count("rate_limited") == 20 and outcomes.count("帳號或密碼錯誤") == 20
 
 
 def test_be08_successful_logins_are_refunded_and_failures_stay_counted(auth, monkeypatch):
@@ -277,13 +277,13 @@ def test_be08_successful_logins_are_refunded_and_failures_stay_counted(auth, mon
         assert auth._authenticate_password(EMAIL, PASSWORD, IP)["id"] == uid
     assert not any(hits for key, hits in auth._login_attempts.items() if key.startswith("login_"))
 
-    for _ in range(5):
+    for _ in range(19):
         with pytest.raises(PermissionError, match="帳號或密碼錯誤"):
             auth._authenticate_password(EMAIL, "wrong", IP)
-    assert len(auth._login_attempts[f"login_acct_ip:{EMAIL}:{IP}"]) == 5
-    assert len(auth._login_attempts[f"login_ip:{IP}"]) == 5 and len(auth._login_attempts[f"login_acct:{EMAIL}"]) == 5
-    assert auth._authenticate_password(EMAIL, PASSWORD, IP)["id"] == uid   # takes the 6th slot and gives it back
-    assert len(auth._login_attempts[f"login_acct_ip:{EMAIL}:{IP}"]) == 5
+    assert len(auth._login_attempts[f"login_acct_ip:{EMAIL}:{IP}"]) == 19
+    assert len(auth._login_attempts[f"login_ip:{IP}"]) == 19 and len(auth._login_attempts[f"login_acct:{EMAIL}"]) == 19
+    assert auth._authenticate_password(EMAIL, PASSWORD, IP)["id"] == uid   # takes the 20th slot and gives it back
+    assert len(auth._login_attempts[f"login_acct_ip:{EMAIL}:{IP}"]) == 19
     with pytest.raises(PermissionError, match="帳號或密碼錯誤"):
         auth._authenticate_password(EMAIL, "wrong", IP)
     with pytest.raises(PermissionError, match="rate_limited"):
@@ -424,9 +424,9 @@ def test_be09_binding_a_passkey_requires_totp_when_enabled(auth):
         auth.complete_passkey_registration(uid, {}, password=PASSWORD, totp_code=code)
     assert auth.account_summary(uid)["passkey_count"] == 0
 
-    # Guessing is throttled per account: 5 failed re-authentications per 5 minutes.
+    # Guessing is throttled per account: 20 failed re-authentications per 5 minutes.
     auth._login_attempts.clear()
-    for _ in range(5):
+    for _ in range(20):
         with pytest.raises(PermissionError, match="totp_required"):
             auth.complete_passkey_registration(uid, {}, password=PASSWORD, totp_code="")
     with pytest.raises(PermissionError, match="rate_limited"):
