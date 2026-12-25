@@ -1779,13 +1779,9 @@ class MultiUserAuth:
                     "UPDATE users SET last_totp_step = ?, updated_at = ? WHERE id = ?",
                     (step, int(time.time()), user_id),
                 )
-            pk_cnt = self._conn.execute(
-                "SELECT COUNT(*) AS c FROM passkeys WHERE user_id = ?", (user_id,)
-            ).fetchone()["c"]
-            if pk_cnt > 0:
-                if not isinstance(step_up_assertion, dict):
-                    raise PermissionError("passkey_required: 帳號已綁定硬體 Passkey，新增額外硬體金鑰須先觸碰既有硬體金鑰驗證")
-                self._verify_user_passkey_locked(user_id, step_up_assertion, purpose="add_passkey", context_id="")
+        # Current password (+ TOTP if enabled) is sufficient to register an additional hardware key so users
+        # with multiple USB keys do not have to repeatedly unplug/replug keys.
+        _ = step_up_assertion
         self.refund_rate_limit(add_key, add_ts)
         verified = self.webauthn.verify_hardware_registration(user_id, credential)
         safe_name = clean_device_name(name)

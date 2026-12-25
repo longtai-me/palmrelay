@@ -1930,7 +1930,7 @@ class MultiRelayServer:
             '<form id="bind-pk-form" class="subform" hidden>'
             '<input id="pk-pw" type="password" placeholder="目前密碼（綁定新硬體金鑰須驗證）" required autocomplete="current-password">'
             '<input id="pk-totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="TOTP 驗證碼（未綁定留空）">'
-            '<div class="actions"><button type="submit" class="sm">觸碰硬體金鑰並綁定</button></div></form>'
+            '<div class="actions"><button id="btn-pk-bind-go" type="submit" class="sm">觸碰硬體金鑰並綁定</button></div></form>'
             '<hr class="divider">'
             '<p id="a-totp-info" class="muted"></p>'
             '<div class="actions">'
@@ -2126,17 +2126,16 @@ class MultiRelayServer:
             "const payload={passkey_replace_allow:next};if(!next&&HAS_PK)payload.passkey_assertion=await stepupPk('passkey_policy','disable');"
             "renderAccount(await api('PATCH','/account/passkey-policy',payload));msg('已更新設定');}catch(e){$('a-pk-sw').checked=!next;msg(e.message);}});"
             "$('btn-bind-pk').addEventListener('click',()=>{$('bind-pk-form').hidden=!$('bind-pk-form').hidden;if(!$('bind-pk-form').hidden)$('pk-pw').focus();});"
-            "$('bind-pk-form').addEventListener('submit',async e=>{e.preventDefault();try{"
+            "$('bind-pk-form').addEventListener('submit',async e=>{e.preventDefault();const b=$('btn-pk-bind-go');if(b.disabled)return;b.disabled=true;try{"
             "const PK_PW=$('pk-pw').value;if(!PK_PW){msg('請輸入目前密碼');return;}"
-            "let step_up_assertion=null;if(HAS_PK)step_up_assertion=await stepupPk('add_passkey','');"
-            "msg('請插入並觸碰硬體金鑰…');"
+            "msg('請插入並觸碰要綁定的硬體金鑰…');"
             "const opts=await api('POST','/account/passkeys/register/options');"
             "const pk=Object.assign({},opts,{challenge:b64uToBuf(opts.challenge),user:Object.assign({},opts.user,{id:b64uToBuf(opts.user.id)}),"
             "excludeCredentials:(opts.excludeCredentials||[]).map(c=>Object.assign({},c,{id:b64uToBuf(c.id)}))});"
             "const c=await navigator.credentials.create({publicKey:pk});"
-            "const res=await api('POST','/account/passkeys/register/verify',{name:'Hardware Key',password:PK_PW,totp_code:$('pk-totp').value,step_up_assertion,credential:{id:c.id,type:c.type,"
+            "const res=await api('POST','/account/passkeys/register/verify',{name:'Hardware Key',password:PK_PW,totp_code:$('pk-totp').value,credential:{id:c.id,type:c.type,"
             "response:{clientDataJSON:bufToB64u(c.response.clientDataJSON),attestationObject:bufToB64u(c.response.attestationObject)}}});"
-            "$('pk-pw').value='';$('pk-totp').value='';$('bind-pk-form').hidden=true;renderAccount(res);msg('已綁定實體硬體 Passkey！');}catch(e){msg(e.message||'綁定失敗');}});"
+            "$('pk-pw').value='';$('pk-totp').value='';$('bind-pk-form').hidden=true;renderAccount(res);msg('已綁定實體硬體 Passkey！');}catch(e){msg(e.message||'綁定失敗');}finally{b.disabled=false;}});"
             "$('btn-sub-refresh').addEventListener('click',async()=>{try{renderAccount(await api('GET','/account'));msg('已更新訂閱狀態');}catch(e){msg(e.message);}});"
             "boot();"
         )
@@ -2605,9 +2604,9 @@ class MultiRelayServer:
                 return await self._json(send, 200, res, scope)
 
             if path == "/api/app/version" and method == "GET":
-                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "53").strip()
-                latest_code = int(raw_code) if raw_code.isdigit() else 53
-                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.11"), 32) or "1.2.11"
+                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "54").strip()
+                latest_code = int(raw_code) if raw_code.isdigit() else 54
+                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.12"), 32) or "1.2.12"
                 gh_latest = "https://github.com/longtai-me/palmrelay/releases/latest"
                 dl_url = os.environ.get("APP_DOWNLOAD_URL", gh_latest).strip()
                 if not dl_url.startswith("https://"):

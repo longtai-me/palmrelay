@@ -696,28 +696,18 @@ async def test_auth_social_passkey_and_quota():
             app_pk_priv, app_pk_cid, app_cred = build_hw_attestation_credential(
                 host, apk_origin, json.loads(b_ro)["challenge"], leaf_key, leaf_der, hw_aaguid, flags=0x41
             )
-            # M-6: Adding a 2nd Passkey without step_up_assertion MUST be rejected (403)
+            # Adding a 2nd Passkey without current password MUST be rejected (403)
             st_rv_no, _, _ = await asgi_req(
                 srv, "POST", "/api/app/passkey/register-verify",
                 json_body={"credential": app_cred, "name": "Android NFC YubiKey"},
                 headers=dev_hdr,
             )
-            assert st_rv_no == 403, f"expected 403 adding 2nd passkey without step-up, got {st_rv_no}"
+            assert st_rv_no == 403, f"expected 403 adding 2nd passkey without password, got {st_rv_no}"
 
-            # With valid add_passkey step-up assertion -> succeeds (201)
-            st_su, _, b_su = await asgi_req(
-                srv, "POST", "/api/app/stepup/options",
-                json_body={"purpose": "add_passkey", "context_id": ""},
-                headers=dev_hdr,
-            )
-            assert st_su == 200, b_su
-            sign_cnt += 1
-            add_pk_stepup = build_hw_assertion(
-                host, origin, json.loads(b_su)["challenge"], pk_cred_id, pk_priv, sign_count=sign_cnt, flags=0x01
-            )
+            # With current password + TOTP (no existing-key touch needed for multi-USB convenience) -> succeeds (201)
             st_rv, _, b_rv = await asgi_req(
                 srv, "POST", "/api/app/passkey/register-verify",
-                json_body={"credential": app_cred, "name": "Android NFC YubiKey", "step_up_assertion": add_pk_stepup,
+                json_body={"credential": app_cred, "name": "Android NFC YubiKey",
                            "password": "Correct-Horse-Battery-99!",
                            "totp_code": totp_at(totp_secret, int(base_now // 30))},
                 headers=dev_hdr,
