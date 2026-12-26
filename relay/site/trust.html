@@ -146,6 +146,7 @@
               <tr><th scope="row">加密備份與資料庫還原點</th><td>每週一次以僅營運者持有私鑰的 <code>age</code> 公開金鑰加密後，存放於官方主機（Google Cloud）與營運者之 Google 雲端硬碟；資料庫服務商另保留系統還原點。</td><td>加密備份於刪除帳號後最長 60 天；資料庫系統還原點最長 30 天</td></tr>
               <tr><th scope="row">本機憑證、偏好設定、白名單、工具呼叫日誌與通知紀錄</th><td>只在你的手機上（排除於系統雲端備份之外）；配對權杖、E2EE 主金鑰、MCP 網址、內建 ADB 私鑰、選用「直連 AI（BYOK）」API 金鑰與本機通知紀錄皆以 Android Keystore 加密保護，其餘偏好設定、白名單與日誌存於 App 私有儲存區。</td><td>由你決定</td></tr>
               <tr><th scope="row">直連 AI（BYOK）對話內容</th><td>選用功能：由手機直接傳送至你指定的第三方 LLM API 端點，不經過 PalmRelay 官方中繼。</td><td>依你所選第三方 LLM 服務之隱私政策</td></tr>
+              <tr><th scope="row">官網公開頁瀏覽統計與必要 Cookie</th><td>官網公開頁面（不含控制台與 OAuth 授權頁）使用 Cloudflare Web Analytics 統計彙總瀏覽量、來源、載入效能與國家／裝置／瀏覽器／作業系統維度（不使用 Cookie 或瀏覽器儲存空間，不用於廣告或跨站追蹤）。必要 Cookie 為：語言偏好（<code>pr_lang</code>）、控制台與授權頁登入工作階段（<code>__Host-pmcp_sess</code>），以及 Cloudflare 於控制台與授權頁設置之防機器人驗證（<code>cf_clearance</code>）。</td><td>Cloudflare Web Analytics 原始資料 7 天、抽樣彙總統計最長可查 6 個月；<code>pr_lang</code> 與 <code>cf_clearance</code> 最長 1 年，<code>__Host-pmcp_sess</code> 最長 7 天或登出即清除</td></tr>
               <tr><th scope="row">信用卡資料</th><td>由藍新金流直接處理，PalmRelay 不會取得。</td><td>不保存</td></tr>
             </tbody>
           </table>

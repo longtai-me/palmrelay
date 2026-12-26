@@ -29,7 +29,7 @@
   <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
   <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"Android MCP 工具清單","item":"https://palmrelay.org/tools"}]},{"@type":"TechArticle","headline":"Android MCP 工具清單：PalmRelay 84 項手機控制與讀取工具","description":"PalmRelay 完整 84 項 Android MCP 工具清單，涵蓋通知、畫面 UI 樹與截圖、點擊打字、簡訊通話、檔案、背景虛擬螢幕、自動化腳本與無線 ADB Shell。","inLanguage":"zh-Hant","url":"https://palmrelay.org/tools","datePublished":"2026-12-26","dateModified":"2026-12-26","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","operatingSystem":"Android 12+"}},{"@type":"ItemList","name":"PalmRelay Android MCP 工具分類","numberOfItems":6,"itemListElement":[{"@type":"ListItem","position":1,"name":"裝置診斷與通知（8 項）","url":"https://palmrelay.org/tools#notifications"},{"@type":"ListItem","position":2,"name":"畫面讀取與 UI 操作（24 項）","url":"https://palmrelay.org/tools#ui"},{"@type":"ListItem","position":3,"name":"簡訊、通話、檔案與感測器（26 項）","url":"https://palmrelay.org/tools#device"},{"@type":"ListItem","position":4,"name":"背景虛擬螢幕（10 項，Plus／Pro）","url":"https://palmrelay.org/tools#virtual-screen"},{"@type":"ListItem","position":5,"name":"批次動作、腳本與排程（8 項，Plus／Pro）","url":"https://palmrelay.org/tools#scripts"},{"@type":"ListItem","position":6,"name":"系統工具、錄影與無線 ADB Shell（8 項）","url":"https://palmrelay.org/tools#system"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"新安裝 PalmRelay 時，AI 預設能呼叫哪些工具？","acceptedAnswer":{"@type":"Answer","text":"除了列出已連線手機與狀態診斷之外，所有功能權限群組在新安裝時都預設為「不允許」。你必須在手機 App 的「AI 可以做什麼」手動逐組啟用，AI 才能讀取或操作對應項目。"}},{"@type":"Question","name":"哪些 MCP 工具強制一定要在手機上確認？","acceptedAnswer":{"@type":"Answer","text":"shell（執行無線 ADB 指令）與 install_apk（安裝 App）無論群組怎麼設定，永遠強制於手機逐次確認。傳簡訊（send_sms）、撥打電話（call_phone）、回覆通知（reply_notification）與執行腳本（run_script）在「事先詢問」模式下每次也都會要求手機確認，並支援 v1.2.14 起的背景 USB-C 與動態 NFC 硬體 Passkey 直接觸碰放行。"}},{"@type":"Question","name":"截圖和讀取畫面 UI 樹有什麼差別？","acceptedAnswer":{"@type":"Answer","text":"read_screen 透過無障礙服務回傳精簡文字與可點擊元素索引（支援 diff 與 find 過濾），比 screenshot 更快、更省流量與 token；只有在需要看排版、圖片或顏色時才使用 screenshot。兩者皆會自動跳過受保護 App 與密碼欄，並預設遮蔽驗證碼。"}},{"@type":"Question","name":"自架開源中繼也能用這些 MCP 工具嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。自架中繼免費提供絕大多數工具（含本機通知歷史紀錄與 E2EE 盲中繼）且不受官方額度與檔案大小上限限制；僅官方 Plus／Pro 專屬的背景虛擬螢幕、批次腳本排程與短效授權不屬於開源自架範圍。"}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"Android MCP 工具清單","item":"https://palmrelay.org/tools"}]},{"@type":"TechArticle","headline":"Android MCP 工具清單：PalmRelay 84 項手機控制與讀取工具","description":"PalmRelay 完整 84 項 Android MCP 工具清單，涵蓋通知、畫面 UI 樹與截圖、點擊打字、簡訊通話、檔案、背景虛擬螢幕、自動化腳本與無線 ADB Shell。","inLanguage":"zh-Hant","url":"https://palmrelay.org/tools","datePublished":"2026-12-26","dateModified":"2026-12-26","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","operatingSystem":"Android 12+"}},{"@type":"ItemList","name":"PalmRelay Android MCP 工具分類","numberOfItems":6,"itemListElement":[{"@type":"ListItem","position":1,"name":"裝置診斷與通知（8 項）","url":"https://palmrelay.org/tools#notifications"},{"@type":"ListItem","position":2,"name":"畫面讀取與 UI 操作（24 項）","url":"https://palmrelay.org/tools#ui"},{"@type":"ListItem","position":3,"name":"簡訊、通話、檔案與感測器（26 項）","url":"https://palmrelay.org/tools#device"},{"@type":"ListItem","position":4,"name":"背景虛擬螢幕（10 項，Plus／Pro）","url":"https://palmrelay.org/tools#virtual-screen"},{"@type":"ListItem","position":5,"name":"批次動作、腳本與排程（8 項，Plus／Pro）","url":"https://palmrelay.org/tools#scripts"},{"@type":"ListItem","position":6,"name":"系統工具、錄影與無線 ADB Shell（8 項）","url":"https://palmrelay.org/tools#system"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"新安裝 PalmRelay 時，AI 預設能呼叫哪些工具？","acceptedAnswer":{"@type":"Answer","text":"除了列出已連線手機與狀態診斷之外，所有功能權限群組在新安裝時都預設為「不允許」。你必須在手機 App 的「AI 可以做什麼」手動逐組啟用，AI 才能讀取或操作對應項目。"}},{"@type":"Question","name":"哪些 MCP 工具強制一定要在手機上確認？","acceptedAnswer":{"@type":"Answer","text":"shell（執行無線 ADB 指令）與 install_apk（安裝 App）無論群組怎麼設定，永遠強制於手機逐次確認。回覆通知（reply_notification）與執行腳本（run_script）在「事先詢問」下每次都會要求確認；傳簡訊（send_sms）與撥打電話（call_phone）也會要求確認，除非你已在確認畫面對該號碼設定 1 小時或一律允許。所有確認均支援 v1.2.14 起的背景 USB-C 與動態 NFC 硬體 Passkey 直接觸碰放行。"}},{"@type":"Question","name":"截圖和讀取畫面 UI 樹有什麼差別？","acceptedAnswer":{"@type":"Answer","text":"read_screen 透過無障礙服務回傳精簡文字與可點擊元素索引（支援 diff 與 find 過濾），比 screenshot 更快、更省流量與 token；只有在需要看排版、圖片或顏色時才使用 screenshot。兩者皆會自動跳過受保護 App 與密碼欄，並預設遮蔽驗證碼。"}},{"@type":"Question","name":"自架開源中繼也能用這些 MCP 工具嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。自架中繼免費提供絕大多數工具（含本機通知歷史紀錄與 E2EE 盲中繼）且不受官方額度與檔案大小上限限制；僅官方 Plus／Pro 專屬的背景虛擬螢幕、批次腳本排程與短效授權不屬於開源自架範圍。"}}]}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -94,7 +94,7 @@
 
       <h1 id="main-content" tabindex="-1">Android MCP 工具清單</h1>
       <p class="hero-lead">PalmRelay 透過標準遠端 MCP（Model Context Protocol）提供 84 項 Android 手機讀取與操作工具，每一項都受手機端權限群組把關。</p>
-      <p><strong>重點先講：</strong>所有工具皆支援多機 <code>device</code> 參數並回傳實際執行的手機名稱 <code>_device</code>。新安裝時每一組權限預設為「不允許」；受保護 App（銀行、錢包、驗證器、密碼管理器）、密碼欄與鎖屏畫面一律硬性封鎖，且驗證碼（OTP）預設自動遮蔽。</p>
+      <p><strong>重點先講：</strong>絕大多數單機工具皆支援多機 <code>device</code> 參數並回傳實際執行的手機名稱 <code>_device</code>（<code>list_devices</code> 與 <code>get_events</code> 除外）。新安裝時全部 12 組權限預設為「不允許」；受保護 App（銀行、錢包、驗證器、密碼管理器）、密碼欄與鎖屏畫面一律硬性封鎖，且驗證碼（OTP）預設自動遮蔽。</p>
 
       <section id="overview">
         <h2>總覽與安全邊界</h2>
@@ -115,12 +115,12 @@
             <tbody>
               <tr><th scope="row"><code>list_devices</code></th><td>列出帳號下已連線的 Android 手機、名稱、暫停狀態與 App 版本。</td><td>唯讀・全方案</td></tr>
               <tr><th scope="row"><code>phone_status</code></th><td>檢查手機連線、電量、前景狀態與各項權限是否就緒。</td><td>唯讀・全方案</td></tr>
-              <tr><th scope="row"><code>list_notifications</code></th><td>即時讀取白名單 App 目前的通知列內容（自動遮蔽驗證碼）。</td><td>通知群組・全方案</td></tr>
-              <tr><th scope="row"><code>notification_history</code></th><td>分頁讀取手機本機保存的白名單通知紀錄（含已清除通知，可依日期／小時／App 過濾）。</td><td>通知群組・Lite／Plus／Pro 或自架</td></tr>
-              <tr><th scope="row"><code>get_events</code></th><td>長輪詢等待自 <code>since_seq</code> 後的新通知到達，避免密集重刷。</td><td>通知群組・全方案</td></tr>
-              <tr><th scope="row"><code>reply_notification</code></th><td>透過 LINE、WhatsApp、Messenger 等 App 的通知回覆框直接回覆訊息。</td><td>回覆通知群組・事先詢問逐次確認</td></tr>
-              <tr><th scope="row"><code>clear_notifications</code></th><td>清除指定 <code>key</code> 或全部通知。</td><td>通知群組・全方案</td></tr>
-              <tr><th scope="row"><code>get_action_log</code></th><td>查閱近期 AI 在手機執行的脫敏動作紀錄。</td><td>唯讀・全方案</td></tr>
+              <tr><th scope="row"><code>list_notifications</code></th><td>即時讀取白名單 App 目前的通知列內容（自動遮蔽驗證碼）。</td><td>「通知讀取與清除」群組・全方案</td></tr>
+              <tr><th scope="row"><code>notification_history</code></th><td>分頁讀取手機本機保存的白名單通知紀錄（含已清除通知，可依日期／小時／App 過濾）。</td><td>「通知讀取與清除」群組・Lite／Plus／Pro 或自架</td></tr>
+              <tr><th scope="row"><code>get_events</code></th><td>長輪詢等待自 <code>since_seq</code> 後的新通知到達，避免密集重刷。</td><td>「通知讀取與清除」群組・全方案</td></tr>
+              <tr><th scope="row"><code>reply_notification</code></th><td>透過 LINE、WhatsApp、Messenger 等 App 的通知回覆框直接回覆訊息。</td><td>「代為回覆通知訊息」群組・事先詢問逐次確認</td></tr>
+              <tr><th scope="row"><code>clear_notifications</code></th><td>清除指定 <code>key</code> 或全部通知。</td><td>「通知讀取與清除」群組・全方案</td></tr>
+              <tr><th scope="row"><code>get_action_log</code></th><td>查閱近期 AI 在手機執行的脫敏動作紀錄。</td><td>「定位、剪貼簿（讀取與設定）與裝置資訊」群組・全方案</td></tr>
             </tbody>
           </table>
         </div>
@@ -140,8 +140,8 @@
               <tr><th scope="row"><code>click</code> / <code>click_text</code> / <code>click_node</code></th><td>依可見文字、資源 ID、內容描述或索引點擊元素（Plus／Pro 支援單次 <code>sequence</code> 連點）。</td><td>操作後自動回傳最新畫面</td></tr>
               <tr><th scope="row"><code>tap</code> / <code>double_tap</code> / <code>long_press</code></th><td>依座標（或緊湊截圖 <code>shot_id</code>）點擊、雙擊與長按，支援多點連點。</td><td>支援座標精準操作</td></tr>
               <tr><th scope="row"><code>type_text</code> / <code>edit_key</code></th><td>聚焦欄位輸入中／英／日／韓文（自動切換 PalmRelay 內建鍵盤、ADB 或無障礙輸入）與全選／剪貼／清除／送出。</td><td>強制拒絕密碼欄位</td></tr>
-              <tr><th scope="row"><code>swipe</code> / <code>drag</code> / <code>pinch</code> / <code>scroll_to</code></th><td>滑動、拖曳、雙指縮放地圖／圖片，或捲動至指定文字出現。</td><td>UI 操作群組</td></tr>
-              <tr><th scope="row"><code>press</code></th><td>按下系統鍵：<code>back</code>、<code>home</code>、<code>recents</code>、<code>lock</code>。</td><td>UI 操作群組</td></tr>
+              <tr><th scope="row"><code>swipe</code> / <code>drag</code> / <code>pinch</code> / <code>scroll_to</code></th><td>滑動、拖曳、雙指縮放地圖／圖片，或捲動至指定文字出現。</td><td>「點擊、打字、滑動與開啟 App」群組</td></tr>
+              <tr><th scope="row"><code>press</code></th><td>按下系統鍵：<code>back</code>、<code>home</code>、<code>recents</code>、<code>lock</code>。</td><td>「點擊、打字、滑動與開啟 App」群組</td></tr>
               <tr><th scope="row"><code>wait_for</code></th><td>事件驅動等待指定文字或套件名稱出現／消失，不浪費固定輪詢。</td><td>事件驅動低延遲</td></tr>
               <tr><th scope="row"><code>list_apps</code> / <code>open_app</code> / <code>open_with_content</code> / <code>go_to</code> / <code>open_url</code> / <code>open_and_wait</code></th><td>列出已安裝 App、開啟 App、透過 <code>ACTION_SEND</code> 或 Deep Link 帶入草稿直達特定頁面或聊天室、開啟網址並等待載入。</td><td>封鎖內網 SSRF 網址</td></tr>
               <tr><th scope="row"><code>close_app</code></th><td>透過內建無線 ADB 強制停止一般 App（拒絕系統與受保護 App）。</td><td>需內建 Shell</td></tr>
@@ -158,16 +158,16 @@
               <tr><th scope="col">工具名稱</th><th scope="col">功能說明</th><th scope="col">安全規則</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row"><code>read_sms</code> / <code>send_sms</code></th><td>讀取近期簡訊（自動遮蔽驗證碼）或發送簡訊。</td><td>發送於「事先詢問」逐次確認</td></tr>
-              <tr><th scope="row"><code>call_log</code> / <code>call_phone</code> / <code>search_contacts</code></th><td>查詢通話紀錄與聯絡人，或撥打電話（自動封鎖危險撥號碼）。</td><td>撥號於「事先詢問」逐次確認</td></tr>
-              <tr><th scope="row"><code>list_files</code> / <code>get_file</code></th><td>列出並讀取相片、截圖、影片、音訊、下載與文件（依方案設圖片寬度與單檔上限；自架不限）。</td><td>檔案群組</td></tr>
-              <tr><th scope="row"><code>download_url</code> / <code>put_file</code></th><td>將 HTTPS 檔案或 Base64 資料寫入 <code>Download/PalmRelay</code>（完整模式）。</td><td>檔案寫入群組</td></tr>
-              <tr><th scope="row"><code>list_events</code> / <code>add_event</code></th><td>查詢與新增 Android 行事曆行程。</td><td>日曆群組</td></tr>
-              <tr><th scope="row"><code>set_alarm</code> / <code>set_timer</code></th><td>設定鬧鐘與倒數計時器。</td><td>鬧鐘群組</td></tr>
-              <tr><th scope="row"><code>get_location</code></th><td>回報手機目前經緯度與精確度。</td><td>位置群組</td></tr>
-              <tr><th scope="row"><code>read_clipboard</code> / <code>set_clipboard</code></th><td>讀取剪貼簿（遮蔽驗證碼）或寫入文字供使用者貼上。</td><td>剪貼簿群組</td></tr>
-              <tr><th scope="row"><code>read_sensors</code> / <code>network_info</code> / <code>app_traffic</code></th><td>讀取步數／光線／氣壓等感測器、網路狀態與各 App 流量統計。</td><td>唯讀診斷</td></tr>
-              <tr><th scope="row"><code>wake_screen</code> / <code>brightness</code> / <code>set_volume</code> / <code>dnd</code> / <code>torch</code> / <code>media_key</code> / <code>speak</code></th><td>喚醒螢幕、調整亮度與音量、勿擾模式、手電筒、媒體播放控制與語音朗讀（TTS）。</td><td>裝置控制群組</td></tr>
+              <tr><th scope="row"><code>read_sms</code> / <code>send_sms</code></th><td>讀取近期簡訊（自動遮蔽驗證碼）或發送簡訊。</td><td>讀取屬「簡訊、通話紀錄與聯絡人」；發送屬「傳送簡訊與撥打電話」（「事先詢問」時須於手機確認，可對單一對象設 1 小時或一律允許）</td></tr>
+              <tr><th scope="row"><code>call_log</code> / <code>call_phone</code> / <code>search_contacts</code></th><td>查詢通話紀錄與聯絡人，或撥打電話（自動封鎖危險撥號碼）。</td><td>查詢屬「簡訊、通話紀錄與聯絡人」；撥號屬「傳送簡訊與撥打電話」（「事先詢問」時須於手機確認，可對單一對象設 1 小時或一律允許）</td></tr>
+              <tr><th scope="row"><code>list_files</code> / <code>get_file</code></th><td>列出並讀取相片、截圖、影片、音訊、下載與文件（依方案設圖片寬度與單檔上限；自架不限）。</td><td>「檔案（讀取、存入與下載）」群組</td></tr>
+              <tr><th scope="row"><code>download_url</code> / <code>put_file</code></th><td>將 HTTPS 檔案或 Base64 資料寫入 <code>Download/PalmRelay</code>（完整模式）。</td><td>「檔案（讀取、存入與下載）」群組</td></tr>
+              <tr><th scope="row"><code>list_events</code> / <code>add_event</code></th><td>查詢與新增 Android 行事曆行程。</td><td>「行事曆（讀取與新增）、鬧鐘與計時器」群組</td></tr>
+              <tr><th scope="row"><code>set_alarm</code> / <code>set_timer</code></th><td>設定鬧鐘與倒數計時器。</td><td>「行事曆（讀取與新增）、鬧鐘與計時器」群組</td></tr>
+              <tr><th scope="row"><code>get_location</code></th><td>回報手機目前經緯度與精確度。</td><td>「定位、剪貼簿（讀取與設定）與裝置資訊」群組</td></tr>
+              <tr><th scope="row"><code>read_clipboard</code> / <code>set_clipboard</code></th><td>讀取剪貼簿（遮蔽驗證碼）或寫入文字供使用者貼上。</td><td>「定位、剪貼簿（讀取與設定）與裝置資訊」群組</td></tr>
+              <tr><th scope="row"><code>read_sensors</code> / <code>network_info</code> / <code>app_traffic</code></th><td>讀取步數／光線／氣壓等感測器、網路狀態與各 App 流量統計。</td><td>「定位、剪貼簿（讀取與設定）與裝置資訊」群組</td></tr>
+              <tr><th scope="row"><code>wake_screen</code> / <code>brightness</code> / <code>set_volume</code> / <code>dnd</code> / <code>torch</code> / <code>media_key</code> / <code>speak</code></th><td>喚醒螢幕、調整亮度與音量、勿擾模式、手電筒、媒體播放控制與語音朗讀（TTS）。</td><td>「音量、亮度、手電筒與腳本排程」群組</td></tr>
             </tbody>
           </table>
         </div>
@@ -216,10 +216,10 @@
               <tr><th scope="col">工具名稱</th><th scope="col">功能說明</th><th scope="col">強制安全把關</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row"><code>record_screen</code> / <code>stop_recording</code></th><td>錄製手機畫面並存於 <code>Movies/PalmRelay</code>。</td><td>每次由 Android 系統詢問分享畫面同意</td></tr>
+              <tr><th scope="row"><code>record_screen</code> / <code>stop_recording</code></th><td>錄製手機畫面並存於 <code>Movies/PalmRelay</code>。</td><td>「畫面讀取、截圖與錄影」群組・每次由 Android 系統詢問分享畫面同意</td></tr>
               <tr><th scope="row"><code>install_apk</code></th><td>從 HTTPS 網址或本機 URI 安裝 APK。</td><td><strong>永遠強制於手機逐次確認</strong></td></tr>
               <tr><th scope="row"><code>shell</code> / <code>shell_status</code></th><td>透過手機內建無線偵錯執行 ADB Shell 指令與檢查配對狀態。</td><td><strong><code>shell</code> 永遠強制於手機逐次確認</strong></td></tr>
-              <tr><th scope="row"><code>network_connections</code> / <code>toggle</code> / <code>reboot</code></th><td>查看各 App 的 TCP 連線、切換 Wi-Fi／藍牙／行動網路／飛航模式或重開機（需內建 Shell）。</td><td>系統權限群組把關</td></tr>
+              <tr><th scope="row"><code>network_connections</code> / <code>toggle</code> / <code>reboot</code></th><td>查看各 App 的 TCP 連線、切換 Wi-Fi／藍牙／行動網路／飛航模式或重開機（需內建 Shell）。</td><td>「系統與 Shell（Shell 指令、安裝 APK、無線開關、重開機）」群組把關</td></tr>
             </tbody>
           </table>
         </div>
@@ -237,7 +237,7 @@
           <details>
             <summary>哪些 MCP 工具強制一定要在手機上確認？</summary>
             <div class="faq-body">
-              <p><code>shell</code> 與 <code>install_apk</code> 無論群組怎麼設定，永遠強制於手機逐次確認。傳簡訊（<code>send_sms</code>）、撥打電話（<code>call_phone</code>）、回覆通知（<code>reply_notification</code>）與執行腳本（<code>run_script</code>）在「事先詢問」模式下每次也都會要求確認，並支援 v1.2.14 起的背景 USB-C 與動態 NFC 硬體 Passkey 直接觸碰放行。</p>
+              <p><code>shell</code> 與 <code>install_apk</code> 無論群組怎麼設定，永遠強制於手機逐次確認。<code>reply_notification</code> 與 <code>run_script</code> 在「事先詢問」下每次都會要求確認；<code>send_sms</code> 與 <code>call_phone</code> 也會要求確認，除非你已在確認畫面對該號碼設定 1 小時或一律允許。所有確認均支援 v1.2.14 起的背景 USB-C 與動態 NFC 硬體 Passkey 直接觸碰放行。</p>
             </div>
           </details>
           <details>

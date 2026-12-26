@@ -67,7 +67,7 @@ PalmRelay is designed for high-sensitivity personal phones under an untrusted-co
 
 ## 4. Complete MCP Tool Reference (84 Tools)
 
-Every tool supports an optional `device` parameter to target a specific phone when multiple devices are connected, and returns `_device` in results.
+Most per-phone tools support an optional `device` parameter to target a specific phone when multiple devices are connected, and return `_device` in results (`list_devices` and `get_events` do not take a `device` selector).
 
 ### A. Device Discovery, Diagnostics & Notifications
 - `list_devices`: List connected Android phones (name, `device_id`, paused state, notification mode, app version).
