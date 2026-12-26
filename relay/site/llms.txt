@@ -1,57 +1,43 @@
 # PalmRelay
 
-> PalmRelay 讓 AI（Claude、ChatGPT、Gemini、Cursor、VS Code、Claude Code、Codex 等）透過 MCP（Model Context Protocol）操作你的 Android 手機。手機主動連出、不必開埠或接電腦；中繼即時轉發不留存內容，可選本機 AES-256-GCM E2EE 盲中繼、實體硬體 Passkey（支援背景 USB-C 直接觸碰與動態 NFC 感應），中繼程式以 Apache 2.0 開源、可 5 分鐘自架。
-> PalmRelay lets AI assistants (Claude, ChatGPT, Gemini, Cursor, VS Code, Claude Code, Codex, and any remote MCP client) control an Android 12+ phone over MCP. The phone connects out (no open ports, no PC or USB debugging required); the relay forwards in real time without storing content. Includes optional AES-256-GCM end-to-end encrypted blind relay, hardware FIDO2 passkeys (with background USB-C touch and dynamic NFC tap), and an Apache 2.0 self-hostable relay.
-
-- 完整給 AI 檢索的詳細規格與工具目錄 / Full AI-readable dossier: https://palmrelay.org/llms-full.txt
+> PalmRelay 讓 AI（Claude、ChatGPT、Gemini、Cursor 等）透過 MCP（Model Context Protocol）操作你的 Android 手機。手機主動連出、不必開埠；中繼即時轉發不留存內容，可選本機 E2EE 盲中繼、硬體 Passkey，中繼程式以 Apache 2.0 開源、可自架。
+> PalmRelay lets AI assistants (Claude, ChatGPT, Gemini, Cursor) control an Android phone over MCP. The phone dials out (no open ports); the relay forwards in real time without storing content. Optional end-to-end encrypted blind relay, hardware passkeys, and an Apache 2.0 self-hostable relay.
 
 ## 重點事實 / Key facts
 
-- **產品類型 / Product**: Android App + 遠端 MCP 中繼伺服器（官方雲端 `palmrelay.org` 或 Apache 2.0 開源自架）/ Android app + remote MCP relay (official hosted or self-hosted).
-- **系統需求 / Requirements**: Android 12 以上（API 31+）。不支援 iPhone（iOS 不開放其他 App 以無障礙服務操作畫面）。
-- **目前版本與下載 / Download**: 最新正式版 `v1.2.14`（僅於 GitHub Releases 發布簽章 APK，不在 Google Play 上架）：https://github.com/longtai-me/palmrelay/releases/latest
-- **連線方式 / Connection**:
-  - 雲端 AI：OAuth 2.1 + PKCE 連接個人專屬 Streamable HTTP MCP 網址 `https://palmrelay.org/u/<slug>/mcp`（支援 Claude.ai、ChatGPT 網頁版開發者模式等）。
-  - 本機 AI：Claude Desktop、Cursor、VS Code / GitHub Copilot、Claude Code、Codex、Windsurf、LM Studio 可直接以 OAuth 連線，或搭配 `local_proxy.py` 走 `HKDF-SHA256 + AES-256-GCM` 端對端加密盲中繼。
-  - 直連 AI（BYOK）：選用模式，由手機直接連接你自備的第三方 LLM API，不經官方中繼。
-- **MCP 工具能力 / MCP Tools**: 84 項手機控制與讀取工具，涵蓋通知讀取與本機歷史紀錄、UI 樹與截圖、點擊／滑動／輸入／開 App、簡訊／通話紀錄／聯絡人、檔案與照片、行事曆與鬧鐘、感測器與定位、背景虛擬螢幕、可重複自動化腳本與排程、以及選用的內建無線 ADB Shell。完整清單見 https://palmrelay.org/tools （English: https://palmrelay.org/en/tools ）。
-- **安全與權限邊界 / Security & Permissions**:
-  - 多組細粒度權限群組，各自可設「不允許／事先詢問／一律允許」，新安裝預設全部「不允許」。
-  - 密碼欄、系統設定、安裝器、通知欄與受保護 App（依套件名稱自動列入常見銀行、錢包、驗證器、密碼管理器，可自訂補充）一律禁止讀取與操作。
-  - 手機鎖定時一律不能讀取或操作畫面、亦不執行 shell；通知／簡訊等讀取預設亦暫停（可在設定開啟「鎖定時也允許讀取」）。
-  - 驗證碼（OTP）預設於文字、截圖、通知、簡訊、剪貼簿全面遮蔽。
-  - 傳簡訊、打電話、回覆訊息、執行腳本在「事先詢問」時每次都要手機確認；`shell` 指令與 `install_apk` 無論群組設定永遠強制於手機逐次確認。
-  - 硬體 Passkey（僅接受 FIDO2 實體金鑰，拒絕雲端同步金鑰）：`v1.2.14` 起支援**背景 USB-C CTAP2/U2F 直接觸碰**（不切換畫面、不中斷正在用的 App）與螢幕解鎖時的**動態 NFC 輕觸放行**。
-  - 通知列可一鍵「暫停所有動作」，亦可隨時撤銷單一 AI 授權。
-- **資料與隱私 / Data & Privacy**: 中繼只保留帳號登入與配對所需最小資料，畫面、通知與指令即時轉發不落地；本機憑證、E2EE 主金鑰與本機通知紀錄均以 Android Keystore 加密並排除於雲端備份之外。官方中繼採 Cloudflare 全球網路與 Google Cloud（美國地區）混合雲架構，可於 App 或網頁控制台永久刪除帳號。
-- **介面語言 / Languages**: 繁體中文、簡體中文、英文、日文、韓文。
-- **授權 / License**: 中繼程式（`relay/`）以 Apache 2.0 開源；Android App 以編譯並簽章之 APK 發布。
+- 產品類型：Android App + 遠端 MCP 中繼伺服器（官方雲端或自架）。
+- 系統需求：Android 12 以上。不支援 iPhone（iOS 不開放其他 App 以無障礙服務操作畫面）。
+- 下載：只在 GitHub Releases 發布 APK，不在 Google Play 上架：https://github.com/longtai-me/palmrelay/releases/latest
+- 連線方式：雲端 AI 以 OAuth 2.1 + PKCE 連接專屬網址 `https://palmrelay.org/u/<slug>/mcp`；本機 AI（Claude Desktop、Cursor、Claude Code、Codex）可透過 `local_proxy.py` 走 AES-256-GCM 端對端加密盲中繼。
+- 權限：多組細粒度權限群組，各自可設「不允許／事先詢問／一律允許」，新安裝預設全部「不允許」。密碼欄、系統設定、通知欄與受保護 App（依套件名稱自動列入常見銀行、錢包、驗證器，其他可自行加入）不開放；手機鎖定時不能讀取或操作畫面，其他讀取預設也暫停（可在「其他選項」改為允許）；驗證碼預設遮蔽；白名單 App 的通知可存於手機供 notification_history 分包讀取（官方中繼保留期間依方案而定，自架中繼不受限制，皆可隨時關閉）；可一鍵「暫停所有動作」。
+- 傳簡訊、打電話、回覆訊息、執行腳本：設為「事先詢問」時，每次都要在手機上確認；shell 指令與安裝 App 則永遠都要在手機上逐次確認。
+- 資料：中繼只保留帳號登入與配對所需最小資料；畫面、通知與指令即時轉發不落地。官方中繼採 Cloudflare 全球網路與 Google Cloud（美國地區）混合雲架構，依方案、負載與可用性動態調度與容錯移轉。可在 App 或網頁控制台永久刪除帳號。
+- 介面語言：繁體中文、簡體中文、英文、日文、韓文。
+- 授權：中繼程式 Apache 2.0 開源；Android App 以編譯後的 APK 發布。
 
 ## 方案 / Pricing
 
-- 提供免費方案（NT$0）與付費訂閱方案（Lite NT$300/年、Plus NT$100/月或 NT$1,000/年、Pro NT$250/月或 NT$2,500/年；以新台幣計價，透過藍新金流信用卡定期定額收款，隨時可取消自動續訂）。最新開放狀態與細項一律以 [官網方案頁](https://palmrelay.org/#pricing) 及 App 內「訂閱管理」為準。
-- 每日工具呼叫與傳輸額度採 24 小時滾動視窗；連線自架開源中繼完全免費且不受官方方案限制。
+- 提供免費方案與多層級付費訂閱方案（以新台幣計價，透過藍新金流信用卡定期定額收款，隨時可在 App 或網頁控制台取消自動續訂）。各方案最新開放狀態、價格、手機與 AI 授權數、截圖／單檔上限、本機通知保留期間、進階功能（如背景虛擬螢幕、短效授權）與客服範圍，一律以 [官網方案頁](https://palmrelay.org/#pricing) 及 App 內「訂閱管理」公告為準。
+- 每日工具呼叫與傳輸額度採 24 小時滾動視窗，依系統資源動態維護調整；連線自架開源中繼完全免費且不受官方方案限制。
 
-## 文件與專頁 / Pages & Docs
+## 文件 / Docs
 
-- [完整 AI 檢索文件 (llms-full.txt)](https://palmrelay.org/llms-full.txt)：自包含中英雙語完整技術規格、工具清單、比較表與 FAQ。
-- [首頁與常見問題](https://palmrelay.org/) / [English Home & FAQ](https://palmrelay.org/en)
-- [完整 MCP 工具清單](https://palmrelay.org/tools) / [Full MCP Tools Reference](https://palmrelay.org/en/tools)
-- [用 Claude 控制 Android 手機](https://palmrelay.org/claude) / [Control Android with Claude](https://palmrelay.org/en/claude)
-- [用 ChatGPT、Cursor、Claude Code 控制 Android 手機](https://palmrelay.org/connect) / [Connect ChatGPT, Cursor, VS Code & Claude Code](https://palmrelay.org/en/connect)
-- [比較：PalmRelay、mobile-mcp、scrcpy、Tasker](https://palmrelay.org/compare) / [Comparison: PalmRelay vs mobile-mcp vs scrcpy vs Tasker](https://palmrelay.org/en/compare)
-- [說明文件](https://palmrelay.org/docs) / [Documentation](https://palmrelay.org/en/docs)
-- [信任與隱私](https://palmrelay.org/trust) / [Trust & Privacy](https://palmrelay.org/en/trust)
-- [更新紀錄 / Releases](https://github.com/longtai-me/palmrelay/releases)：版本變更、APK SHA-256 與簽章憑證。
-- [自架中繼原始碼 / Self-hosted Relay Source](https://github.com/longtai-me/palmrelay/tree/main/relay)
+- [MCP 工具清單](https://palmrelay.org/tools)（[English](https://palmrelay.org/en/tools)）：84 項工具依權限群組列出。
+- [llms-full.txt](https://palmrelay.org/llms-full.txt)：給 AI 讀的完整版，含每一項工具的說明。
+- [首頁與常見問題](https://palmrelay.org/)：功能、方案與 FAQ。
+- [用 Claude 控制 Android 手機](https://palmrelay.org/claude)：5 步驟設定教學與常見問題。
+- [比較：PalmRelay、mobile-mcp、scrcpy、Tasker](https://palmrelay.org/compare)：各自適合與不適合誰。
+- [用 ChatGPT、Cursor、Claude Code 控制 Android 手機](https://palmrelay.org/connect)：各家 AI 的連接步驟、設定檔與常見問題。
+- [信任與隱私](https://palmrelay.org/trust)：方案價格、每個 Android 權限的用途、資料流向與保存期間、APK 驗證方式、聯絡方式。
+- [English: home and FAQ](https://palmrelay.org/en), [Claude setup guide](https://palmrelay.org/en/claude), [comparison](https://palmrelay.org/en/compare), [ChatGPT, Cursor and Claude Code setup](https://palmrelay.org/en/connect), [docs](https://palmrelay.org/en/docs), [trust and privacy](https://palmrelay.org/en/trust)
+- [說明文件](https://palmrelay.org/docs)：快速上手、權限與防護、本機 E2EE 盲中繼、虛擬螢幕與 Passkey、自架中繼、常見排錯。
+- [更新紀錄](https://github.com/longtai-me/palmrelay/releases)：每個版本的變更、APK SHA-256 與簽章憑證。
+- [自架中繼原始碼](https://github.com/longtai-me/palmrelay/tree/main/relay)：Docker 部署、一台最小規格 Linux VPS 即可。
 - [安全說明 SECURITY.md](https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md)
-- [隱私權政策](https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md) / [Privacy Policy (EN)](https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.en.md)
-- [服務條款 / Terms of Service](https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md)
+- [隱私權政策](https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md)
+- [服務條款](https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md)
 
-## 目錄與聯絡 / Directories & Contact
+## 聯絡 / Contact
 
-- GitHub: https://github.com/longtai-me/palmrelay
-- Glama MCP Connector: https://glama.ai/mcp/connectors/org.palmrelay/palmrelay
-- mcpservers.org: https://mcpservers.org/servers/longtai-me/palmrelay
-- Issues: https://github.com/longtai-me/palmrelay/issues
-- Email: support@palmrelay.org
+- 問題回報與建議：https://github.com/longtai-me/palmrelay/issues
+- Email：support@palmrelay.org

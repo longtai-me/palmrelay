@@ -37,9 +37,14 @@ The official PalmRelay shared relay forwards data in real time and stores no con
 ### 2.3 Device name sent to the AI
 - Each tool-call result includes the name of the phone that performed it (the device name you set in the app), so an AI working with an account that has several phones can tell them apart. Do not put information in the device name that you do not want the AI to see.
 
-### 2.4 Public website analytics and essential cookies
-- **Public website analytics (Cloudflare Web Analytics)**: public marketing and documentation pages on `palmrelay.org` (excluding the web console and OAuth authorization pages) use Cloudflare Web Analytics to measure aggregate page views, referrers, and page-load performance (Core Web Vitals). Your browser sends the page URL, referrer, and performance metrics to Cloudflare, which also derives aggregate country/region, device type, browser, and OS dimensions. It **does not use cookies or browser storage and is not used for advertising or cross-site tracking**.
-- **Essential cookies and local preferences**: `pr_lang` (set when you switch the site language, kept for 1 year); `__Host-pmcp_sess` (set when you sign in on the web console or the AI authorization page, kept for up to 7 days, cleared on sign-out, `HttpOnly`, `Secure`, `SameSite=Lax`); `cf_clearance` (set by Cloudflare on the console and authorization pages to detect malicious bots, kept for up to 1 year); the web console also stores its UI language preference in browser `localStorage`. We do not set any third-party advertising or cross-site tracking cookies.
+### 2.4 Website analytics, cookies and browser local storage
+**Website analytics**: the public pages of the website (home, docs, guides, tools reference, comparison and trust pages) load Cloudflare Web Analytics so that we can see how many times each page is viewed, which address visitors came from, and how fast pages load. Your browser sends the address of the page, the referring address and load-performance figures to Cloudflare, which also derives aggregate figures by country or region, device type, browser and operating system. It uses no cookies or `localStorage`, does not identify individuals by IP address or browser characteristics, and is not used for advertising. The web console, the AI authorization page and every API do not load it, and neither does the phone app.
+
+**Cookies and local storage**: the website and web console use only the cookies they need to work, and no advertising or cross-site tracking cookies:
+- `pr_lang`: written only when you switch the site language by hand, to remember your choice; kept for 1 year.
+- `__Host-pmcp_sess`: the sign-in session written when you sign in to the web console or the AI authorization page; kept for up to 7 days and cleared at once when you sign out; set with `HttpOnly`, `Secure` and `SameSite=Lax`.
+- The web console also remembers its interface language in browser `localStorage`; this stays in your browser.
+- The site is served through Cloudflare's network. Cloudflare runs bot detection on pages such as the web console and the authorization page and may set its own security cookies such as `cf_clearance` as a result; their lifetime follows Cloudflare's settings.
 
 ---
 
@@ -69,7 +74,7 @@ For more on the accessibility service, see the [accessibility service and sensit
 We **never sell, rent or trade** your personal data. Data is sent to third parties only in these necessary cases:
 1. **AI agent platforms you authorize** (such as Claude, ChatGPT or Gemini): once you connect one through OAuth or a token, tool results from your phone are sent to that platform and are governed by its privacy policy. If you use the optional in-app **"Direct AI (BYOK)"** feature, the app sends your prompts and matching local tool results directly from your phone to the third-party LLM endpoint you configured using your Keystore-stored API key (bypassing the official PalmRelay relay), governed by that provider's privacy policy.
 2. **NewebPay (藍新科技股份有限公司)**: processes card payments and recurring charges for paid plans. We send only the order number, plan name, amount and your email address; you enter card details directly on NewebPay's payment page.
-3. **Infrastructure and website analytics providers**: Cloudflare's global network and Google Cloud (US region) provide compute, storage, email delivery, and relay routing. Traffic is dynamically routed and failed over across these providers based on plan, load, capacity quotas, and availability. Regardless of which node forwards a connection, the same TLS/WSS encryption, zero-content-storage policy, and optional E2EE blind-relay guarantees apply. Public website pages (excluding the web console and OAuth pages) also use **Cloudflare Web Analytics** for cookieless aggregate traffic and performance metrics (see Section 2.4). These providers process data only on our instructions.
+3. **Infrastructure providers**: Cloudflare's global network and Google Cloud (US region) provide compute, storage, email delivery, and relay routing. Traffic is dynamically routed and failed over across these providers based on plan, load, capacity quotas, and availability. Regardless of which node forwards a connection, the same TLS/WSS encryption, zero-content-storage policy, and optional E2EE blind-relay guarantees apply. Page-view analytics for the public website pages are also processed by Cloudflare (Web Analytics); see Section 2.4. These providers process data only on our instructions.
 4. **Encrypted backups**: the account database is backed up once a week. Each backup is encrypted, before it leaves the server, with an `age` (X25519) public key whose private key only the operator holds, and is stored on the official host (Google Cloud) and in the operator's Google Drive; the providers cannot read the backups.
 5. **Legal requirements**: we disclose the necessary account or audit records when required by law, court order or a lawful request from a competent authority.
 
@@ -89,7 +94,7 @@ We **never sell, rent or trade** your personal data. Data is sent to third parti
 
 **Lawful bases for processing (GDPR Art. 6)**:
 - **Contract performance**: providing account registration, device pairing, relay routing and paid subscription management;
-- **Legitimate interests**: securing accounts, rate-limiting, preventing abuse, keeping security audit logs, and measuring cookieless aggregate public-website traffic and performance;
+- **Legitimate interests**: securing accounts, rate-limiting, preventing abuse, keeping security audit logs, and understanding overall views and load times of the public website pages (aggregate, cookieless analytics);
 - **Legal obligation**: retaining required payment and billing records under tax and accounting laws.
 
 **International data transfers**: the official relay processes account and connection data via Cloudflare's global network and Google Cloud (US region), relying on Standard Contractual Clauses (SCCs) or equivalent safeguards provided by those processors.
@@ -102,7 +107,8 @@ Under applicable laws such as Taiwan's Personal Data Protection Act, the EU GDPR
 
 **Retention periods**:
 - When you delete your account, your personal and account-linked records are removed from the production database at once; however, to prevent duplicate claims of promotional/launch grants or abuse of free resources, the system may retain an irreversible one-way `SHA-256` hash of the email address (containing no plain-text email or personal content). Earlier encrypted backups are deleted automatically after at most 60 days, and the database provider's restore points are kept for at most 30 days.
-- Anonymous aggregate tool, traffic, and node health telemetry on the official relay (without account or phone content) is kept for at most 90 days. Public-website Cloudflare Web Analytics retains raw data for 7 days and sampled aggregate metrics viewable for up to 6 months under Cloudflare's retention policy.
+- Anonymous aggregate tool, traffic, and node health telemetry without account or phone content is kept for at most 90 days.
+- Website analytics are held by Cloudflare: unsampled data for 7 days, after which only sampled aggregate data remains, viewable for the most recent 6 months.
 - Payment and charge records are kept for the period required by tax and accounting law.
 - Security audit records on the official relay are kept for at most 180 days and deleted automatically; they are deleted at once when you delete your account.
 

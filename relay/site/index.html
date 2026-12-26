@@ -14,7 +14,6 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="zh_TW">
-  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://palmrelay.org/">
   <meta property="og:title" content="PalmRelay — 讓 AI 透過 MCP 連接你的 Android 手機">
   <meta property="og:description" content="PalmRelay 讓 Claude、ChatGPT、Gemini、Cursor 透過 MCP 操作你的 Android 手機，支援本機 E2EE 盲中繼、硬體 Passkey 與開源自架。">
@@ -23,13 +22,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="PalmRelay — 讓 AI 透過 MCP 連接你的 Android 手機">
-  <meta name="twitter:description" content="PalmRelay 讓 Claude、ChatGPT、Gemini、Cursor 透過 MCP 操作你的 Android 手機，支援本機 E2EE 盲中繼、硬體 Passkey 與開源自架。">
-  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
-  <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay","https://glama.ai/mcp/connectors/org.palmrelay/palmrelay","https://mcpservers.org/servers/longtai-me/palmrelay"]},{"@type":"WebSite","@id":"https://palmrelay.org/#website","url":"https://palmrelay.org/","name":"PalmRelay","inLanguage":["zh-Hant","en"],"publisher":{"@id":"https://palmrelay.org/#org"}},{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","softwareVersion":"1.2.14","dateModified":"2026-12-26","applicationCategory":"UtilitiesApplication","applicationSubCategory":"MCP Server / Android Remote Control","operatingSystem":"Android 12+","softwareRequirements":"Android 12 (API 31) or later","isAccessibleForFree":true,"inLanguage":["zh-Hant","zh-Hans","en","ja","ko"],"license":"https://www.apache.org/licenses/LICENSE-2.0","image":"https://palmrelay.org/assets/og.png","description":"讓 Claude、ChatGPT、Gemini、Cursor 透過 MCP 操作你的 Android 手機。手機主動連出免開埠，中繼即時轉發不留存，提供 84 項 MCP 工具，可選本機 E2EE 盲中繼、背景 USB-C／NFC 硬體 Passkey 與 Apache 2.0 開源自架中繼。","featureList":["84 Android MCP tools over Streamable HTTP and OAuth 2.1 + PKCE","Outbound wss:// connection with no computer, USB cable, or open ports","Default-deny granular permission groups with protected banking/wallet app blocking","Optional HKDF-SHA256 + AES-256-GCM local E2EE blind relay","Physical FIDO2 hardware passkeys with background USB-C touch and dynamic NFC tap","Background virtual screen and Apache 2.0 Docker self-hosted relay"],"downloadUrl":"https://github.com/longtai-me/palmrelay/releases/latest","installUrl":"https://github.com/longtai-me/palmrelay/releases/latest","releaseNotes":"https://github.com/longtai-me/palmrelay/releases","publisher":{"@id":"https://palmrelay.org/#org"},"offers":[{"@type":"Offer","name":"免費方案","price":"0","priceCurrency":"TWD","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"Lite 年繳方案","price":"300","priceCurrency":"TWD","availability":"https://schema.org/PreOrder"},{"@type":"Offer","name":"Plus 月繳方案","price":"100","priceCurrency":"TWD","availability":"https://schema.org/PreOrder"},{"@type":"Offer","name":"Pro 月繳方案","price":"250","priceCurrency":"TWD","availability":"https://schema.org/PreOrder"}]},{"@type":"FAQPage","@id":"https://palmrelay.org/#faq","mainEntity":[{"@type":"Question","name":"支援哪些 AI 用戶端？","acceptedAnswer":{"@type":"Answer","text":"支援所有標準遠端 MCP（OAuth 2.1）雲端用戶端，如 Claude.ai、ChatGPT 網頁版等；本機用戶端（Claude Desktop、Cursor、Claude Code、Codex）可搭配 local_proxy.py 走端對端加密盲中繼。"}},{"@type":"Question","name":"中繼伺服器會保存我的截圖或通知嗎？","acceptedAnswer":{"@type":"Answer","text":"不會。中繼只保留帳號登入與配對所需最小資料，畫面、通知與指令即時轉發不落地；啟用本機 E2EE 盲中繼時，中繼僅轉發密文。"}},{"@type":"Question","name":"官方中繼有使用上限嗎？","acceptedAnswer":{"@type":"Answer","text":"有，各方案皆設有分級之每日工具呼叫與資料傳輸公平使用額度，由系統依資源動態維護調整。額度以 24 小時滾動計算，App 與控制台會顯示已用百分比與恢復時間。自架中繼不受官方付費門檻限制，可於 .env 自行調整。"}},{"@type":"Question","name":"無障礙與通知權限會讀取哪些內容？","acceptedAnswer":{"@type":"Answer","text":"只能使用你開啟的權限群組。手機鎖定時不能讀取或操作畫面；讀取通知、簡訊等資料預設也要解鎖，除非你開啟「鎖定時也允許讀取」。密碼欄位、系統設定、通知欄與受保護 App（常見銀行、錢包、驗證器自動列入）不開放；設為「事先詢問」的動作要在手機上確認或觸碰實體 Passkey。"}},{"@type":"Question","name":"沒有實體金鑰（YubiKey）也能用嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。帳號僅需 Email 驗證碼與 12 字以上密碼，軟體 TOTP 與硬體 Passkey 皆為選用強化項目。"}},{"@type":"Question","name":"支援哪些手機？iPhone 可以用嗎？","acceptedAnswer":{"@type":"Answer","text":"需要 Android 12 以上的手機。iPhone 不開放其他 App 以無障礙方式操作畫面，所以不支援。"}},{"@type":"Question","name":"怎麼安裝和更新 App？","acceptedAnswer":{"@type":"Answer","text":"App 只在 GitHub Releases 發布，下載 APK 安裝即可（不在 Google Play 上架）。有新版時 App 會提示，並在安裝前驗證 palmrelay.org 公布的 SHA-256 雜湊與簽章憑證。"}},{"@type":"Question","name":"可以同時連好幾支手機嗎？AI 怎麼知道在操作哪一支？","acceptedAnswer":{"@type":"Answer","text":"可以，可同時啟用的手機數量依方案而定（詳見官網方案頁）。每個工具的結果都會附上執行的手機名稱，AI 也可以先列出手機，再指定要用哪一支。"}},{"@type":"Question","name":"怎麼讓 AI 馬上停手？","acceptedAnswer":{"@type":"Answer","text":"在 App「AI 可以做什麼」按「暫停所有動作」，所有遠端操作立即停止；在「連線管理」可以撤銷任一個 AI 的授權。每個項目也能在「AI 可以做什麼」設成「不允許」、「事先詢問」或「一律允許」，新安裝預設全部「不允許」。"}},{"@type":"Question","name":"傳簡訊、打電話這類動作 AI 能自己做嗎？","acceptedAnswer":{"@type":"Answer","text":"預設不能。新安裝時這些項目都是「不允許」；改成「事先詢問」後，傳簡訊、打電話、回覆訊息與執行腳本每次都要你在手機上按確認（只有你自己設成「一律允許」時才不詢問）；至於執行 shell 指令與安裝 App，無論群組怎麼設定，永遠強制於手機端逐次按確認。"}},{"@type":"Question","name":"截圖與檔案讀取為什麼有上限？","acceptedAnswer":{"@type":"Answer","text":"為維持中繼服務穩定與控制流量成本，圖片解析度與非圖片單檔讀取上限依方案分級提供，最新規格見官網方案頁；自架中繼可在 .env 自行調整或停用上限。"}},{"@type":"Question","name":"官方中繼掛掉怎麼辦？","acceptedAnswer":{"@type":"Answer","text":"官方中繼採用 Cloudflare 全球邊緣網路與 Google Cloud 混合雲架構，支援依負載與高可用性自動調度及容錯移轉；若單一節點無法連線，手機會自動重新連線，規則與額度不變，並由外部監控定期探測服務狀態。"}},{"@type":"Question","name":"資料放在哪裡？可以刪除帳號嗎？","acceptedAnswer":{"@type":"Answer","text":"官方中繼採用 Cloudflare 全球網路與 Google Cloud（美國地區）基礎設施處理帳號與轉發連線。在 App「登入管理」或網頁控制台都可以「永久刪除帳號」，刪除後加密備份最長保留 60 天，詳見隱私權政策。"}},{"@type":"Question","name":"付費方案怎麼訂閱？要怎麼回饋意見？","acceptedAnswer":{"@type":"Answer","text":"付費方案的最新開放狀態與內容見官網方案頁與 App「訂閱管理」。功能建議、問題回報請到 GitHub Issues，或寄信到 support@palmrelay.org。安全性問題請依安全說明私下回報。"}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]},{"@type":"WebSite","@id":"https://palmrelay.org/#website","url":"https://palmrelay.org/","name":"PalmRelay","inLanguage":["zh-Hant","en"],"publisher":{"@id":"https://palmrelay.org/#org"}},{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","applicationCategory":"UtilitiesApplication","operatingSystem":"Android 12+","description":"讓 Claude、ChatGPT、Gemini、Cursor 透過 MCP 操作你的 Android 手機。手機主動連出免開埠，中繼即時轉發不留存，可選本機 E2EE 盲中繼、硬體 Passkey 與 Apache 2.0 開源自架中繼。","downloadUrl":"https://github.com/longtai-me/palmrelay/releases/latest","publisher":{"@id":"https://palmrelay.org/#org"},"offers":{"@type":"Offer","name":"免費方案","price":"0","priceCurrency":"TWD"}},{"@type":"FAQPage","@id":"https://palmrelay.org/#faq","mainEntity":[{"@type":"Question","name":"支援哪些 AI 用戶端？","acceptedAnswer":{"@type":"Answer","text":"支援所有標準遠端 MCP（OAuth 2.1）雲端用戶端，如 Claude.ai、ChatGPT 網頁版等；本機用戶端（Claude Desktop、Cursor、Claude Code、Codex）可搭配 local_proxy.py 走端對端加密盲中繼。"}},{"@type":"Question","name":"中繼伺服器會保存我的截圖或通知嗎？","acceptedAnswer":{"@type":"Answer","text":"不會。中繼只保留帳號登入與配對所需最小資料，畫面、通知與指令即時轉發不落地；啟用本機 E2EE 盲中繼時，中繼僅轉發密文。"}},{"@type":"Question","name":"官方中繼有使用上限嗎？","acceptedAnswer":{"@type":"Answer","text":"有，各方案皆設有分級之每日工具呼叫與資料傳輸公平使用額度，由系統依資源動態維護調整。額度以 24 小時滾動計算，App 與控制台會顯示已用百分比與恢復時間。自架中繼不受官方付費門檻限制，可於 .env 自行調整。"}},{"@type":"Question","name":"無障礙與通知權限會讀取哪些內容？","acceptedAnswer":{"@type":"Answer","text":"只能使用你開啟的權限群組。手機鎖定時不能讀取或操作畫面；讀取通知、簡訊等資料預設也要解鎖，除非你開啟「鎖定時也允許讀取」。密碼欄位、系統設定、通知欄與受保護 App（常見銀行、錢包、驗證器自動列入）不開放；設為「事先詢問」的動作要在手機上確認或觸碰實體 Passkey。"}},{"@type":"Question","name":"沒有實體金鑰（YubiKey）也能用嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。帳號僅需 Email 驗證碼與 12 字以上密碼，軟體 TOTP 與硬體 Passkey 皆為選用強化項目。"}},{"@type":"Question","name":"支援哪些手機？iPhone 可以用嗎？","acceptedAnswer":{"@type":"Answer","text":"需要 Android 12 以上的手機。iPhone 不開放其他 App 以無障礙方式操作畫面，所以不支援。"}},{"@type":"Question","name":"怎麼安裝和更新 App？","acceptedAnswer":{"@type":"Answer","text":"App 只在 GitHub Releases 發布，下載 APK 安裝即可（不在 Google Play 上架）。有新版時 App 會提示，並在安裝前驗證 palmrelay.org 公布的 SHA-256 雜湊與簽章憑證。"}},{"@type":"Question","name":"可以同時連好幾支手機嗎？AI 怎麼知道在操作哪一支？","acceptedAnswer":{"@type":"Answer","text":"可以，可同時啟用的手機數量依方案而定（詳見官網方案頁）。每個工具的結果都會附上執行的手機名稱，AI 也可以先列出手機，再指定要用哪一支。"}},{"@type":"Question","name":"怎麼讓 AI 馬上停手？","acceptedAnswer":{"@type":"Answer","text":"在 App「AI 可以做什麼」按「暫停所有動作」，所有遠端操作立即停止；在「連線管理」可以撤銷任一個 AI 的授權。每個項目也能在「AI 可以做什麼」設成「不允許」、「事先詢問」或「一律允許」，新安裝預設全部「不允許」。"}},{"@type":"Question","name":"傳簡訊、打電話這類動作 AI 能自己做嗎？","acceptedAnswer":{"@type":"Answer","text":"預設不能。新安裝時這些項目都是「不允許」；改成「事先詢問」後，傳簡訊、打電話、回覆訊息與執行腳本每次都要你在手機上按確認（只有你自己設成「一律允許」時才不詢問）；至於執行 shell 指令與安裝 App，無論群組怎麼設定，永遠強制於手機端逐次按確認。"}},{"@type":"Question","name":"截圖與檔案讀取為什麼有上限？","acceptedAnswer":{"@type":"Answer","text":"為維持中繼服務穩定與控制流量成本，圖片解析度與非圖片單檔讀取上限依方案分級提供，最新規格見官網方案頁；自架中繼可在 .env 自行調整或停用上限。"}},{"@type":"Question","name":"官方中繼掛掉怎麼辦？","acceptedAnswer":{"@type":"Answer","text":"官方中繼採用 Cloudflare 全球邊緣網路與 Google Cloud 混合雲架構，支援依負載與高可用性自動調度及容錯移轉；若單一節點無法連線，手機會自動重新連線，規則與額度不變，並由外部監控定期探測服務狀態。"}},{"@type":"Question","name":"資料放在哪裡？可以刪除帳號嗎？","acceptedAnswer":{"@type":"Answer","text":"官方中繼採用 Cloudflare 全球網路與 Google Cloud（美國地區）基礎設施處理帳號與轉發連線。在 App「登入管理」或網頁控制台都可以「永久刪除帳號」，刪除後加密備份最長保留 60 天，詳見隱私權政策。"}},{"@type":"Question","name":"付費方案怎麼訂閱？要怎麼回饋意見？","acceptedAnswer":{"@type":"Answer","text":"付費方案的最新開放狀態與內容見官網方案頁與 App「訂閱管理」。功能建議、問題回報請到 GitHub Issues，或寄信到 support@palmrelay.org。安全性問題請依安全說明私下回報。"}}]}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -60,7 +54,7 @@
           <li><a href="#pricing">方案</a></li>
           <li><a href="/docs">說明文件</a></li>
           <li><a href="/console">控制台</a></li>
-          <li><a href="/en?lang=en" hreflang="en" lang="en" rel="nofollow">English</a></li>
+          <li><a href="/en?lang=en" hreflang="en" lang="en">English</a></li>
           <li><a href="#install" class="nav-cta">下載 App</a></li>
         </ul>
       </nav>
@@ -118,7 +112,7 @@
 
           <article class="card">
             <h3>硬體 Passkey 與 E2EE 盲中繼</h3>
-            <p>僅接受實體 FIDO2 金鑰（拒絕雲端同步金鑰），支援背景 USB-C 直接觸碰與動態 NFC 輕觸免切畫面放行。本機 AI 可啟用 <code>AES-256-GCM</code> 端對端加密，中繼僅轉發密文。</p>
+            <p>僅接受實體 FIDO2 金鑰（拒絕雲端同步金鑰）免 PIN 觸碰放行。本機 AI 可啟用 <code>AES-256-GCM</code> 端對端加密，中繼僅轉發密文。</p>
           </article>
 
           <article class="card">
@@ -132,41 +126,41 @@
     <section id="guides" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>連接指南與技術參考</h2>
-          <p>依你使用的 AI 工具與安全需求，快速查看教學、84 項 MCP 工具與競品比較。</p>
+          <h2>接下來看什麼</h2>
+          <p>依你的需要，直接跳到對應的頁面。</p>
         </div>
 
         <div class="grid-4">
           <article class="card">
-            <h3>連接 Claude 與其他 AI</h3>
-            <p>5 分鐘完成 Claude.ai、ChatGPT、Cursor、VS Code 與 Claude Code 的遠端 MCP 設定。</p>
+            <h3>連接你的 AI</h3>
+            <p>Claude、ChatGPT、Cursor、VS Code 與 Claude Code 的設定步驟。</p>
             <div class="btn-row">
-              <a class="btn btn-ghost" href="/claude">Claude 教學 →</a>
-              <a class="btn btn-ghost" href="/connect">其他 AI →</a>
+              <a class="btn btn-ghost" href="/claude">Claude 教學</a>
+              <a class="btn btn-ghost" href="/connect">其他 AI</a>
             </div>
           </article>
 
           <article class="card">
-            <h3>84 項 MCP 工具清單</h3>
-            <p>完整檢視通知、UI 樹與截圖、點擊輸入、簡訊檔案、背景虛擬螢幕、腳本與無線 Shell 權限規則。</p>
+            <h3>AI 能做哪些事</h3>
+            <p>84 項 MCP 工具依手機上的權限群組列出，並標示各自的限制。</p>
             <div class="btn-row">
-              <a class="btn btn-ghost" href="/tools">查看工具清單 →</a>
+              <a class="btn btn-ghost" href="/tools">工具清單</a>
             </div>
           </article>
 
           <article class="card">
-            <h3>與其他工具誠實比較</h3>
-            <p>比較 PalmRelay、mobile-mcp、scrcpy、Tasker 與 Claude 內建功能，連不適合誰都寫清楚。</p>
+            <h3>適不適合你</h3>
+            <p>與 mobile-mcp、scrcpy、Tasker 的比較，包含各自不適合的情況。</p>
             <div class="btn-row">
-              <a class="btn btn-ghost" href="/compare">查看比較表 →</a>
+              <a class="btn btn-ghost" href="/compare">比較表</a>
             </div>
           </article>
 
           <article class="card">
-            <h3>信任、權限與 APK 驗證</h3>
-            <p>查閱每項 Android 權限用途、資料保存期限、FIDO2 信任根憑證與 APK 簽章指紋。</p>
+            <h3>權限與資料去向</h3>
+            <p>每個 Android 權限的用途、資料保存期間，以及如何驗證 APK。</p>
             <div class="btn-row">
-              <a class="btn btn-ghost" href="/trust">信任與隱私 →</a>
+              <a class="btn btn-ghost" href="/trust">信任與隱私</a>
             </div>
           </article>
         </div>
@@ -381,7 +375,7 @@
       <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與所列 AI 服務無隸屬關係</p>
       <ul class="footer-links">
         <li><a href="/docs">文件</a></li>
-        <li><a href="/tools">MCP 工具</a></li>
+        <li><a href="/tools">工具清單</a></li>
         <li><a href="/console">控制台</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a></li>

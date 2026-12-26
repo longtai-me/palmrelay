@@ -2,17 +2,87 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://palmrelay.org/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-24</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/"/>
   </url>
   <url>
     <loc>https://palmrelay.org/en</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-24</lastmod>
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/claude</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/claude"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/claude"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/claude"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/en/claude</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/claude"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/claude"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/claude"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/compare</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/compare"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/compare"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/compare"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/en/compare</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/compare"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/compare"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/compare"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/docs</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/docs"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/docs"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/docs"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/en/docs</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/docs"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/docs"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/docs"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/trust</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/trust"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/trust"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/trust"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/en/trust</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/trust"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/trust"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/trust"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/connect</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/connect"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/connect"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/connect"/>
+  </url>
+  <url>
+    <loc>https://palmrelay.org/en/connect</loc>
+    <lastmod>2026-12-24</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/connect"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/connect"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/connect"/>
   </url>
   <url>
     <loc>https://palmrelay.org/tools</loc>
@@ -27,75 +97,5 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/tools"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/tools"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/tools"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/claude</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/claude"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/claude"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/claude"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/en/claude</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/claude"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/claude"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/claude"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/compare</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/compare"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/compare"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/compare"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/en/compare</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/compare"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/compare"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/compare"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/docs</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/docs"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/docs"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/docs"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/en/docs</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/docs"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/docs"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/docs"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/trust</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/trust"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/trust"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/trust"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/en/trust</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/trust"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/trust"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/trust"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/connect</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/connect"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/connect"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/connect"/>
-  </url>
-  <url>
-    <loc>https://palmrelay.org/en/connect</loc>
-    <lastmod>2026-12-26</lastmod>
-    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/connect"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://palmrelay.org/en/connect"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://palmrelay.org/connect"/>
   </url>
 </urlset>

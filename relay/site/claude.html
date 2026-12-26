@@ -14,7 +14,6 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="zh_TW">
-  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://palmrelay.org/claude">
   <meta property="og:title" content="用 Claude 控制 Android 手機：完整設定教學 | PalmRelay">
   <meta property="og:description" content="讓 Claude 透過 MCP 控制你的 Android 手機：安裝 PalmRelay、複製專屬 MCP 網址、在 Claude 加入自訂連接器、在手機上按允許。不需電腦或 USB 偵錯。">
@@ -23,13 +22,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="用 Claude 控制 Android 手機：完整設定教學 | PalmRelay">
-  <meta name="twitter:description" content="5 個步驟讓 Claude 透過 MCP 讀通知、看畫面、操作 Android 手機，不需電腦或 USB 偵錯。">
-  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
-  <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"用 Claude 控制 Android 手機","item":"https://palmrelay.org/claude"}]},{"@type":"HowTo","name":"用 Claude 控制 Android 手機","description":"在 Android 手機安裝 PalmRelay，把專屬 MCP 網址加入 Claude 的自訂連接器，並在手機上允許授權。","inLanguage":"zh-Hant","url":"https://palmrelay.org/claude","image":"https://palmrelay.org/assets/og.png","totalTime":"PT5M","supply":[{"@type":"HowToSupply","name":"Android 12 以上的手機"},{"@type":"HowToSupply","name":"Claude 帳號"}],"tool":[{"@type":"HowToTool","name":"PalmRelay App"}],"step":[{"@type":"HowToStep","position":1,"name":"安裝 App","text":"從 GitHub Releases 下載 APK 安裝；Android 13 以上需允許受限制的設定。"},{"@type":"HowToStep","position":2,"name":"註冊並自動配對","text":"用 Email 驗證碼與 12 字以上密碼註冊，登入後手機自動配對。"},{"@type":"HowToStep","position":3,"name":"設定權限","text":"在「AI 可以做什麼」逐項設定不允許、事先詢問或一律允許。"},{"@type":"HowToStep","position":4,"name":"加入 Claude","text":"在 App 按 Claude，開啟 Claude 的新增自訂連接器並帶入 MCP 網址，按新增與連接。"},{"@type":"HowToStep","position":5,"name":"在手機上允許","text":"點通知上的查看並允許，確認驗證碼一致後按允許。"}],"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"要付費嗎？","acceptedAnswer":{"@type":"Answer","text":"不用。免費方案即包含即時通知讀取、畫面操作與大部分手機工具，連線自架中繼也完全免費。進階配額、多支手機、本機通知歷史紀錄與背景虛擬螢幕由付費訂閱方案提供。"}},{"@type":"Question","name":"需要一直開著電腦嗎？","acceptedAnswer":{"@type":"Answer","text":"不需要。手機自己連到中繼，Claude 從雲端連到同一個中繼。"}},{"@type":"Question","name":"可以用 ChatGPT 或 Gemini 嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。任何支援遠端 MCP（OAuth 2.1）的用戶端都能用同一個網址連接。"}},{"@type":"Question","name":"跟其他控制手機的工具有什麼不同？","acceptedAnswer":{"@type":"Answer","text":"PalmRelay 免電腦與 USB 偵錯即可由雲端 AI 遠端操作日常手機，並具備手機端細粒度權限與硬體 Passkey 把關，詳見 PalmRelay 與 mobile-mcp、scrcpy、Tasker 的比較頁。"}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"HowTo","name":"用 Claude 控制 Android 手機","description":"在 Android 手機安裝 PalmRelay，把專屬 MCP 網址加入 Claude 的自訂連接器，並在手機上允許授權。","inLanguage":"zh-Hant","url":"https://palmrelay.org/claude","image":"https://palmrelay.org/assets/og.png","totalTime":"PT5M","supply":[{"@type":"HowToSupply","name":"Android 12 以上的手機"},{"@type":"HowToSupply","name":"Claude 帳號"}],"tool":[{"@type":"HowToTool","name":"PalmRelay App"}],"step":[{"@type":"HowToStep","position":1,"name":"安裝 App","text":"從 GitHub Releases 下載 APK 安裝；Android 13 以上需允許受限制的設定。"},{"@type":"HowToStep","position":2,"name":"註冊並自動配對","text":"用 Email 驗證碼與 12 字以上密碼註冊，登入後手機自動配對。"},{"@type":"HowToStep","position":3,"name":"設定權限","text":"在「AI 可以做什麼」逐項設定不允許、事先詢問或一律允許。"},{"@type":"HowToStep","position":4,"name":"加入 Claude","text":"在 App 按 Claude，開啟 Claude 的新增自訂連接器並帶入 MCP 網址，按新增與連接。"},{"@type":"HowToStep","position":5,"name":"在手機上允許","text":"點通知上的查看並允許，確認驗證碼一致後按允許。"}],"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"}}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -60,7 +54,7 @@
           <li><a href="/#pricing">方案</a></li>
           <li><a href="/docs">說明文件</a></li>
           <li><a href="/console">控制台</a></li>
-          <li><a href="/en/claude?lang=en" hreflang="en" lang="en" rel="nofollow">English</a></li>
+          <li><a href="/en/claude?lang=en" hreflang="en" lang="en">English</a></li>
           <li><a href="/#install" class="nav-cta">下載 App</a></li>
         </ul>
       </nav>
@@ -152,7 +146,7 @@
         <h3>跟其他控制手機的工具有什麼不同？</h3>
         <p>請見<a href="/compare">PalmRelay 與 mobile-mcp、scrcpy、Tasker 的比較</a>。</p>
       </section>
-          <p>用 ChatGPT、Cursor、VS Code 或 Claude Code？見<a href="/connect">其他 AI 連接教學</a>；想看完整能力見<a href="/tools">84 項 MCP 工具清單</a>。</p>
+          <p>用 ChatGPT、Cursor、VS Code 或 Claude Code？見<a href="/connect">其他 AI 連接教學</a>。</p>
     </main>
   </div>
 
@@ -161,7 +155,7 @@
       <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與所列 AI 服務無隸屬關係</p>
       <ul class="footer-links">
         <li><a href="/">首頁</a></li>
-        <li><a href="/tools">MCP 工具</a></li>
+        <li><a href="/tools">工具清單</a></li>
         <li><a href="/console">控制台</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a></li>

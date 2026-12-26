@@ -14,7 +14,6 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="zh_TW">
-  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://palmrelay.org/connect">
   <meta property="og:title" content="用 ChatGPT、Cursor、Claude Code 控制 Android 手機：連接教學 | PalmRelay">
   <meta property="og:description" content="讓 ChatGPT、Cursor、VS Code／GitHub Copilot、Claude Code 透過 MCP 控制你的 Android 手機：各家的設定步驟、設定檔與常見問題。">
@@ -23,13 +22,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="用 ChatGPT、Cursor、Claude Code 控制 Android 手機：連接教學 | PalmRelay">
-  <meta name="twitter:description" content="設定 ChatGPT、Cursor、VS Code、Claude Code、Gemini CLI 與 Codex 透過 MCP 操作 Android 手機。">
-  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
-  <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"其他 AI 連接教學","item":"https://palmrelay.org/connect"}]},{"@type":"Article","headline":"用 ChatGPT、Cursor、Claude Code 控制 Android 手機","description":"讓 ChatGPT、Cursor、VS Code／GitHub Copilot、Claude Code、Gemini CLI 與 Codex 透過 MCP 控制你的 Android 手機：各家的設定步驟、設定檔與常見問題。","inLanguage":"zh-Hant","url":"https://palmrelay.org/connect","image":"https://palmrelay.org/assets/og.png","datePublished":"2026-12-24","dateModified":"2026-12-26","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay","https://glama.ai/mcp/connectors/org.palmrelay/palmrelay","https://mcpservers.org/servers/longtai-me/palmrelay"]},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay","https://glama.ai/mcp/connectors/org.palmrelay/palmrelay","https://mcpservers.org/servers/longtai-me/palmrelay"]}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"ChatGPT 可以控制 Android 手機嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。在 ChatGPT 網頁版的「設定 → 應用程式 → 進階設定」開啟開發者模式，按「建立應用程式」，貼上 PalmRelay App 裡的 MCP 網址、驗證方式選 OAuth，登入後在手機上按「允許」即可。可用的 ChatGPT 方案以 OpenAI 的說明為準。"}},{"@type":"Question","name":"Cursor 怎麼連到我的 Android 手機？","acceptedAnswer":{"@type":"Answer","text":"在 PalmRelay App 按「快速加入到 AI 工具 → Cursor IDE」複製一鍵安裝連結，在電腦打開；或在 Cursor 的 mcp.json 加入 PalmRelay 的網址。第一次使用時 Cursor 會開瀏覽器登入，再到手機上按「允許」。"}},{"@type":"Question","name":"Claude Code 能操作手機嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。執行 claude mcp add --transport http palmrelay 加上你的 MCP 網址，再在 Claude Code 裡輸入 /mcp 完成登入，手機上按「允許」。"}},{"@type":"Question","name":"為什麼登入後顯示「登入遭到拒絕」？","acceptedAnswer":{"@type":"Answer","text":"通常是手機上的確認畫面被拒絕、逾時，或手機開著「暫停所有動作」。確認手機已連線、沒有暫停，再重新連接一次。"}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"用 ChatGPT、Cursor、Claude Code 控制 Android 手機","description":"讓 ChatGPT、Cursor、VS Code／GitHub Copilot、Claude Code 透過 MCP 控制你的 Android 手機：各家的設定步驟、設定檔與常見問題。","inLanguage":"zh-Hant","url":"https://palmrelay.org/connect","image":"https://palmrelay.org/assets/og.png","dateModified":"2026-12-24","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"ChatGPT 可以控制 Android 手機嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。在 ChatGPT 網頁版的「設定 → 應用程式 → 進階設定」開啟開發者模式，按「建立應用程式」，貼上 PalmRelay App 裡的 MCP 網址、驗證方式選 OAuth，登入後在手機上按「允許」即可。可用的 ChatGPT 方案以 OpenAI 的說明為準。"}},{"@type":"Question","name":"Cursor 怎麼連到我的 Android 手機？","acceptedAnswer":{"@type":"Answer","text":"在 PalmRelay App 按「快速加入到 AI 工具 → Cursor IDE」複製一鍵安裝連結，在電腦打開；或在 Cursor 的 mcp.json 加入 PalmRelay 的網址。第一次使用時 Cursor 會開瀏覽器登入，再到手機上按「允許」。"}},{"@type":"Question","name":"Claude Code 能操作手機嗎？","acceptedAnswer":{"@type":"Answer","text":"可以。執行 claude mcp add --transport http palmrelay 加上你的 MCP 網址，再在 Claude Code 裡輸入 /mcp 完成登入，手機上按「允許」。"}},{"@type":"Question","name":"為什麼登入後顯示「登入遭到拒絕」？","acceptedAnswer":{"@type":"Answer","text":"通常是手機上的確認畫面被拒絕、逾時，或手機開著「暫停所有動作」。確認手機已連線、沒有暫停，再重新連接一次。"}}]}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -60,7 +54,7 @@
           <li><a href="/#pricing">方案</a></li>
           <li><a href="/docs">說明文件</a></li>
           <li><a href="/console">控制台</a></li>
-          <li><a href="/en/connect?lang=en" hreflang="en" lang="en" rel="nofollow">English</a></li>
+          <li><a href="/en/connect?lang=en" hreflang="en" lang="en">English</a></li>
           <li><a href="/#install" class="nav-cta">下載 App</a></li>
         </ul>
       </nav>
@@ -141,8 +135,8 @@
       </section>
 
       <section id="others">
-        <h2>Gemini CLI、Codex、LM Studio、Windsurf 與其他 MCP 用戶端</h2>
-        <p>支援遠端 MCP（Streamable HTTP）與 OAuth 的用戶端（包含 Gemini CLI、OpenAI Codex、Windsurf、LM Studio 等），都可以用標準的 <code>mcpServers</code> 設定，App 的「快速加入 → 通用 MCP JSON」會複製這段：</p>
+        <h2>LM Studio、Windsurf 與其他 MCP 用戶端</h2>
+        <p>支援遠端 MCP（Streamable HTTP）與 OAuth 的用戶端，都可以用標準的 <code>mcpServers</code> 設定，App 的「快速加入 → 通用 MCP JSON」會複製這段：</p>
         <div class="code-wrap">
           <button type="button" class="copy-btn" aria-label="複製通用 MCP 設定">複製</button>
           <pre role="region" aria-label="通用 MCP 設定" tabindex="0"><code>{
@@ -192,7 +186,7 @@
       <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與所列 AI 服務無隸屬關係</p>
       <ul class="footer-links">
         <li><a href="/">首頁</a></li>
-        <li><a href="/tools">MCP 工具</a></li>
+        <li><a href="/tools">工具清單</a></li>
         <li><a href="/console">控制台</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a></li>

@@ -14,7 +14,6 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="en_US">
-  <meta property="og:locale:alternate" content="zh_TW">
   <meta property="og:url" content="https://palmrelay.org/en/trust">
   <meta property="og:title" content="Trust and privacy: PalmRelay pricing, permission use, data flow and APK verification | PalmRelay">
   <meta property="og:description" content="PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.">
@@ -23,13 +22,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Trust and privacy: PalmRelay pricing, permissions &amp; APK verification | PalmRelay">
-  <meta name="twitter:description" content="What each Android permission does, where data flows, zero plaintext relay storage, and how to verify PalmRelay APK signatures.">
-  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
-  <meta name="twitter:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/en"},{"@type":"ListItem","position":2,"name":"Trust & privacy","item":"https://palmrelay.org/en/trust"}]},{"@type":"WebPage","name":"PalmRelay trust and privacy","description":"PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.","inLanguage":"en","url":"https://palmrelay.org/en/trust","datePublished":"2026-12-24","dateModified":"2026-12-26","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay","https://glama.ai/mcp/connectors/org.palmrelay/palmrelay","https://mcpservers.org/servers/longtai-me/palmrelay"]}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay trust and privacy","description":"PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.","inLanguage":"en","url":"https://palmrelay.org/en/trust","dateModified":"2026-12-24","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -57,7 +51,7 @@
           <li><a href="/en#pricing">Pricing</a></li>
           <li><a href="/en/docs">Docs</a></li>
           <li><a href="/console">Console</a></li>
-          <li><a href="/trust?lang=zh" hreflang="zh-Hant" lang="zh-Hant" rel="nofollow">中文</a></li>
+          <li><a href="/trust?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
           <li><a href="/en#install" class="nav-cta">Get the app</a></li>
         </ul>
       </nav>
@@ -120,7 +114,6 @@
               <tr><th scope="row">Display over other apps</th><td>Optional: used only if you enable “Auto-popup confirmation” so the background relay service can open the confirmation screen directly (otherwise shown as a notification).</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">Built-in keyboard (PalmRelay IME)</th><td>Optional: commits AI-requested text (including CJK/Unicode) into focused non-password fields; never logs your typing and refuses password fields and protected apps.</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">Digital assistant shortcut (VoiceInteraction)</th><td>Optional: if you set PalmRelay as your default digital assistant, lets long-press power/gesture open the “Direct AI” panel; no background audio listening.</td><td>You turn it on in Settings</td></tr>
-              <tr><th scope="row">NFC &amp; USB Host (optional)</th><td>Used only for physical FIDO2 hardware passkey approvals: plugged-in USB-C keys approve directly in the background, and NFC tap handling is dynamically enabled only while unlocked with a pending prompt (disabled otherwise).</td><td>One-time USB dialog / dynamic</td></tr>
               <tr><th scope="row">Hide overlay windows</th><td>Keeps other apps from drawing over confirmation screens (anti-tapjacking).</td><td>Automatic</td></tr>
               <tr><th scope="row">Network, foreground service, start at boot, wake lock, battery-optimization exemption, notifications</th><td>Keeping the connection to the relay alive, and showing the “AI is working” indicator and the Pause everything button.</td><td>Automatic / permission dialog</td></tr>
             </tbody>
@@ -142,7 +135,8 @@
               <tr><th scope="row">Encrypted backups &amp; DB restore points</th><td>Weekly, encrypted to an <code>age</code> public key whose private key only the operator holds, stored on Google Cloud and the operator's Google Drive; database provider restore points also apply.</td><td>Encrypted backups up to 60 days after account deletion; DB restore points up to 30 days</td></tr>
               <tr><th scope="row">Local credentials, preferences, allowlists, tool-call log &amp; notification history</th><td>Only on your phone (excluded from system cloud backups): pairing tokens, E2EE master key, MCP URL, built-in ADB private key, optional “Direct AI (BYOK)” API key, and local notification history are encrypted with Android Keystore; preferences, allowlists and logs stay in private app storage.</td><td>Up to you</td></tr>
               <tr><th scope="row">Direct AI (BYOK) prompts &amp; tool outputs</th><td>Optional feature: sent directly from your phone to the third-party LLM API endpoint you configured, bypassing the official PalmRelay relay.</td><td>Governed by your chosen LLM provider's privacy policy</td></tr>
-              <tr><th scope="row">Public website analytics &amp; essential cookies</th><td>Public marketing/docs pages on <code>palmrelay.org</code> (excluding the web console and OAuth pages) use Cloudflare Web Analytics for cookieless aggregate page views, referrers, Core Web Vitals, and country/device/browser/OS dimensions (no cookies, no browser storage, no ads or cross-site tracking). Essential cookies: language preference (<code>pr_lang</code>), console &amp; authorization sign-in session (<code>__Host-pmcp_sess</code>), and Cloudflare bot detection on console &amp; authorization pages (<code>cf_clearance</code>).</td><td>Cloudflare Web Analytics raw data 7 days, sampled aggregates viewable up to 6 months; <code>pr_lang</code> &amp; <code>cf_clearance</code> up to 1 year, <code>__Host-pmcp_sess</code> up to 7 days or cleared on sign-out</td></tr>
+              <tr><th scope="row">Website analytics</th><td>The public website pages load Cloudflare Web Analytics to count page views, referring addresses and load times. It uses no cookies or <code>localStorage</code>, does not identify individuals and is not used for advertising. The console, authorization page, APIs and phone app do not load it.</td><td>Held by Cloudflare: unsampled data for 7 days, then sampled aggregates viewable for the most recent 6 months</td></tr>
+              <tr><th scope="row">Cookies and browser local storage</th><td>Only what the site needs to work: your language choice (<code>pr_lang</code>, written only when you switch language by hand) and the sign-in session for the console and authorization page (<code>__Host-pmcp_sess</code>); the console also remembers its interface language in <code>localStorage</code>. No advertising or cross-site tracking cookies. Cloudflare may set its own security cookies when it runs a bot check.</td><td><code>pr_lang</code>: 1 year; <code>__Host-pmcp_sess</code>: up to 7 days, cleared on sign-out</td></tr>
               <tr><th scope="row">Card details</th><td>Handled by NewebPay directly; PalmRelay never sees them.</td><td>Not kept</td></tr>
             </tbody>
           </table>
@@ -182,7 +176,7 @@
       <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
       <ul class="footer-links">
         <li><a href="/en/docs">Docs</a></li>
-        <li><a href="/en/tools">MCP tools</a></li>
+        <li><a href="/en/tools">Tools reference</a></li>
         <li><a href="/console">Console</a></li>
         <li><a href="/en/claude">Claude guide</a></li>
         <li><a href="/en/connect">Other AI clients</a></li>

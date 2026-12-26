@@ -14,7 +14,6 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="en_US">
-  <meta property="og:locale:alternate" content="zh_TW">
   <meta property="og:url" content="https://palmrelay.org/en/claude">
   <meta property="og:title" content="Control an Android phone with Claude: setup guide | PalmRelay">
   <meta property="og:description" content="Let Claude control your Android phone through MCP: install PalmRelay, copy your personal MCP URL, add it to Claude as a custom connector and approve on the phone. No computer or USB debugging needed.">
@@ -23,13 +22,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Control an Android phone with Claude: setup guide | PalmRelay">
-  <meta name="twitter:description" content="Five steps to let Claude read notifications, see the screen, and operate Android apps over MCP — no computer or USB debugging.">
-  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
-  <meta name="twitter:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/en"},{"@type":"ListItem","position":2,"name":"Control an Android phone with Claude","item":"https://palmrelay.org/en/claude"}]},{"@type":"HowTo","name":"Control an Android phone with Claude","description":"Install PalmRelay on an Android phone, add your personal MCP URL to Claude as a custom connector, and approve the sign-in on the phone.","inLanguage":"en","url":"https://palmrelay.org/en/claude","image":"https://palmrelay.org/assets/og.png","totalTime":"PT5M","supply":[{"@type":"HowToSupply","name":"An Android 12+ phone"},{"@type":"HowToSupply","name":"A Claude account"}],"tool":[{"@type":"HowToTool","name":"PalmRelay app"}],"step":[{"@type":"HowToStep","position":1,"name":"Install the app","text":"Download the APK from GitHub Releases. On Android 13+, allow restricted settings for PalmRelay."},{"@type":"HowToStep","position":2,"name":"Sign up and pair","text":"Sign up with an email code and a 12+ character password; the phone pairs automatically."},{"@type":"HowToStep","position":3,"name":"Choose permissions","text":"In “What AI can do”, set each group to Don't allow, Ask first or Always allow."},{"@type":"HowToStep","position":4,"name":"Add to Claude","text":"Tap Claude in the app to open Claude's Add custom connector dialog with the MCP URL filled in, then Add and Connect."},{"@type":"HowToStep","position":5,"name":"Allow on the phone","text":"Tap “Review and allow” on the phone notification, check the 4-digit code matches the browser, and tap Allow."}],"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay","https://glama.ai/mcp/connectors/org.palmrelay/palmrelay","https://mcpservers.org/servers/longtai-me/palmrelay"]}},{"@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"Does it cost anything?","acceptedAnswer":{"@type":"Answer","text":"No. The free plan includes live notification reading, screen control, and most phone tools, and connecting to a self-hosted relay is also free. Higher allowances, multiple phones, local notification history, and the background virtual screen are included in paid plans."}},{"@type":"Question","name":"Does my computer need to stay on?","acceptedAnswer":{"@type":"Answer","text":"No. The phone connects to the relay by itself, and Claude connects to the same relay from the cloud."}},{"@type":"Question","name":"Can I use ChatGPT or Gemini instead?","acceptedAnswer":{"@type":"Answer","text":"Yes. Any client that supports remote MCP with OAuth 2.1 can connect with the same URL."}},{"@type":"Question","name":"How is this different from other phone-control tools?","acceptedAnswer":{"@type":"Answer","text":"PalmRelay lets cloud AI operate an everyday Android phone with no computer or USB debugging, guarded by on-phone permission controls and hardware passkeys. See PalmRelay vs mobile-mcp vs scrcpy vs Tasker."}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"HowTo","name":"Control an Android phone with Claude","description":"Install PalmRelay on an Android phone, add your personal MCP URL to Claude as a custom connector, and approve the sign-in on the phone.","inLanguage":"en","url":"https://palmrelay.org/en/claude","image":"https://palmrelay.org/assets/og.png","totalTime":"PT5M","supply":[{"@type":"HowToSupply","name":"An Android 12+ phone"},{"@type":"HowToSupply","name":"A Claude account"}],"tool":[{"@type":"HowToTool","name":"PalmRelay app"}],"step":[{"@type":"HowToStep","position":1,"name":"Install the app","text":"Download the APK from GitHub Releases. On Android 13+, allow restricted settings for PalmRelay."},{"@type":"HowToStep","position":2,"name":"Sign up and pair","text":"Sign up with an email code and a 12+ character password; the phone pairs automatically."},{"@type":"HowToStep","position":3,"name":"Choose permissions","text":"In “What AI can do”, set each group to Don't allow, Ask first or Always allow."},{"@type":"HowToStep","position":4,"name":"Add to Claude","text":"Tap Claude in the app to open Claude's Add custom connector dialog with the MCP URL filled in, then Add and Connect."},{"@type":"HowToStep","position":5,"name":"Allow on the phone","text":"Tap “Review and allow” on the phone notification, check the 4-digit code matches the browser, and tap Allow."}],"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -57,7 +51,7 @@
           <li><a href="/en#pricing">Pricing</a></li>
           <li><a href="/en/docs">Docs</a></li>
           <li><a href="/console">Console</a></li>
-          <li><a href="/claude?lang=zh" hreflang="zh-Hant" lang="zh-Hant" rel="nofollow">中文</a></li>
+          <li><a href="/claude?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
           <li><a href="/en#install" class="nav-cta">Get the app</a></li>
         </ul>
       </nav>
@@ -148,7 +142,7 @@
         <h3>How is this different from other phone-control tools?</h3>
         <p>See <a href="/en/compare">PalmRelay vs mobile-mcp vs scrcpy vs Tasker</a>.</p>
       </section>
-          <p>Using ChatGPT, Cursor, VS Code or Claude Code? See the <a href="/en/connect">guide for other AI clients</a>, or browse all <a href="/en/tools">84 Android MCP tools</a>.</p>
+          <p>Using ChatGPT, Cursor, VS Code or Claude Code? See the <a href="/en/connect">guide for other AI clients</a>.</p>
     </main>
   </div>
 
@@ -157,7 +151,7 @@
       <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
       <ul class="footer-links">
         <li><a href="/en/docs">Docs</a></li>
-        <li><a href="/en/tools">MCP tools</a></li>
+        <li><a href="/en/tools">Tools reference</a></li>
         <li><a href="/console">Console</a></li>
         <li><a href="/en/claude">Claude guide</a></li>
         <li><a href="/en/connect">Other AI clients</a></li>

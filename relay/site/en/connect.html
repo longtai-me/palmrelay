@@ -14,7 +14,6 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="en_US">
-  <meta property="og:locale:alternate" content="zh_TW">
   <meta property="og:url" content="https://palmrelay.org/en/connect">
   <meta property="og:title" content="Control an Android phone from ChatGPT, Cursor or Claude Code: setup guide | PalmRelay">
   <meta property="og:description" content="Let ChatGPT, Cursor, VS Code / GitHub Copilot and Claude Code control your Android phone through MCP: setup steps, configuration and FAQ for each.">
@@ -23,13 +22,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Control an Android phone from ChatGPT, Cursor or Claude Code | PalmRelay">
-  <meta name="twitter:description" content="Connect ChatGPT, Cursor, VS Code / Copilot, Claude Code, Gemini CLI, and Codex to your Android phone through standard remote MCP.">
-  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
-  <meta name="twitter:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/en"},{"@type":"ListItem","position":2,"name":"Connect AI clients","item":"https://palmrelay.org/en/connect"}]},{"@type":"Article","headline":"Control an Android phone from ChatGPT, Cursor or Claude Code","description":"Let ChatGPT, Cursor, VS Code / GitHub Copilot, Claude Code, Gemini CLI, and Codex control your Android phone through MCP: setup steps, configuration and FAQ for each.","inLanguage":"en","url":"https://palmrelay.org/en/connect","image":"https://palmrelay.org/assets/og.png","datePublished":"2026-12-24","dateModified":"2026-12-26","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay","https://glama.ai/mcp/connectors/org.palmrelay/palmrelay","https://mcpservers.org/servers/longtai-me/palmrelay"]},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay","https://glama.ai/mcp/connectors/org.palmrelay/palmrelay","https://mcpservers.org/servers/longtai-me/palmrelay"]}},{"@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"Can ChatGPT control an Android phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. In ChatGPT on the web, turn on developer mode under Settings → Apps → Advanced settings, click Create app, paste the MCP URL from the PalmRelay app, choose OAuth, sign in and tap Allow on the phone. Which ChatGPT plans can use it is set by OpenAI; check their help pages."}},{"@type":"Question","name":"How do I connect Cursor to my Android phone?","acceptedAnswer":{"@type":"Answer","text":"In the PalmRelay app tap Quick connect to AI → Cursor IDE to copy a one-click install link and open it on your computer, or add PalmRelay's URL to Cursor's mcp.json. The first time, Cursor opens a browser to sign in; then tap Allow on the phone."}},{"@type":"Question","name":"Can Claude Code operate my phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. Run claude mcp add --transport http palmrelay followed by your MCP URL, then type /mcp in Claude Code to sign in, and tap Allow on the phone."}},{"@type":"Question","name":"Why does it say the sign-in was denied?","acceptedAnswer":{"@type":"Answer","text":"Usually the confirmation on the phone was denied or timed out, or Pause everything is on. Make sure the phone is online and not paused, then connect again."}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"Control an Android phone from ChatGPT, Cursor or Claude Code","description":"Let ChatGPT, Cursor, VS Code / GitHub Copilot and Claude Code control your Android phone through MCP: setup steps, configuration and FAQ for each.","inLanguage":"en","url":"https://palmrelay.org/en/connect","image":"https://palmrelay.org/assets/og.png","dateModified":"2026-12-24","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can ChatGPT control an Android phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. In ChatGPT on the web, turn on developer mode under Settings → Apps → Advanced settings, click Create app, paste the MCP URL from the PalmRelay app, choose OAuth, sign in and tap Allow on the phone. Which ChatGPT plans can use it is set by OpenAI; check their help pages."}},{"@type":"Question","name":"How do I connect Cursor to my Android phone?","acceptedAnswer":{"@type":"Answer","text":"In the PalmRelay app tap Quick connect to AI → Cursor IDE to copy a one-click install link and open it on your computer, or add PalmRelay's URL to Cursor's mcp.json. The first time, Cursor opens a browser to sign in; then tap Allow on the phone."}},{"@type":"Question","name":"Can Claude Code operate my phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. Run claude mcp add --transport http palmrelay followed by your MCP URL, then type /mcp in Claude Code to sign in, and tap Allow on the phone."}},{"@type":"Question","name":"Why does it say the sign-in was denied?","acceptedAnswer":{"@type":"Answer","text":"Usually the confirmation on the phone was denied or timed out, or Pause everything is on. Make sure the phone is online and not paused, then connect again."}}]}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -57,7 +51,7 @@
           <li><a href="/en#pricing">Pricing</a></li>
           <li><a href="/en/docs">Docs</a></li>
           <li><a href="/console">Console</a></li>
-          <li><a href="/connect?lang=zh" hreflang="zh-Hant" lang="zh-Hant" rel="nofollow">中文</a></li>
+          <li><a href="/connect?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
           <li><a href="/en#install" class="nav-cta">Get the app</a></li>
         </ul>
       </nav>
@@ -137,8 +131,8 @@
       </section>
 
       <section id="others">
-        <h2>Gemini CLI, Codex, LM Studio, Windsurf and other MCP clients</h2>
-        <p>Clients that support remote MCP (Streamable HTTP) with OAuth — including Gemini CLI, OpenAI Codex, Windsurf, and LM Studio — can use the standard <code>mcpServers</code> configuration; “Quick connect → MCP JSON” in the app copies it:</p>
+        <h2>LM Studio, Windsurf and other MCP clients</h2>
+        <p>Clients that support remote MCP (Streamable HTTP) with OAuth can use the standard <code>mcpServers</code> configuration; “Quick connect → MCP JSON” in the app copies it:</p>
         <div class="code-wrap">
           <button type="button" class="copy-btn" aria-label="Copy the generic MCP configuration">Copy</button>
           <pre role="region" aria-label="Generic MCP configuration" tabindex="0"><code>{
@@ -188,7 +182,7 @@
       <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
       <ul class="footer-links">
         <li><a href="/en/docs">Docs</a></li>
-        <li><a href="/en/tools">MCP tools</a></li>
+        <li><a href="/en/tools">Tools reference</a></li>
         <li><a href="/console">Console</a></li>
         <li><a href="/en/claude">Claude guide</a></li>
         <li><a href="/en/connect">Other AI clients</a></li>

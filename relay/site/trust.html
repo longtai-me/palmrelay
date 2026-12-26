@@ -14,7 +14,6 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="zh_TW">
-  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://palmrelay.org/trust">
   <meta property="og:title" content="信任與隱私：PalmRelay 的定價、權限用途、資料流向與 APK 驗證 | PalmRelay">
   <meta property="og:description" content="PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。">
@@ -23,13 +22,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="信任與隱私：PalmRelay 的定價、權限用途、資料流向與 APK 驗證 | PalmRelay">
-  <meta name="twitter:description" content="PalmRelay 公開信任頁：每個 Android 權限用途、零明文留存資料流向與官方 APK 簽章憑證驗證方式。">
-  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
-  <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"信任與隱私","item":"https://palmrelay.org/trust"}]},{"@type":"WebPage","name":"PalmRelay 信任與隱私資訊","description":"PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。","inLanguage":"zh-Hant","url":"https://palmrelay.org/trust","datePublished":"2026-12-24","dateModified":"2026-12-26","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay","https://glama.ai/mcp/connectors/org.palmrelay/palmrelay","https://mcpservers.org/servers/longtai-me/palmrelay"]}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay 信任與隱私資訊","description":"PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。","inLanguage":"zh-Hant","url":"https://palmrelay.org/trust","dateModified":"2026-12-24","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -60,7 +54,7 @@
           <li><a href="/#pricing">方案</a></li>
           <li><a href="/docs">說明文件</a></li>
           <li><a href="/console">控制台</a></li>
-          <li><a href="/en/trust?lang=en" hreflang="en" lang="en" rel="nofollow">English</a></li>
+          <li><a href="/en/trust?lang=en" hreflang="en" lang="en">English</a></li>
           <li><a href="/#install" class="nav-cta">下載 App</a></li>
         </ul>
       </nav>
@@ -124,7 +118,6 @@
               <tr><th scope="row">顯示在其他應用程式上層</th><td>選用功能：僅在你開啟「自動彈出確認畫面」時，讓背景中繼服務直接彈出確認視窗（未開啟則改由通知列提示）。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">內建輸入法（PalmRelay 鍵盤）</th><td>選用功能：在 AI 呼叫文字輸入工具時直接寫入中／日／韓文至聚焦的非密碼欄位；絕不記錄日常鍵盤輸入，並拒絕密碼欄與受保護 App。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">數位助理捷徑（VoiceInteraction）</th><td>選用功能：若你將 PalmRelay 設為預設數位助理，可透過長按電源／手勢喚起「直連 AI」面板；不進行背景語音監聽。</td><td>你在系統設定手動開啟</td></tr>
-              <tr><th scope="row">NFC 與 USB 主機（選用）</th><td>僅用於實體 FIDO2 硬體金鑰的 Passkey 確認：插著 USB-C 金鑰可直接背景觸碰放行，螢幕解鎖且有待確認請求時才動態啟用 NFC 輕觸感應，平時維持停用。</td><td>一次性 USB 權限視窗／動態啟用</td></tr>
               <tr><th scope="row">隱藏覆蓋視窗</th><td>確認畫面不讓其他 App 疊在上面，防止誘騙點擊。</td><td>自動</td></tr>
               <tr><th scope="row">網路、前景服務、開機啟動、喚醒鎖、電池最佳化豁免、通知</th><td>保持與中繼的連線，在狀態列顯示 AI 正在操作與「暫停所有動作」按鈕。</td><td>自動／Android 權限視窗</td></tr>
             </tbody>
@@ -146,7 +139,8 @@
               <tr><th scope="row">加密備份與資料庫還原點</th><td>每週一次以僅營運者持有私鑰的 <code>age</code> 公開金鑰加密後，存放於官方主機（Google Cloud）與營運者之 Google 雲端硬碟；資料庫服務商另保留系統還原點。</td><td>加密備份於刪除帳號後最長 60 天；資料庫系統還原點最長 30 天</td></tr>
               <tr><th scope="row">本機憑證、偏好設定、白名單、工具呼叫日誌與通知紀錄</th><td>只在你的手機上（排除於系統雲端備份之外）；配對權杖、E2EE 主金鑰、MCP 網址、內建 ADB 私鑰、選用「直連 AI（BYOK）」API 金鑰與本機通知紀錄皆以 Android Keystore 加密保護，其餘偏好設定、白名單與日誌存於 App 私有儲存區。</td><td>由你決定</td></tr>
               <tr><th scope="row">直連 AI（BYOK）對話內容</th><td>選用功能：由手機直接傳送至你指定的第三方 LLM API 端點，不經過 PalmRelay 官方中繼。</td><td>依你所選第三方 LLM 服務之隱私政策</td></tr>
-              <tr><th scope="row">官網公開頁瀏覽統計與必要 Cookie</th><td>官網公開頁面（不含控制台與 OAuth 授權頁）使用 Cloudflare Web Analytics 統計彙總瀏覽量、來源、載入效能與國家／裝置／瀏覽器／作業系統維度（不使用 Cookie 或瀏覽器儲存空間，不用於廣告或跨站追蹤）。必要 Cookie 為：語言偏好（<code>pr_lang</code>）、控制台與授權頁登入工作階段（<code>__Host-pmcp_sess</code>），以及 Cloudflare 於控制台與授權頁設置之防機器人驗證（<code>cf_clearance</code>）。</td><td>Cloudflare Web Analytics 原始資料 7 天、抽樣彙總統計最長可查 6 個月；<code>pr_lang</code> 與 <code>cf_clearance</code> 最長 1 年，<code>__Host-pmcp_sess</code> 最長 7 天或登出即清除</td></tr>
+              <tr><th scope="row">官網瀏覽統計</th><td>官網公開頁面載入 Cloudflare Web Analytics，統計各頁瀏覽量、來源網址與載入速度；不使用 Cookie 或 <code>localStorage</code>，不辨識個人，也不用於廣告。控制台、授權頁、API 與手機 App 都不載入。</td><td>由 Cloudflare 保存：原始資料 7 天，之後為抽樣彙總資料，可查最近 6 個月</td></tr>
+              <tr><th scope="row">Cookie 與瀏覽器本機儲存</th><td>只有運作所需的項目：語言選擇（<code>pr_lang</code>，手動切換語言時才寫入）與控制台／授權頁的登入工作階段（<code>__Host-pmcp_sess</code>）；控制台另以 <code>localStorage</code> 記住介面語言。沒有廣告或跨站追蹤 Cookie。Cloudflare 進行防機器人驗證時可能設置自己的安全性 Cookie。</td><td><code>pr_lang</code> 1 年；<code>__Host-pmcp_sess</code> 最長 7 天，登出即清除</td></tr>
               <tr><th scope="row">信用卡資料</th><td>由藍新金流直接處理，PalmRelay 不會取得。</td><td>不保存</td></tr>
             </tbody>
           </table>
@@ -186,7 +180,7 @@
       <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與所列 AI 服務無隸屬關係</p>
       <ul class="footer-links">
         <li><a href="/">首頁</a></li>
-        <li><a href="/tools">MCP 工具</a></li>
+        <li><a href="/tools">工具清單</a></li>
         <li><a href="/console">控制台</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a></li>
