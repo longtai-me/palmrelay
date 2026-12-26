@@ -14,6 +14,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="zh_TW">
+  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://palmrelay.org/tools">
   <meta property="og:title" content="MCP 工具清單：AI 能在你的 Android 手機上做什麼 | PalmRelay">
   <meta property="og:description" content="PalmRelay 提供給 AI 的 84 項 MCP 工具完整清單，依手機上的 12 個權限群組分類，並標示唯讀、需手機確認、方案限制與僅個人網址提供的工具。">
@@ -22,8 +23,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="MCP 工具清單：AI 能在你的 Android 手機上做什麼 | PalmRelay">
+  <meta name="twitter:description" content="PalmRelay 提供給 AI 的 84 項 MCP 工具完整清單，依手機上的 12 個權限群組分類，並標示唯讀、需手機確認、方案限制與僅個人網址提供的工具。">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"MCP 工具清單 | PalmRelay","description":"PalmRelay 提供給 AI 的 84 項 MCP 工具完整清單，依手機上的 12 個權限群組分類，並標示唯讀、需手機確認、方案限制與僅個人網址提供的工具。","inLanguage":"zh-Hant","url":"https://palmrelay.org/tools","dateModified":"2026-12-26","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"MCP 工具清單","item":"https://palmrelay.org/tools"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -90,12 +96,12 @@
       <section id="rules">
         <h2>通用規則</h2>
         <ul>
-          <li><strong>權限由手機決定</strong>：下列 12 個群組各自可設為「不允許」、「事先詢問」或「一律允許」，新安裝時全部是「不允許」。群組設為「事先詢問」時，多數工具呼叫會在手機上跳出確認；只查詢狀態的 <code>virtual_screen_status</code> 與 <code>shell_status</code> 不詢問，部分確認也可由你設為一段時間內或對特定號碼不再詢問。</li>
+          <li><strong>權限由手機決定</strong>：下列 12 個群組各自可設為「不允許」、「事先詢問」或「一律允許」，新安裝時全部是「不允許」。群組設為「事先詢問」時，多數工具呼叫會在手機上跳出確認；只查詢狀態的 <code>phone_status</code>、<code>virtual_screen_status</code> 與 <code>shell_status</code> 不詢問，<code>list_devices</code> 由中繼直接回答；傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問。</li>
           <li><strong>永遠需要確認</strong>：<code>shell</code> 與 <code>install_apk</code> 不論群組怎麼設定，每次都必須在手機上按確認。</li>
           <li><strong>兩種連線網址</strong>：共用網址 <code>https://palmrelay.org/mcp</code> 提供 66 項工具；個人專屬網址 <code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code> 提供全部 84 項。只在個人網址提供的 18 項在備註欄標為「僅個人網址」。</li>
           <li><strong>方案限制</strong>：標為「Plus／Pro」的工具需要對應方案。自架中繼沒有官方的用量與通知紀錄限制，但不提供背景虛擬螢幕與其他 Plus／Pro 功能。</li>
           <li><strong>驗證碼遮蔽</strong>：讀取通知、簡訊、畫面與剪貼簿的結果預設會遮蔽一次性驗證碼，你可以在 App 裡關閉。</li>
-          <li><strong>受保護的畫面</strong>：受保護 App（銀行、錢包、驗證器等）在前景或手機鎖定時，讀取與操作畫面的工具會被拒絕。密碼欄的內容不會回傳給 AI，AI 也不能對密碼欄輸入。</li>
+          <li><strong>受保護的畫面</strong>：受保護 App（銀行、錢包、驗證器等）在前景或手機鎖定時，讀取與操作畫面的工具會被拒絕。以遮蔽方式顯示的密碼欄，內容不會回傳給 AI，AI 也不能對它輸入。</li>
         </ul>
         <p>想了解權限與防護的細節，請看<a href="/docs#permissions">說明文件</a>與<a href="/trust">信任與隱私</a>。</p>
       </section>

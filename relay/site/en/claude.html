@@ -14,6 +14,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_TW">
   <meta property="og:url" content="https://palmrelay.org/en/claude">
   <meta property="og:title" content="Control an Android phone with Claude: setup guide | PalmRelay">
   <meta property="og:description" content="Let Claude control your Android phone through MCP: install PalmRelay, copy your personal MCP URL, add it to Claude as a custom connector and approve on the phone. No computer or USB debugging needed.">
@@ -22,8 +23,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Control an Android phone with Claude: setup guide | PalmRelay">
+  <meta name="twitter:description" content="Let Claude control your Android phone through MCP: install PalmRelay, copy your personal MCP URL, add it to Claude as a custom connector and approve on the phone. No computer or USB debugging needed.">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"HowTo","name":"Control an Android phone with Claude","description":"Install PalmRelay on an Android phone, add your personal MCP URL to Claude as a custom connector, and approve the sign-in on the phone.","inLanguage":"en","url":"https://palmrelay.org/en/claude","image":"https://palmrelay.org/assets/og.png","totalTime":"PT5M","supply":[{"@type":"HowToSupply","name":"An Android 12+ phone"},{"@type":"HowToSupply","name":"A Claude account"}],"tool":[{"@type":"HowToTool","name":"PalmRelay app"}],"step":[{"@type":"HowToStep","position":1,"name":"Install the app","text":"Download the APK from GitHub Releases. On Android 13+, allow restricted settings for PalmRelay."},{"@type":"HowToStep","position":2,"name":"Sign up and pair","text":"Sign up with an email code and a 12+ character password; the phone pairs automatically."},{"@type":"HowToStep","position":3,"name":"Choose permissions","text":"In “What AI can do”, set each group to Don't allow, Ask first or Always allow."},{"@type":"HowToStep","position":4,"name":"Add to Claude","text":"Tap Claude in the app to open Claude's Add custom connector dialog with the MCP URL filled in, then Add and Connect."},{"@type":"HowToStep","position":5,"name":"Allow on the phone","text":"Tap “Review and allow” on the phone notification, check the 4-digit code matches the browser, and tap Allow."}],"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":"https://palmrelay.org/assets/favicon.svg","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/en"},{"@type":"ListItem","position":2,"name":"Claude setup guide","item":"https://palmrelay.org/en/claude"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -124,7 +130,7 @@
       <section id="safety">
         <h2>Safety limits</h2>
         <ul>
-          <li>You turn on each kind of action yourself. On “Ask first”, sending SMS, calling, replying to messages and running scripts need your confirmation on the phone every time; shell commands and installing APKs always require on-phone confirmation every time regardless of group setting.</li>
+          <li>You turn on each kind of action yourself. On “Ask first”, sending SMS, calling, replying to messages and running scripts need your confirmation on the phone (for SMS and calls you can choose on that prompt to stop being asked for the same number for one hour or for good); shell commands and installing APKs always require on-phone confirmation every time regardless of group setting.</li>
           <li>Password fields, system settings, the notification shade and protected apps (common banking, wallet and authenticator apps are added automatically) are off-limits; while the phone is locked the screen can't be read or controlled and other reading pauses by default.</li>
           <li>“Pause everything” in the app stops everything at once, and you can revoke Claude's access in Connection.</li>
           <li>The relay forwards in real time and does not store screens or notifications. Details: <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.</li>

@@ -14,6 +14,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="zh_TW">
+  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://palmrelay.org/claude">
   <meta property="og:title" content="用 Claude 控制 Android 手機：完整設定教學 | PalmRelay">
   <meta property="og:description" content="讓 Claude 透過 MCP 控制你的 Android 手機：安裝 PalmRelay、複製專屬 MCP 網址、在 Claude 加入自訂連接器、在手機上按允許。不需電腦或 USB 偵錯。">
@@ -22,8 +23,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="用 Claude 控制 Android 手機：完整設定教學 | PalmRelay">
+  <meta name="twitter:description" content="讓 Claude 透過 MCP 控制你的 Android 手機：安裝 PalmRelay、複製專屬 MCP 網址、在 Claude 加入自訂連接器、在手機上按允許。不需電腦或 USB 偵錯。">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"HowTo","name":"用 Claude 控制 Android 手機","description":"在 Android 手機安裝 PalmRelay，把專屬 MCP 網址加入 Claude 的自訂連接器，並在手機上允許授權。","inLanguage":"zh-Hant","url":"https://palmrelay.org/claude","image":"https://palmrelay.org/assets/og.png","totalTime":"PT5M","supply":[{"@type":"HowToSupply","name":"Android 12 以上的手機"},{"@type":"HowToSupply","name":"Claude 帳號"}],"tool":[{"@type":"HowToTool","name":"PalmRelay App"}],"step":[{"@type":"HowToStep","position":1,"name":"安裝 App","text":"從 GitHub Releases 下載 APK 安裝；Android 13 以上需允許受限制的設定。"},{"@type":"HowToStep","position":2,"name":"註冊並自動配對","text":"用 Email 驗證碼與 12 字以上密碼註冊，登入後手機自動配對。"},{"@type":"HowToStep","position":3,"name":"設定權限","text":"在「AI 可以做什麼」逐項設定不允許、事先詢問或一律允許。"},{"@type":"HowToStep","position":4,"name":"加入 Claude","text":"在 App 按 Claude，開啟 Claude 的新增自訂連接器並帶入 MCP 網址，按新增與連接。"},{"@type":"HowToStep","position":5,"name":"在手機上允許","text":"點通知上的查看並允許，確認驗證碼一致後按允許。"}],"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"用 Claude 控制 Android 手機","item":"https://palmrelay.org/claude"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -128,7 +134,7 @@
       <section id="safety">
         <h2>安全邊界</h2>
         <ul>
-          <li>每一類動作都要你自己打開；傳簡訊、打電話、回覆訊息與執行腳本在「事先詢問」時每次都要在手機上確認，執行 shell 指令與安裝 App 則永遠強制逐次在手機上確認。</li>
+          <li>每一類動作都要你自己打開；傳簡訊、打電話、回覆訊息與執行腳本在「事先詢問」時要在手機上確認（傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問），執行 shell 指令與安裝 App 則永遠強制逐次在手機上確認。</li>
           <li>密碼欄、系統設定、通知欄與受保護 App（常見銀行、錢包、驗證器自動列入）不開放 Claude 操作；手機鎖定時不能讀取或操作畫面，其他讀取預設也會暫停。</li>
           <li>隨時可以在 App 按「暫停所有動作」，或在「連線管理」撤銷 Claude 的授權。</li>
           <li>中繼即時轉發、不保存畫面與通知內容。完整說明見 <a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>。</li>

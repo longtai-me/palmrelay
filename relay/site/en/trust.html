@@ -14,6 +14,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_TW">
   <meta property="og:url" content="https://palmrelay.org/en/trust">
   <meta property="og:title" content="Trust and privacy: PalmRelay pricing, permission use, data flow and APK verification | PalmRelay">
   <meta property="og:description" content="PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.">
@@ -22,8 +23,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Trust and privacy: PalmRelay pricing, permission use, data flow and APK verification | PalmRelay">
+  <meta name="twitter:description" content="PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay trust and privacy","description":"PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.","inLanguage":"en","url":"https://palmrelay.org/en/trust","dateModified":"2026-12-24","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay trust and privacy","description":"PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.","inLanguage":"en","url":"https://palmrelay.org/en/trust","dateModified":"2026-12-26","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/en"},{"@type":"ListItem","position":2,"name":"Trust and privacy","item":"https://palmrelay.org/en/trust"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -80,7 +86,7 @@
         <h2>Summary</h2>
         <ul>
           <li><strong>Who makes it</strong>: PalmRelay is an independent project from Taiwan, not affiliated with Anthropic, OpenAI, Google or any other AI service. The relay (<code>relay/</code>) is open source under Apache 2.0 with <a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">source on GitHub</a>; the Android app is distributed as signed compiled APKs.</li>
-          <li><strong>The phone decides what the AI may do</strong>: all granular permission groups start at “Don’t allow”. Sending texts, calling and replying to messages need your tap on the phone each time while set to “Ask first”; shell commands and installing apps always require on-phone confirmation every time.</li>
+          <li><strong>The phone decides what the AI may do</strong>: all granular permission groups start at “Don’t allow”. Sending texts, calling and replying to messages need your tap on the phone while set to “Ask first” (for SMS and calls you can choose on that prompt to stop being asked for the same number for one hour or for good); shell commands and installing apps always require on-phone confirmation every time.</li>
           <li><strong>The relay keeps no phone content</strong>: screenshots, screen text, notifications, texts, call log, contacts and location go straight to the AI you authorized; the official relay keeps no copy.</li>
           <li><strong>The app ships only on GitHub Releases</strong>: you can check every release with its SHA-256 and the signing certificate fingerprint.</li>
         </ul>
@@ -101,7 +107,7 @@
             <tbody>
               <tr><th scope="row">Accessibility service</th><td>Reading screen text, taking screenshots, and tapping, swiping and typing for you. Protected apps and password fields are skipped; the screen can't be read or controlled while the phone is locked.</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">Notification access</th><td>Reading notifications only from apps on your allowlist, and replying when you allow it. Verification codes are masked by default. Notifications from allowlisted apps may be kept on the phone as local notification history depending on your plan (unrestricted on self-hosted relays, and always toggleable); they are not uploaded to the relay.</td><td>You turn it on in Settings</td></tr>
-              <tr><th scope="row">SMS, call log, phone calls, contacts</th><td>Looking up texts, calls and contacts. Sending a text or placing a call asks you on the phone each time by default.</td><td>Android permission dialog</td></tr>
+              <tr><th scope="row">SMS, call log, phone calls, contacts</th><td>Looking up texts, calls and contacts. Sending a text or placing a call starts on “Don’t allow”; on “Ask first” it asks you on the phone, where you can choose to stop being asked for the same number for one hour or for good.</td><td>Android permission dialog</td></tr>
               <tr><th scope="row">Location</th><td>Answering when the AI asks where the phone is.</td><td>Android permission dialog</td></tr>
               <tr><th scope="row">Calendar, alarms, exact alarms</th><td>Reading and adding events, setting alarms and timers, and running scripts at times you schedule.</td><td>Permission dialog / Settings</td></tr>
               <tr><th scope="row">Photos, videos, audio</th><td>Reading media files when the AI asks for them.</td><td>Android permission dialog</td></tr>
@@ -114,12 +120,13 @@
               <tr><th scope="row">Display over other apps</th><td>Optional: used only if you enable “Auto-popup confirmation” so the background relay service can open the confirmation screen directly (otherwise shown as a notification).</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">Built-in keyboard (PalmRelay IME)</th><td>Optional: commits AI-requested text (including CJK/Unicode) into focused non-password fields; never logs your typing and refuses password fields and protected apps.</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">Digital assistant shortcut (VoiceInteraction)</th><td>Optional: if you set PalmRelay as your default digital assistant, lets long-press power/gesture open the “Direct AI” panel; no background audio listening.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">NFC and USB host</th><td>Optional: used only after you turn on “Use Passkey touch instead of tapping Allow” and bind a hardware key, so that you can approve a sensitive action the AI asked for by holding a FIDO2 security key to the phone (NFC) or plugging it into USB-C. NFC taps are received only while a request is waiting and the receiver is switched off afterwards; another card held to the phone in that time reaches PalmRelay first and is ignored unless it is a FIDO key. Over USB it looks only for devices with the interface of a FIDO security key, and opens one only after you authorize it.</td><td>NFC automatic; USB after you tap Authorize in the app, then Android asks per device</td></tr>
               <tr><th scope="row">Hide overlay windows</th><td>Keeps other apps from drawing over confirmation screens (anti-tapjacking).</td><td>Automatic</td></tr>
               <tr><th scope="row">Network, foreground service, start at boot, wake lock, battery-optimization exemption, notifications</th><td>Keeping the connection to the relay alive, and showing the “AI is working” indicator and the Pause everything button.</td><td>Automatic / permission dialog</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Password fields, system settings, the installer, the notification shade, quick settings and the apps on your Protected apps list are never available to the AI, whatever the settings. Common banking, wallet, authenticator and password-manager apps are added to that list by package name; add apps without those words in their name (some payment, messaging or crypto apps) yourself. More in <a href="/en/docs#permissions">the docs, section 2</a> and the <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">accessibility disclosure</a>.</p>
+        <p>Masked password fields, system settings, the installer, the notification shade, quick settings and the apps on your Protected apps list are never available to the AI, whatever the settings. Common banking, wallet, authenticator and password-manager apps are added to that list by package name; add apps without those words in their name (some payment, messaging or crypto apps) yourself. More in <a href="/en/docs#permissions">the docs, section 2</a> and the <a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">accessibility disclosure</a>.</p>
       </section>
 
       <section id="data">

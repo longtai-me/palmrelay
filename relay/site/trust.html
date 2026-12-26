@@ -14,6 +14,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="zh_TW">
+  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://palmrelay.org/trust">
   <meta property="og:title" content="信任與隱私：PalmRelay 的定價、權限用途、資料流向與 APK 驗證 | PalmRelay">
   <meta property="og:description" content="PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。">
@@ -22,8 +23,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="信任與隱私：PalmRelay 的定價、權限用途、資料流向與 APK 驗證 | PalmRelay">
+  <meta name="twitter:description" content="PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay 信任與隱私資訊","description":"PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。","inLanguage":"zh-Hant","url":"https://palmrelay.org/trust","dateModified":"2026-12-24","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay 信任與隱私資訊","description":"PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。","inLanguage":"zh-Hant","url":"https://palmrelay.org/trust","dateModified":"2026-12-26","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"信任與隱私","item":"https://palmrelay.org/trust"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -84,7 +90,7 @@
         <h2>重點摘要</h2>
         <ul>
           <li><strong>誰在做</strong>：PalmRelay 是台灣的獨立開發專案，與 Anthropic、OpenAI、Google 等 AI 服務沒有從屬關係。中繼程式（<code>relay/</code>）以 Apache 2.0 授權開源，<a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">原始碼在 GitHub</a>；Android 應用程式以編譯好的簽章 APK 發行。</li>
-          <li><strong>AI 能做什麼由手機決定</strong>：多組細粒度權限群組新安裝時全部是「不允許」，傳簡訊、打電話、回覆訊息在「事先詢問」時每次都要你在手機上按允許；shell 指令與安裝 App 則永遠必須在手機上逐次按確認。</li>
+          <li><strong>AI 能做什麼由手機決定</strong>：多組細粒度權限群組新安裝時全部是「不允許」，傳簡訊、打電話、回覆訊息在「事先詢問」時要你在手機上按允許（傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問）；shell 指令與安裝 App 則永遠必須在手機上逐次按確認。</li>
           <li><strong>中繼不儲存手機內容</strong>：截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位只即時轉給你授權的 AI，官方中繼不留副本。</li>
           <li><strong>App 只在 GitHub Releases 發佈</strong>：每個版本都可以用 SHA-256 與簽章憑證指紋自行驗證。</li>
         </ul>
@@ -105,7 +111,7 @@
             <tbody>
               <tr><th scope="row">無障礙服務</th><td>讀取畫面文字、截圖，以及代替你點擊、滑動、輸入。自動跳過受保護 App 與密碼欄位；手機鎖定時不能讀取或操作畫面。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">通知存取</th><td>只讀取你勾選的白名單 App 通知，並在你允許時回覆訊息。驗證碼預設會遮蔽。白名單 App 的通知會存在手機上作為通知紀錄（保留天數依官方方案而定，自架中繼不受限制，也可隨時關閉），不會上傳到中繼。</td><td>你在系統設定手動開啟</td></tr>
-              <tr><th scope="row">簡訊、通話紀錄、撥打電話、通訊錄</th><td>查詢簡訊、通話紀錄與聯絡人；傳簡訊、打電話預設每次都要你在手機上按允許。</td><td>Android 權限視窗</td></tr>
+              <tr><th scope="row">簡訊、通話紀錄、撥打電話、通訊錄</th><td>查詢簡訊、通話紀錄與聯絡人；傳簡訊、打電話新安裝時是「不允許」；改成「事先詢問」後要你在手機上按允許，並可在確認時選擇對同一個號碼 1 小時內或一律不再詢問。</td><td>Android 權限視窗</td></tr>
               <tr><th scope="row">位置</th><td>AI 詢問目前位置時回報定位。</td><td>Android 權限視窗</td></tr>
               <tr><th scope="row">日曆、鬧鐘、精確鬧鐘</th><td>查詢與新增行程、設定鬧鐘與計時器，以及在你排定的時間執行腳本。</td><td>Android 權限視窗／系統設定</td></tr>
               <tr><th scope="row">相片、影片、音訊</th><td>AI 要求讀取手機上的媒體檔案時使用。</td><td>Android 權限視窗</td></tr>
@@ -118,12 +124,13 @@
               <tr><th scope="row">顯示在其他應用程式上層</th><td>選用功能：僅在你開啟「自動彈出確認畫面」時，讓背景中繼服務直接彈出確認視窗（未開啟則改由通知列提示）。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">內建輸入法（PalmRelay 鍵盤）</th><td>選用功能：在 AI 呼叫文字輸入工具時直接寫入中／日／韓文至聚焦的非密碼欄位；絕不記錄日常鍵盤輸入，並拒絕密碼欄與受保護 App。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">數位助理捷徑（VoiceInteraction）</th><td>選用功能：若你將 PalmRelay 設為預設數位助理，可透過長按電源／手勢喚起「直連 AI」面板；不進行背景語音監聽。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">NFC 與 USB 主機</th><td>選用功能：只在你開啟「用 Passkey 觸碰代替按允許」並綁定硬體金鑰後使用，讓你把 FIDO2 安全金鑰靠上手機（NFC）或插上 USB-C，來核准 AI 要求的敏感動作。NFC 只在有待確認的請求時才接收感應，處理完即停用；這段期間靠上的其他卡片會先由 PalmRelay 接收，不是 FIDO 金鑰就忽略。USB 只尋找具有 FIDO 安全金鑰介面特徵的裝置，而且要你授權後才連線。</td><td>NFC 自動；USB 由你在 App 按授權後，Android 逐一裝置詢問</td></tr>
               <tr><th scope="row">隱藏覆蓋視窗</th><td>確認畫面不讓其他 App 疊在上面，防止誘騙點擊。</td><td>自動</td></tr>
               <tr><th scope="row">網路、前景服務、開機啟動、喚醒鎖、電池最佳化豁免、通知</th><td>保持與中繼的連線，在狀態列顯示 AI 正在操作與「暫停所有動作」按鈕。</td><td>自動／Android 權限視窗</td></tr>
             </tbody>
           </table>
         </div>
-        <p>密碼欄、系統設定、安裝器、通知欄、快速設定與「受保護 App」清單中的 App 不開放 AI 讀取或操作，這不受任何設定影響。受保護 App 會依套件名稱自動列入常見銀行、錢包、驗證器與密碼管理器，名稱沒有這些字樣的 App（例如部分支付、通訊或加密貨幣 App）請自行加入。詳細說明見<a href="/docs#permissions">說明文件第 2 節</a>與<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">無障礙權限揭露</a>。</p>
+        <p>以遮蔽方式顯示的密碼欄、系統設定、安裝器、通知欄、快速設定與「受保護 App」清單中的 App 不開放 AI 讀取或操作，這不受任何設定影響。受保護 App 會依套件名稱自動列入常見銀行、錢包、驗證器與密碼管理器，名稱沒有這些字樣的 App（例如部分支付、通訊或加密貨幣 App）請自行加入。詳細說明見<a href="/docs#permissions">說明文件第 2 節</a>與<a href="https://github.com/longtai-me/palmrelay/blob/main/legal/ACCESSIBILITY_DISCLOSURE.md" target="_blank" rel="noopener noreferrer">無障礙權限揭露</a>。</p>
       </section>
 
       <section id="data">

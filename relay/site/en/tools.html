@@ -14,6 +14,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_TW">
   <meta property="og:url" content="https://palmrelay.org/en/tools">
   <meta property="og:title" content="MCP tools reference: what AI can do on your Android phone | PalmRelay">
   <meta property="og:description" content="The full list of PalmRelay&#x27;s 84 MCP tools, grouped by the 12 permission groups in the phone app, with notes on read-only tools, phone confirmation, plan limits and tools only on the personal URL.">
@@ -22,8 +23,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="MCP tools reference: what AI can do on your Android phone | PalmRelay">
+  <meta name="twitter:description" content="The full list of PalmRelay&#x27;s 84 MCP tools, grouped by the 12 permission groups in the phone app, with notes on read-only tools, phone confirmation, plan limits and tools only on the personal URL.">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"MCP tools reference | PalmRelay","description":"The full list of PalmRelay's 84 MCP tools, grouped by the 12 permission groups in the phone app, with notes on read-only tools, phone confirmation, plan limits and tools only on the personal URL.","inLanguage":"en","url":"https://palmrelay.org/en/tools","dateModified":"2026-12-26","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/en"},{"@type":"ListItem","position":2,"name":"MCP tools reference","item":"https://palmrelay.org/en/tools"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -87,12 +93,12 @@
       <section id="rules">
         <h2>General rules</h2>
         <ul>
-          <li><strong>The phone decides</strong>: each of the 12 groups below can be set to “Don't allow”, “Ask first” or “Always allow”. A new install starts with every group on “Don't allow”. When a group is on “Ask first”, most tool calls prompt for confirmation on the phone; the status-only tools <code>virtual_screen_status</code> and <code>shell_status</code> do not ask, and you can choose to skip some confirmations for a while or for a specific number.</li>
+          <li><strong>The phone decides</strong>: each of the 12 groups below can be set to “Don't allow”, “Ask first” or “Always allow”. A new install starts with every group on “Don't allow”. When a group is on “Ask first”, most tool calls prompt for confirmation on the phone; the status-only tools <code>phone_status</code>, <code>virtual_screen_status</code> and <code>shell_status</code> do not ask, and <code>list_devices</code> is answered by the relay. For SMS and calls you can choose on the prompt to stop being asked for the same number for one hour or for good.</li>
           <li><strong>Always confirmed</strong>: <code>shell</code> and <code>install_apk</code> need confirmation on the phone every time, whatever the group setting.</li>
           <li><strong>Two endpoints</strong>: the shared URL <code>https://palmrelay.org/mcp</code> offers 66 tools; your personal URL <code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code> offers all 84. The 18 tools available only on the personal URL are marked “Personal URL only”.</li>
           <li><strong>Plan limits</strong>: tools marked “Plus/Pro” need that plan. A self-hosted relay has no official usage or notification-history limits, but it does not provide the background virtual screen or other Plus/Pro features.</li>
           <li><strong>One-time codes are masked by default</strong> in results that read notifications, SMS, the screen and the clipboard. You can turn this off in the app.</li>
-          <li><strong>Protected screens</strong>: tools that read or operate the screen are refused while a protected app (banking, wallets, authenticators and similar) is in front or the phone is locked. The contents of password fields are never returned to the AI, and the AI cannot type into them.</li>
+          <li><strong>Protected screens</strong>: tools that read or operate the screen are refused while a protected app (banking, wallets, authenticators and similar) is in front or the phone is locked. The contents of masked password fields are not returned to the AI, and the AI cannot type into them.</li>
         </ul>
         <p>For details on permissions and safeguards, see the <a href="/en/docs#permissions">docs</a> and <a href="/en/trust">trust and privacy</a>.</p>
       </section>
