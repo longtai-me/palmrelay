@@ -14,6 +14,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="zh_TW">
+  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://palmrelay.org/docs">
   <meta property="og:title" content="說明文件 | PalmRelay">
   <meta property="og:description" content="PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。">
@@ -22,8 +23,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="說明文件 | PalmRelay">
+  <meta name="twitter:description" content="PalmRelay 操作手冊：快速上手、權限防護、本機 E2EE 盲中繼、背景 USB-C／NFC 硬體 Passkey 與 Docker 自架中繼。">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PalmRelay 說明文件","description":"PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。","inLanguage":"zh-Hant","url":"https://palmrelay.org/docs","dateModified":"2026-12-24","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","name":"PalmRelay","operatingSystem":"Android 12+"}}</script>
+  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"說明文件","item":"https://palmrelay.org/docs"}]},{"@type":"TechArticle","headline":"PalmRelay 說明文件","description":"PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。","inLanguage":"zh-Hant","url":"https://palmrelay.org/docs","datePublished":"2026-12-24","dateModified":"2026-12-26","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","operatingSystem":"Android 12+"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"顯示「已啟用端對端加密，拒絕明文請求」？","acceptedAnswer":{"@type":"Answer","text":"請改用本機 local_proxy.py 搭配 pme2e_... 金鑰連線，或在手機 App 的「連線管理」關閉「僅允許端對端加密」。"}},{"@type":"Question","name":"E2EE 解密或防重放驗證失敗？","acceptedAnswer":{"@type":"Answer","text":"核對 local_proxy.py --check 的 8 碼指紋是否與手機一致，並確認手機與電腦系統時間誤差在 2 分鐘以內。"}},{"@type":"Question","name":"AI 顯示手機離線？","acceptedAnswer":{"@type":"Answer","text":"確認手機已關閉 PalmRelay 的電池最佳化；自架中繼請確認反向代理允許 WebSocket 且 PUBLIC_HOST 與實際網域一致。"}},{"@type":"Question","name":"無法開啟「用 Passkey 觸碰代替按允許」？","acceptedAnswer":{"@type":"Answer","text":"請先綁定至少一把實體金鑰（YubiKey 等），此開關才會解鎖。"}}]}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -54,7 +60,7 @@
           <li><a href="/#pricing">方案</a></li>
           <li><a href="/docs" aria-current="page">說明文件</a></li>
           <li><a href="/console">控制台</a></li>
-          <li><a href="/en/docs?lang=en" hreflang="en" lang="en">English</a></li>
+          <li><a href="/en/docs?lang=en" hreflang="en" lang="en" rel="nofollow">English</a></li>
           <li><a href="/#install" class="nav-cta">下載 App</a></li>
         </ul>
       </nav>
@@ -160,7 +166,7 @@ PALMRELAY_E2EE_KEY="pme2e_..." \
         <h2>4. 背景虛擬螢幕與硬體 Passkey</h2>
         <ul>
           <li><strong>背景虛擬螢幕（Plus／Pro）</strong>：先在 App 完成一次「無線偵錯」配對。AI 可以在獨立的虛擬螢幕操作 App，不打擾你正在用的畫面；鎖屏與受保護 App 的限制一樣有效。無線偵錯只在需要時由 App 打開，閒置 10 分鐘後自動關閉。</li>
-          <li><strong>TOTP 與硬體 Passkey（選用）</strong>：只接受實體 FIDO2 金鑰，不接受雲端同步的 passkey。官方中繼與開源自架中繼皆預設內建精選 FIDO Alliance MDS3 主流硬體金鑰根憑證／中繼憑證（支援 YubiKey 含 5.7+、Google Titan、Feitian、Nitrokey、SoloKeys、Token2、Thetis、TrustKey、Swissbit 等）；自架中繼亦可透過 <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code> 自訂憑證清單。綁定新的 TOTP 或金鑰時需要輸入目前的密碼，並會寄通知信。綁定實體金鑰後，可以用觸碰金鑰代替按「允許」；刪除金鑰、停用 TOTP、變更或重設密碼與刪除帳號都要再觸碰一次金鑰。</li>
+          <li><strong>TOTP 與硬體 Passkey（選用）</strong>：只接受實體 FIDO2 金鑰，不接受雲端同步的 passkey。官方中繼與開源自架中繼皆預設內建精選 FIDO Alliance MDS3 主流硬體金鑰根憑證／中繼憑證（支援 YubiKey 含 5.7+、Google Titan、Feitian、Nitrokey、SoloKeys、Token2、Thetis、TrustKey、Swissbit 等）；自架中繼亦可透過 <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code> 自訂憑證清單。綁定新的 TOTP 或金鑰時需要輸入目前的密碼，並會寄通知信。綁定實體金鑰後，可開啟「用 Passkey 觸碰代替按允許」：<strong>v1.2.14 起支援背景 USB-C 直接觸碰（在設定完成一次 USB 授權後，不中斷目前 App 即可背景放行）與螢幕解鎖時的動態 NFC 靠背感應放行</strong>；刪除金鑰、停用 TOTP、變更或重設密碼與刪除帳號都要再觸碰一次金鑰。</li>
         </ul>
       </section>
 
@@ -294,6 +300,7 @@ docker compose up -d --build</code></pre>
       <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與所列 AI 服務無隸屬關係</p>
       <ul class="footer-links">
         <li><a href="/">首頁</a></li>
+        <li><a href="/tools">MCP 工具</a></li>
         <li><a href="/console">控制台</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全說明</a></li>

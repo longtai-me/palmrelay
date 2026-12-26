@@ -14,6 +14,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_TW">
   <meta property="og:url" content="https://palmrelay.org/en/docs">
   <meta property="og:title" content="Docs | PalmRelay">
   <meta property="og:description" content="PalmRelay manual: quick start, permission boundaries, cloud AI and local end-to-end encrypted blind relay, hardware passkeys and self-hosting the relay.">
@@ -22,8 +23,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Docs | PalmRelay">
+  <meta name="twitter:description" content="PalmRelay documentation: quick start, permission firewall, local E2EE blind relay, background USB-C/NFC passkeys, and Docker self-hosting.">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PalmRelay docs","description":"PalmRelay manual: quick start, permission boundaries, cloud AI and local end-to-end encrypted blind relay, hardware passkeys and self-hosting the relay.","inLanguage":"en","url":"https://palmrelay.org/en/docs","dateModified":"2026-12-24","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","name":"PalmRelay","operatingSystem":"Android 12+"}}</script>
+  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/en"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://palmrelay.org/en/docs"}]},{"@type":"TechArticle","headline":"PalmRelay docs","description":"PalmRelay manual: quick start, permission boundaries, cloud AI and local end-to-end encrypted blind relay, hardware passkeys and self-hosting the relay.","inLanguage":"en","url":"https://palmrelay.org/en/docs","datePublished":"2026-12-24","dateModified":"2026-12-26","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","operatingSystem":"Android 12+"}},{"@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"End-to-end encryption is on, plaintext request refused?","acceptedAnswer":{"@type":"Answer","text":"Connect through the local local_proxy.py with your pme2e_... key, or turn off Require E2EE only in the app."}},{"@type":"Question","name":"E2EE decryption or replay check fails?","acceptedAnswer":{"@type":"Answer","text":"Check that the 8-character fingerprint from local_proxy.py --check matches the phone, and that the phone's and computer's clocks are within 2 minutes of each other."}},{"@type":"Question","name":"The AI says the phone is offline?","acceptedAnswer":{"@type":"Answer","text":"Make sure battery optimization is off for PalmRelay. On a self-hosted relay, check that the reverse proxy allows WebSocket and that PUBLIC_HOST matches the real domain."}},{"@type":"Question","name":"Can't turn on Use Passkey touch instead of tapping Allow?","acceptedAnswer":{"@type":"Answer","text":"Register at least one physical key (such as a YubiKey) first; the switch unlocks after that."}}]}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -51,7 +57,7 @@
           <li><a href="/en#pricing">Pricing</a></li>
           <li><a href="/en/docs" aria-current="page">Docs</a></li>
           <li><a href="/console">Console</a></li>
-          <li><a href="/docs?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
+          <li><a href="/docs?lang=zh" hreflang="zh-Hant" lang="zh-Hant" rel="nofollow">中文</a></li>
           <li><a href="/en#install" class="nav-cta">Get the app</a></li>
         </ul>
       </nav>
@@ -156,7 +162,7 @@ PALMRELAY_E2EE_KEY="pme2e_..." \
         <h2>4. Background virtual screen and hardware passkeys</h2>
         <ul>
           <li><strong>Background virtual screen (Plus / Pro)</strong>: pair “Wireless debugging” in the app once. The AI can then operate apps on a separate virtual screen without disturbing the screen you are using; the lock-screen and protected-app rules still apply. The app turns wireless debugging on only when needed and off again after 10 idle minutes.</li>
-          <li><strong>TOTP and hardware passkeys (optional)</strong>: only physical FIDO2 keys are accepted, not cloud-synced passkeys. Both the official and self-hosted relays bundle curated FIDO Alliance MDS3 hardware key CAs by default (supporting YubiKey incl. 5.7+, Google Titan, Feitian, Nitrokey, SoloKeys, Token2, Thetis, TrustKey, Swissbit, and more); self-hosted relays can also customize the bundle via <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code>. Adding a TOTP or key requires your current password and sends a notification email. With a key registered you can “Use Passkey touch instead of tapping Allow”; removing a key, turning off TOTP, changing or resetting the password, and deleting the account each need another touch.</li>
+          <li><strong>TOTP and hardware passkeys (optional)</strong>: only physical FIDO2 keys are accepted, not cloud-synced passkeys. Both the official and self-hosted relays bundle curated FIDO Alliance MDS3 hardware key CAs by default (supporting YubiKey incl. 5.7+, Google Titan, Feitian, Nitrokey, SoloKeys, Token2, Thetis, TrustKey, Swissbit, and more); self-hosted relays can also customize the bundle via <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code>. Adding a TOTP or key requires your current password and sends a notification email. With a key registered you can “Use Passkey touch instead of tapping Allow”: <strong>since v1.2.14, plugged-in USB-C keys approve directly in the background (after one-time USB permission, with zero app interruption) and NFC keys tap directly while unlocked without opening the notification</strong>. Removing a key, turning off TOTP, changing or resetting the password, and deleting the account each need another touch.</li>
         </ul>
       </section>
 
@@ -257,6 +263,7 @@ docker compose up -d --build</code></pre>
       <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
       <ul class="footer-links">
         <li><a href="/en/docs">Docs</a></li>
+        <li><a href="/en/tools">MCP tools</a></li>
         <li><a href="/console">Console</a></li>
         <li><a href="/en/claude">Claude guide</a></li>
         <li><a href="/en/connect">Other AI clients</a></li>

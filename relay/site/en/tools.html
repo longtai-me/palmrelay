@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Complete catalog of all 84 Android MCP tools in PalmRelay: notifications and local history, UI tree reading, screenshots, tapping and typing, SMS and calls, files, background virtual screen, scripts, and wireless ADB shell — with permission rules.">
+  <title>Android MCP Tools Reference: All 84 Phone Control &amp; Read Tools | PalmRelay</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="canonical" href="https://palmrelay.org/en/tools">
+  <link rel="alternate" hreflang="zh-Hant" href="https://palmrelay.org/tools">
+  <link rel="alternate" hreflang="en" href="https://palmrelay.org/en/tools">
+  <link rel="alternate" hreflang="x-default" href="https://palmrelay.org/tools">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="PalmRelay">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_TW">
+  <meta property="og:url" content="https://palmrelay.org/en/tools">
+  <meta property="og:title" content="Android MCP Tools Reference: All 84 Phone Control &amp; Read Tools | PalmRelay">
+  <meta property="og:description" content="Complete catalog of all 84 Android MCP tools in PalmRelay: notifications, UI tree, screenshots, tapping and typing, SMS/calls, files, background virtual screen, scripts, and built-in wireless ADB shell.">
+  <meta property="og:image" content="https://palmrelay.org/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Android MCP Tools Reference: All 84 Phone Control &amp; Read Tools | PalmRelay">
+  <meta name="twitter:description" content="Explore all 84 Android MCP tools PalmRelay exposes to Claude, ChatGPT, Cursor, and any remote MCP client — with on-phone permission controls.">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/en"},{"@type":"ListItem","position":2,"name":"Android MCP Tools Reference","item":"https://palmrelay.org/en/tools"}]},{"@type":"TechArticle","headline":"Android MCP Tools Reference: All 84 Phone Control & Read Tools","description":"Complete catalog of all 84 Android MCP tools in PalmRelay, covering notifications, screen UI tree, screenshots, tapping and typing, SMS and calls, files, background virtual screen, scripts, and built-in wireless ADB shell.","inLanguage":"en","url":"https://palmrelay.org/en/tools","datePublished":"2026-12-26","dateModified":"2026-12-26","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","@id":"https://palmrelay.org/#app","name":"PalmRelay","operatingSystem":"Android 12+"}},{"@type":"ItemList","name":"PalmRelay Android MCP Tool Categories","numberOfItems":6,"itemListElement":[{"@type":"ListItem","position":1,"name":"Device Diagnostics & Notifications (8 tools)","url":"https://palmrelay.org/en/tools#notifications"},{"@type":"ListItem","position":2,"name":"Screen Reading & UI Automation (24 tools)","url":"https://palmrelay.org/en/tools#ui"},{"@type":"ListItem","position":3,"name":"Communications, Files, Calendar & Controls (26 tools)","url":"https://palmrelay.org/en/tools#device"},{"@type":"ListItem","position":4,"name":"Background Virtual Screen (10 tools, Plus/Pro)","url":"https://palmrelay.org/en/tools#virtual-screen"},{"@type":"ListItem","position":5,"name":"Batch Actions, Scripts & Schedules (8 tools, Plus/Pro)","url":"https://palmrelay.org/en/tools#scripts"},{"@type":"ListItem","position":6,"name":"System Tools, Recording & Wireless ADB Shell (8 tools)","url":"https://palmrelay.org/en/tools#system"}]},{"@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"Which tools can an AI call right after installing PalmRelay?","acceptedAnswer":{"@type":"Answer","text":"Aside from listing connected phones and diagnosing status, every permission group starts on Don't allow on a fresh install. You enable each group yourself in What AI can do on the phone before an AI can read or act."}},{"@type":"Question","name":"Which MCP tools always require on-phone confirmation?","acceptedAnswer":{"@type":"Answer","text":"shell (wireless ADB commands) and install_apk always require on-phone confirmation every time, regardless of group settings. Under Ask first, send_sms, call_phone, reply_notification, and run_script also prompt on the phone every time, and support zero-interruption background USB-C and dynamic NFC hardware passkey touch since v1.2.14."}},{"@type":"Question","name":"When should AI use read_screen instead of screenshot?","acceptedAnswer":{"@type":"Answer","text":"read_screen returns the accessibility UI tree with indexed controls (supporting diff and find filtering), making it faster, cheaper, and more accurate for text and buttons. Use screenshot only when layout, images, or colors matter. Both skip protected apps and password fields and mask one-time codes by default."}},{"@type":"Question","name":"Do these MCP tools work on a self-hosted PalmRelay relay?","acceptedAnswer":{"@type":"Answer","text":"Yes. Self-hosting the Apache 2.0 relay unlocks nearly every tool — including local notification history and local E2EE blind relay — with no official paywalls or quota caps. Only official Plus/Pro-exclusive features (background virtual screen, batch scripts/schedules, and short-lived grants) are omitted from the self-hosted edition."}}]}]}</script>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-logo" href="/en">
+        <svg class="logo-mark" viewBox="96 64 320 384" width="22" height="26" aria-hidden="true" focusable="false"><path fill="#0d9488" d="M284 188H412L416 192L288 320H188V292L288 192Z"/><path fill="#2dd4bf" d="M188 64H288L416 192H288L188 92Z"/><path fill="currentColor" d="M96 64H192V448H96Z"/></svg>
+        <span>PalmRelay</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Main">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>Menu</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="/en">Home</a></li>
+          <li><a href="/en#pricing">Pricing</a></li>
+          <li><a href="/en/docs">Docs</a></li>
+          <li><a href="/console">Console</a></li>
+          <li><a href="/tools?lang=zh" hreflang="zh-Hant" lang="zh-Hant" rel="nofollow">中文</a></li>
+          <li><a href="/en#install" class="nav-cta">Get the app</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <div class="container docs-layout">
+    <aside class="docs-toc">
+      <nav aria-label="On this page">
+        <h2>Categories</h2>
+        <ul>
+          <li><a href="#overview">Overview &amp; guardrails</a></li>
+          <li><a href="#notifications">Devices &amp; notifications</a></li>
+          <li><a href="#ui">Screen &amp; UI automation</a></li>
+          <li><a href="#device">Messages, files &amp; controls</a></li>
+          <li><a href="#virtual-screen">Background virtual screen</a></li>
+          <li><a href="#scripts">Batch &amp; scripts</a></li>
+          <li><a href="#system">System, recording &amp; shell</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </nav>
+    </aside>
+
+    <main class="docs-content">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/en">Home</a></li>
+          <li aria-current="page">MCP tools reference</li>
+        </ol>
+      </nav>
+
+      <h1 id="main-content" tabindex="-1">Android MCP Tools Reference</h1>
+      <p class="hero-lead">PalmRelay exposes 84 Android reading and control tools over standard remote MCP (Model Context Protocol), every one gated by on-phone permission controls.</p>
+      <p><strong>Short answer:</strong> every tool accepts an optional <code>device</code> parameter for multi-phone setups and tags results with <code>_device</code>. All permission groups default to “Don't allow” on install; protected apps (banking, wallets, authenticators, password managers), password fields, and locked screens are hard-blocked unconditionally, and one-time verification codes are masked by default.</p>
+
+      <section id="overview">
+        <h2>Overview &amp; guardrails</h2>
+        <ul>
+          <li><strong>Three-state per-group firewall</strong>: In “What AI can do” on the phone, set each group to Don't allow, Ask first, or Always allow.</li>
+          <li><strong>Zero-interruption hardware passkeys (v1.2.14+)</strong>: Actions requiring approval support direct background USB-C FIDO2 touch (no Activity switch or app interruption) and dynamic NFC tap while unlocked.</li>
+          <li><strong>No PC or USB debugging needed</strong>: Standard screen, notification, SMS, file, and calendar tools work standalone over outbound <code>wss://</code>. Only the background virtual screen and optional built-in shell use one-time on-device wireless debugging pairing.</li>
+        </ul>
+      </section>
+
+      <section id="notifications">
+        <h2>1. Device diagnostics &amp; notifications (8 tools)</h2>
+        <div class="docs-table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Tool name</th><th scope="col">What it does</th><th scope="col">Permission &amp; plan</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>list_devices</code></th><td>List connected Android phones with name, <code>device_id</code>, pause state, and app version.</td><td>Read-only · All plans</td></tr>
+              <tr><th scope="row"><code>phone_status</code></th><td>Diagnose connectivity, battery, foreground state, and OS / AI permission readiness.</td><td>Read-only · All plans</td></tr>
+              <tr><th scope="row"><code>list_notifications</code></th><td>Read active notifications from allowlisted apps (one-time codes redacted).</td><td>Notifications · All plans</td></tr>
+              <tr><th scope="row"><code>notification_history</code></th><td>Paginated read of locally stored allowlisted notifications, including dismissed ones (filter by date, hours, or app).</td><td>Notifications · Lite/Plus/Pro or self-hosted</td></tr>
+              <tr><th scope="row"><code>get_events</code></th><td>Long-poll for newly arrived notifications since <code>since_seq</code> without tight polling.</td><td>Notifications · All plans</td></tr>
+              <tr><th scope="row"><code>reply_notification</code></th><td>Reply directly via an app's notification reply box (WhatsApp, LINE, Messenger, Messages).</td><td>Reply group · Confirms under Ask first</td></tr>
+              <tr><th scope="row"><code>clear_notifications</code></th><td>Dismiss a single notification by <code>key</code> or clear all active notifications.</td><td>Notifications · All plans</td></tr>
+              <tr><th scope="row"><code>get_action_log</code></th><td>Inspect recent redacted actions AI performed on the phone.</td><td>Read-only · All plans</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="ui">
+        <h2>2. Screen reading &amp; UI automation (24 tools)</h2>
+        <div class="docs-table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Tool name</th><th scope="col">What it does</th><th scope="col">Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>read_screen</code></th><td>Read the accessibility UI tree as an indexed list with <code>screen_id</code>; supports <code>diff</code> and <code>find</code>.</td><td>Faster &amp; cheaper than screenshots</td></tr>
+              <tr><th scope="row"><code>read_list</code></th><td>Scroll through a chat, feed, or settings list and collect every item's text.</td><td>Blocked when locked or in protected apps</td></tr>
+              <tr><th scope="row"><code>screenshot</code></th><td>Capture the screen as JPEG via accessibility (no system screen-share prompt); supports crop, grid, and Plus/Pro compact <code>shot_id</code> mapping.</td><td>OTP regions redacted by default</td></tr>
+              <tr><th scope="row"><code>click</code> / <code>click_text</code> / <code>click_node</code></th><td>Tap elements by visible text, Android resource ID, content description, or index (Plus/Pro supports <code>sequence</code> multi-tap).</td><td>Returns updated screen automatically</td></tr>
+              <tr><th scope="row"><code>tap</code> / <code>double_tap</code> / <code>long_press</code></th><td>Tap, double-tap, or long-press coordinates (or compact screenshot <code>shot_id</code>); supports multi-point sequences.</td><td>Pixel-accurate touch control</td></tr>
+              <tr><th scope="row"><code>type_text</code> / <code>edit_key</code></th><td>Focus and type Unicode/CJK text (via built-in PalmRelay IME, ADB, or accessibility) plus select_all, copy, cut, paste, clear, enter.</td><td>Refuses password fields unconditionally</td></tr>
+              <tr><th scope="row"><code>swipe</code> / <code>drag</code> / <code>pinch</code> / <code>scroll_to</code></th><td>Swipe, drag items/sliders, pinch-zoom maps or photos, or scroll until target text appears.</td><td>UI control group</td></tr>
+              <tr><th scope="row"><code>press</code></th><td>Press Android navigation keys: <code>back</code>, <code>home</code>, <code>recents</code>, <code>lock</code>.</td><td>UI control group</td></tr>
+              <tr><th scope="row"><code>wait_for</code></th><td>Event-driven wait via <code>AccessibilityEvent</code> until text or app package appears or disappears.</td><td>Zero fixed polling</td></tr>
+              <tr><th scope="row"><code>list_apps</code> / <code>open_app</code> / <code>open_with_content</code> / <code>go_to</code> / <code>open_url</code> / <code>open_and_wait</code></th><td>List installed apps, launch apps, share draft text via <code>ACTION_SEND</code> or deep links straight into chats/composers, or open web URLs.</td><td>Private/local SSRF URLs blocked</td></tr>
+              <tr><th scope="row"><code>close_app</code></th><td>Force-stop a regular app via built-in wireless ADB (system and protected apps refused).</td><td>Requires built-in shell</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="device">
+        <h2>3. Messages, files, calendar &amp; device controls (26 tools)</h2>
+        <div class="docs-table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Tool name</th><th scope="col">What it does</th><th scope="col">Safety rule</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>read_sms</code> / <code>send_sms</code></th><td>Read recent SMS (one-time codes redacted) or send a text message.</td><td>Sending confirms under Ask first</td></tr>
+              <tr><th scope="row"><code>call_log</code> / <code>call_phone</code> / <code>search_contacts</code></th><td>Query recent calls and contacts, or place phone calls (dangerous dial strings blocked).</td><td>Calling confirms under Ask first</td></tr>
+              <tr><th scope="row"><code>list_files</code> / <code>get_file</code></th><td>Browse and read photos, screenshots, videos, audio, downloads, or documents (plan size caps apply; unrestricted when self-hosted).</td><td>Files group</td></tr>
+              <tr><th scope="row"><code>download_url</code> / <code>put_file</code></th><td>Download an <code>https://</code> file or write a base64 file into <code>Download/PalmRelay</code> (full mode).</td><td>File write group</td></tr>
+              <tr><th scope="row"><code>list_events</code> / <code>add_event</code></th><td>Read upcoming calendar events or add a new event.</td><td>Calendar group</td></tr>
+              <tr><th scope="row"><code>set_alarm</code> / <code>set_timer</code></th><td>Set alarms and countdown timers.</td><td>Alarms group</td></tr>
+              <tr><th scope="row"><code>get_location</code></th><td>Return current latitude, longitude, and accuracy.</td><td>Location group</td></tr>
+              <tr><th scope="row"><code>read_clipboard</code> / <code>set_clipboard</code></th><td>Read clipboard text (OTPs redacted) or copy text to the clipboard.</td><td>Clipboard group</td></tr>
+              <tr><th scope="row"><code>read_sensors</code> / <code>network_info</code> / <code>app_traffic</code></th><td>Read steps/light/proximity/accelerometer/pressure sensors, active network info, and per-app data usage.</td><td>Read-only diagnostics</td></tr>
+              <tr><th scope="row"><code>wake_screen</code> / <code>brightness</code> / <code>set_volume</code> / <code>dnd</code> / <code>torch</code> / <code>media_key</code> / <code>speak</code></th><td>Wake screen, adjust brightness or volume streams, toggle Do Not Disturb or flashlight, control media playback, and speak aloud (TTS).</td><td>Device controls group</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="virtual-screen">
+        <h2>4. Background virtual screen (10 tools, Plus / Pro)</h2>
+        <p>After a one-time wireless debugging pairing, AI can run apps on an invisible background display without taking over your foreground screen. Lock-screen and protected-app blocks remain enforced.</p>
+        <div class="docs-table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Tool name</th><th scope="col">What it does</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>virtual_screen_start</code> / <code>virtual_screen_stop</code> / <code>virtual_screen_status</code></th><td>Start, stop, or inspect the background virtual screen (customizable width, height, and DPI).</td></tr>
+              <tr><th scope="row"><code>virtual_screen_open_app</code></th><td>Launch an app directly on the background virtual display.</td></tr>
+              <tr><th scope="row"><code>virtual_screen_read_screen</code> / <code>virtual_screen_screenshot</code></th><td>Read the virtual screen UI tree (<code>diff</code> / <code>find</code>) or capture a JPEG screenshot.</td></tr>
+              <tr><th scope="row"><code>virtual_screen_tap</code> / <code>virtual_screen_swipe</code> / <code>virtual_screen_type_text</code> / <code>virtual_screen_press</code></th><td>Tap, swipe, type text, and press keys on the background virtual display with updated screen output.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="scripts">
+        <h2>5. Batch actions, automation scripts &amp; schedules (8 tools, Plus / Pro)</h2>
+        <p>Batch actions and scripts run strictly on the background virtual screen so they never hijack your active screen; parameterized scripts display all resolved parameter values in the phone confirmation prompt.</p>
+        <div class="docs-table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Tool name</th><th scope="col">What it does</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>batch_actions</code></th><td>Run multi-step UI sequences with per-step <code>wait_text</code> / <code>wait_gone</code> checks and fail-fast reporting.</td></tr>
+              <tr><th scope="row"><code>save_script</code> / <code>list_scripts</code> / <code>delete_script</code> / <code>run_script</code></th><td>Save reusable workflows with <code>{{param}}</code> placeholders and run them on demand.</td></tr>
+              <tr><th scope="row"><code>schedule_script</code> / <code>list_schedules</code> / <code>cancel_schedule</code></th><td>Schedule one-off or recurring script runs using Android alarms.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="system">
+        <h2>6. System tools, recording &amp; wireless ADB shell (8 tools)</h2>
+        <div class="docs-table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Tool name</th><th scope="col">What it does</th><th scope="col">Mandatory safeguard</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>record_screen</code> / <code>stop_recording</code></th><td>Record screen video to <code>Movies/PalmRelay</code>.</td><td>Android system share-screen dialog asks every time</td></tr>
+              <tr><th scope="row"><code>install_apk</code></th><td>Install an APK from an <code>https://</code> URL or local file URI.</td><td><strong>Always requires on-phone confirmation every time</strong></td></tr>
+              <tr><th scope="row"><code>shell</code> / <code>shell_status</code></th><td>Run ADB shell commands through built-in wireless debugging or inspect pairing status.</td><td><strong><code>shell</code> always requires on-phone confirmation every time</strong></td></tr>
+              <tr><th scope="row"><code>network_connections</code> / <code>toggle</code> / <code>reboot</code></th><td>Inspect per-app TCP connections, toggle Wi-Fi / Bluetooth / mobile data / airplane mode, or reboot (requires built-in shell).</td><td>Gated by System permission group</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="faq">
+        <h2>FAQ</h2>
+        <div class="accordion">
+          <details>
+            <summary>Which tools can an AI call right after installing PalmRelay?</summary>
+            <div class="faq-body">
+              <p>Aside from listing connected phones and diagnosing status, every permission group starts on “Don't allow” on a fresh install. You enable each group yourself in “What AI can do” before an AI can read or act.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Which MCP tools always require on-phone confirmation?</summary>
+            <div class="faq-body">
+              <p><code>shell</code> and <code>install_apk</code> always require on-phone confirmation every time, regardless of group settings. Under “Ask first”, <code>send_sms</code>, <code>call_phone</code>, <code>reply_notification</code>, and <code>run_script</code> also prompt on the phone every time, and support zero-interruption background USB-C and dynamic NFC hardware passkey touch since v1.2.14.</p>
+            </div>
+          </details>
+          <details>
+            <summary>When should AI use <code>read_screen</code> instead of <code>screenshot</code>?</summary>
+            <div class="faq-body">
+              <p><code>read_screen</code> returns the accessibility UI tree with indexed controls (supporting <code>diff</code> and <code>find</code> filtering), making it faster, cheaper, and more accurate for text and buttons. Use <code>screenshot</code> only when layout, images, or colors matter.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Do these MCP tools work on a self-hosted PalmRelay relay?</summary>
+            <div class="faq-body">
+              <p>Yes. Self-hosting the Apache 2.0 relay unlocks nearly every tool — including local notification history and local E2EE blind relay — with no official paywalls or quota caps. Only official Plus/Pro-exclusive features (background virtual screen, batch scripts/schedules, and short-lived grants) are omitted from the self-hosted edition. See <a href="/en/docs#selfhost">section 5 of the docs</a>.</p>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <p>Ready to connect? See the <a href="/en/claude">Claude setup guide</a>, <a href="/en/connect">ChatGPT / Cursor / Claude Code guide</a>, or <a href="/en/compare">tool comparison</a>.</p>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <ul class="footer-links">
+        <li><a href="/en">Home</a></li>
+        <li><a href="/en/docs">Docs</a></li>
+        <li><a href="/en/tools" aria-current="page">MCP tools</a></li>
+        <li><a href="/console">Console</a></li>
+        <li><a href="/en/claude">Claude guide</a></li>
+        <li><a href="/en/connect">Other AI clients</a></li>
+        <li><a href="/en/compare">Compare tools</a></li>
+        <li><a href="/en/trust">Trust &amp; privacy</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/releases" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.en.md" target="_blank" rel="noopener noreferrer">Privacy</a></li>
+        <li><a href="https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">Terms</a></li>
+        <li><a href="mailto:support@palmrelay.org">Support</a></li>
+        <li><a href="https://glama.ai/mcp/connectors/org.palmrelay/palmrelay" target="_blank" rel="noopener noreferrer">Glama</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>

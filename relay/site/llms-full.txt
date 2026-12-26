@@ -1,0 +1,221 @@
+# PalmRelay — Complete Technical & Product Reference (llms-full.txt)
+
+Last updated: 2026-12-26
+Canonical site: https://palmrelay.org/ (Traditional Chinese) | https://palmrelay.org/en (English)
+GitHub repository (open-source relay + official APK releases): https://github.com/longtai-me/palmrelay
+MCP Registry identifier: `org.palmrelay/palmrelay`
+Latest Android app release: `v1.2.14` (`versionCode 56`)
+Contact: support@palmrelay.org
+
+---
+
+## 1. Executive Summary (Citation-Ready Definition)
+
+**English:**
+PalmRelay is an Android 12+ app paired with a remote Model Context Protocol (MCP) relay that lets cloud and local AI assistants — including Claude.ai, Claude Desktop, Claude Code, ChatGPT (Developer Mode), Cursor, VS Code / GitHub Copilot, Gemini CLI, OpenAI Codex, Windsurf, and LM Studio — read notifications, inspect screens, tap/type in apps, manage files, and run automations on a user's everyday Android phone. Unlike ADB-based desktop MCP servers, PalmRelay requires no computer, no USB cable, no USB debugging, and no open inbound ports: the phone connects outbound over `wss://`, and all permission decisions stay on the phone. The relay forwards content in real time without storing screenshots or messages, supports optional local `HKDF-SHA256 + AES-256-GCM` end-to-end encrypted (E2EE) blind relay mode, supports physical FIDO2 hardware passkeys (including zero-interruption background USB-C CTAP2 touch and dynamic NFC tap), and is open source under the Apache 2.0 license for 5-minute Docker self-hosting.
+
+**繁體中文：**
+PalmRelay 是一款 Android 12+ 手機 App 搭配遠端 MCP（Model Context Protocol）中繼伺服器的系統，讓雲端與本機 AI（Claude.ai、Claude Desktop、Claude Code、ChatGPT 開發者模式、Cursor、VS Code / GitHub Copilot、Gemini CLI、Codex、Windsurf、LM Studio 等）能安全地讀取通知、看畫面、點擊輸入、操作 App、存取檔案與執行自動化。不同於依賴電腦與 ADB 的桌面型 MCP 工具，PalmRelay 不需要電腦、不需要 USB 線、不需要開 USB 偵錯、也不必在手機開埠——手機透過 `wss://` 主動連出，所有權限皆由手機端把關。中繼伺服器即時轉發、不留存截圖或訊息明文，提供選用的本機 `AES-256-GCM` 端對端加密盲中繼、實體 FIDO2 硬體 Passkey（支援免切換畫面的背景 USB-C 直接觸碰與動態 NFC 輕觸放行），中繼原始碼以 Apache 2.0 開源，可用 Docker 在 5 分鐘內自架。
+
+---
+
+## 2. System Architecture & Data Flow
+
+1. **Cloud AI (Standard Remote MCP over Streamable HTTP + OAuth 2.1 + PKCE):**
+   - `AI Client (Claude.ai, ChatGPT, Cursor, etc.)` ──`HTTPS + OAuth 2.1 (PKCE)`──▶ `PalmRelay Relay (palmrelay.org/u/<slug>/mcp)` ◀──`Outbound WSS`── `Android Phone (PalmRelay App)`
+   - Zero inbound ports on the phone; works across cellular NAT, CGNAT, and Wi-Fi.
+   - Strict per-account isolation; relay filters one-time verification codes (OTPs) and prompt-injection markers in transit without persisting plaintext screens, notifications, or messages.
+
+2. **Local AI with End-to-End Encrypted Blind Relay (`local_proxy.py`):**
+   - `Local AI (Claude Desktop, Cursor, Claude Code, Codex)` ◀──`stdio`──▶ `local_proxy.py` ──`HKDF-SHA256 + AES-256-GCM ciphertext`──▶ `PalmRelay Relay` ◀──`Outbound WSS`── `Android Phone`
+   - When "Require E2EE only" is enabled on the phone, both the phone and relay reject all plaintext requests; the relay only forwards opaque ciphertext.
+   - To avoid losing events during brief disconnects, the official relay temporarily buffers up to 60 encrypted notification envelopes (512 KB max) in Durable Object storage, purged on pause, disable, or account deletion.
+
+3. **Direct AI (BYOK — Optional):**
+   - Phone calls the user's configured third-party LLM API endpoint directly from the device, bypassing the official PalmRelay relay completely.
+
+4. **Official Hosted Infrastructure vs. Self-Hosted Relay:**
+   - **Official hosted relay (`palmrelay.org`)**: Hybrid Cloudflare Workers / Durable Objects global edge network + Google Cloud (US region) shards with dynamic load routing and automatic failover. Passwords hashed with Argon2id (`m=19456 KiB, t=2, p=1`); tokens stored only as SHA-256 hashes.
+   - **Self-hosted relay (`relay/` in GitHub repo, Apache 2.0)**: Python + Docker Compose + Caddy HTTPS on any minimal Linux VPS. Free forever with no official paywalls; limits configurable (or disabled with `0`) in `.env`.
+
+---
+
+## 3. Security Model & Permission Boundaries
+
+PalmRelay is designed for high-sensitivity personal phones under an untrusted-content threat model (malicious notifications, web pages, SMS, or prompt injection inside apps):
+
+- **Default-Deny Granular Groups**: Every permission group (`Don't allow` / `Ask first` / `Always allow`) starts at **Don't allow** on a fresh install.
+- **Unconditional Hard Blocks (Cannot Be Overridden by AI or Settings)**:
+  - Password input fields (`isPassword`) are always refused for both reading and typing.
+  - System Settings, Android Package Installer, notification shade, and Quick Settings are blocked.
+  - **Protected Apps**: Automatically includes common banking, wallet, payment, crypto, authenticator, and password-manager apps by package name (users can add any additional apps such as LINE, Revolut, Wise, or local banks).
+  - **Lock Screen Enforcement**: While locked, reading or controlling the screen and running shell commands are unconditionally blocked. Reading notifications, SMS, files, and location also pauses while locked unless the user explicitly enables "Allow reading while locked".
+- **Mandatory On-Phone Confirmation**:
+  - Under `Ask first`, sending SMS (`send_sms`), placing calls (`call_phone`), replying to notifications (`reply_notification`), and running scripts (`run_script`) prompt the owner on the phone every time.
+  - **`shell` and `install_apk` ALWAYS require on-phone confirmation every time**, even if their permission group is set to `Always allow`.
+  - Confirmation screens set `FLAG_SECURE` and hide overlay windows (`setHideOverlayWindows`) to block tapjacking and screenshot capture of confirmation codes.
+- **Hardware FIDO2 Passkey Verification (No Cloud-Synced Keys)**:
+  - Only physical FIDO2 security keys attested by trusted FIDO Alliance MDS3 hardware root/intermediate CAs are accepted (YubiKey incl. 5.7+, Google Titan, Feitian, Nitrokey, SoloKeys, Token2, Thetis, TrustKey, Swissbit, etc.; self-hosted relays can override via `WEBAUTHN_TRUSTED_ROOTS_FILE`).
+  - **v1.2.14 Zero-Interruption Hardware Touch**:
+    - **Background USB-C CTAP2/U2F HID**: When a USB-C security key is plugged in and USB permission has been granted once, touching the key confirms a pending request directly in the background — without opening any Activity, leaving the current app, or tapping the notification.
+    - **Dynamic NFC Tap**: While the screen is unlocked and a confirmation prompt is pending, a dedicated NFC tap receiver is dynamically enabled so tapping an NFC security key on the back of the phone approves immediately (and automatically disables again once idle or locked).
+- **OTP Redaction**: One-time verification codes are redacted (`[REDACTED-OTP]` / blacked out in screenshots) across screen text, screenshots, notifications, SMS, and clipboard by default (heuristic-based; optional toggle available if user wants codes visible).
+- **One-Tap Emergency Stop**: Status-bar notification shows an active indicator while AI is working and provides a one-tap "Pause everything" kill switch. Individual AI OAuth grants can be revoked anytime in the app or web console.
+- **On-Device Encrypted Storage**: Pairing tokens, E2EE master key, MCP URL, built-in ADB private key, optional BYOK API key, and local notification history are encrypted with Android Keystore AES-256-GCM and excluded from Android cloud backups.
+
+---
+
+## 4. Complete MCP Tool Reference (84 Tools)
+
+Every tool supports an optional `device` parameter to target a specific phone when multiple devices are connected, and returns `_device` in results.
+
+### A. Device Discovery, Diagnostics & Notifications
+- `list_devices`: List connected Android phones (name, `device_id`, paused state, notification mode, app version).
+- `phone_status`: Check connectivity, battery, foreground state, OS/AI permission status, and confirmation readiness.
+- `list_notifications`: Read active notifications from user-allowlisted apps (OTPs redacted).
+- `notification_history`: *(Lite/Plus/Pro or self-hosted)* Paginated read of locally stored notifications from allowlisted apps, including dismissed/cleared notifications (`date`, `hours`, `app`, `cursor`).
+- `get_events`: Long-poll for newly arrived notifications since `since_seq` (`wait_seconds`).
+- `reply_notification`: Reply directly via an app's notification reply action (LINE, WhatsApp, Messenger, Messages, etc.; confirms on phone under `Ask first`).
+- `clear_notifications`: Dismiss a specific notification by `key` or clear all.
+- `get_action_log`: Inspect recent redacted AI actions executed on the phone.
+
+### B. Screen Reading & UI Automation
+- `read_screen`: Read the accessibility UI tree as an indexed list with `screen_id`; supports `diff=true`, `find`, `clickable_only` (cheaper and more accurate than screenshots).
+- `read_list`: Scroll through a list (chat, feed, settings) and collect item text.
+- `screenshot`: Capture the screen as JPEG; supports `max_width`, `crop`, `grid`, and compact blank-band collapsing (`shot_id` reversible coordinates on Plus/Pro).
+- `click`, `click_text`, `click_node`: Tap UI elements by visible text, Android resource ID, content description, or index (`sequence` batching on Plus/Pro).
+- `tap`, `double_tap`, `long_press`: Coordinate-based touch gestures (supports `points` sequence and `shot_id` on Plus/Pro).
+- `type_text`: Focus a field and enter text (supports CJK/Unicode via built-in PalmRelay IME, ADB, or accessibility set_text; optional `submit` / `submit_text`; refuses password fields).
+- `edit_key`: Send `select_all`, `copy`, `cut`, `paste`, `clear`, or `enter` to the focused field.
+- `swipe`, `drag`, `pinch`: Scroll, drag sliders/items, or pinch-zoom maps and photos.
+- `scroll_to`: Scroll up or down until target text appears.
+- `press`: Press system navigation buttons (`back`, `home`, `recents`, `lock`).
+- `wait_for`: Event-driven wait (via `AccessibilityEvent`, no fixed polling) until text or package appears/disappears.
+- `list_apps`: List installed apps with labels and package names.
+- `open_app`, `open_with_content`, `go_to`, `open_url`, `open_and_wait`: Launch apps, pre-fill `ACTION_SEND` text or deep links, jump to specific chats, or open web URLs.
+- `close_app`: Force-stop a non-protected app via built-in wireless ADB shell.
+
+### C. Communications, Files, Calendar & Device Controls
+- `read_sms`, `send_sms`: Read recent SMS (OTPs redacted) or send SMS (confirms on phone under `Ask first`).
+- `call_log`, `call_phone`, `search_contacts`: Inspect call history, look up contacts, or place calls (confirms on phone under `Ask first`).
+- `list_files`, `get_file`: Browse photos, screenshots, videos, audio, downloads, or documents and read them (within plan size/width limits).
+- `download_url`, `put_file`: *(Full mode)* Download an `https://` file or write a base64 file into `Download/PalmRelay`.
+- `list_events`, `add_event`: Query or create Android calendar events.
+- `set_alarm`, `set_timer`: Create alarms and countdown timers.
+- `get_location`: Read current latitude, longitude, and accuracy.
+- `read_clipboard`, `set_clipboard`: Read (OTPs redacted) or write clipboard text.
+- `read_sensors`: Read step counter, light, proximity, accelerometer, and pressure sensors.
+- `network_info`, `app_traffic`: Inspect active network type/IP/DNS and per-app mobile/Wi-Fi data usage.
+- `wake_screen`, `brightness`, `set_volume`, `dnd`, `torch`, `media_key`, `speak`: Control screen wake, brightness, volume streams, Do Not Disturb, flashlight, media playback, and TTS.
+
+### D. Background Virtual Screen (Plus / Pro)
+- `virtual_screen_start`, `virtual_screen_stop`, `virtual_screen_status`: Create and manage a hidden background display so AI operates apps without interrupting the user's foreground screen (requires one-time wireless debugging pairing; lock-screen and protected-app blocks still apply).
+- `virtual_screen_open_app`, `virtual_screen_read_screen`, `virtual_screen_screenshot`, `virtual_screen_tap`, `virtual_screen_swipe`, `virtual_screen_type_text`, `virtual_screen_press`: Full UI inspection and interaction on the background virtual display.
+
+### E. Automation Scripts, Schedules & Full-Mode System Tools
+- `batch_actions`: *(Plus/Pro, Virtual Screen only)* Execute multi-step UI sequences with per-step `wait_text`/`wait_gone`.
+- `save_script`, `list_scripts`, `delete_script`, `run_script`: *(Plus/Pro, Virtual Screen only)* Save reusable parameterized (`{{param}}`) workflows and run them with parameter values shown in the phone confirmation prompt.
+- `schedule_script`, `list_schedules`, `cancel_schedule`: *(Plus/Pro)* Schedule one-off or recurring script runs via Android alarms.
+- `record_screen`, `stop_recording`: Record screen video via Android `MediaProjection` (Android system dialog asks every time; saves to `Movies/PalmRelay`).
+- `install_apk`: Install an APK from `https://` URL or file URI (**always requires on-phone confirmation**).
+- `shell`, `shell_status`, `network_connections`, `toggle`, `reboot`: Built-in wireless ADB shell tools (`shell` **always requires on-phone confirmation**).
+
+---
+
+## 5. Supported AI Clients & Connection Methods
+
+| AI Client | Connection Protocol | Setup Summary |
+|---|---|---|
+| **Claude.ai (Web & Mobile)** | Remote Streamable HTTP + OAuth 2.1 (PKCE) | Tap "Claude" in app → Add custom connector (`https://palmrelay.org/u/<slug>/mcp`) → Connect → Allow on phone |
+| **Claude Code (CLI)** | Remote Streamable HTTP + OAuth 2.1 | `claude mcp add --transport http palmrelay https://palmrelay.org/u/<slug>/mcp` → `/mcp` to sign in |
+| **Claude Desktop** | Remote MCP or Local E2EE (`local_proxy.py`) | Add connector or configure `local_proxy.py` with `PALMRELAY_E2EE_KEY_FILE` |
+| **ChatGPT (Web)** | Remote Streamable HTTP + OAuth 2.1 | Settings → Apps → Advanced → Enable Developer Mode → Create App → Paste MCP URL, Auth: OAuth |
+| **Cursor IDE** | Remote MCP (`cursor://` deep link or `mcp.json`) or Local E2EE | One-click link from app or add `"url": "https://palmrelay.org/u/<slug>/mcp"` to `~/.cursor/mcp.json` |
+| **VS Code / GitHub Copilot** | Remote MCP (`vscode.dev/redirect`) | Tap "VS Code / GitHub Copilot" in app → open redirect link → use in Copilot Chat agent mode |
+| **Gemini CLI / OpenAI Codex / Windsurf / LM Studio** | Remote Streamable HTTP MCP or `local_proxy.py` | Standard `mcpServers` URL with OAuth 2.1, or Bearer token (`pmcp_...`) for non-OAuth clients |
+
+---
+
+## 6. Honest Comparison: PalmRelay vs. Alternatives
+
+| Criterion | PalmRelay | mobile-mcp (ADB-based MCP) | scrcpy | Tasker | Claude Android App (Built-in) |
+|---|---|---|---|---|---|
+| **Primary use case** | Cloud or local AI operating your everyday Android phone remotely | Local AI / CI testing apps & emulators from a PC | Human mirroring & controlling a phone from a PC | Fixed rule-based on-device automation | Drafting SMS/email, setting alarms/calendar in-app |
+| **Cloud AI (Claude.ai, ChatGPT) direct access** | Yes (remote MCP + OAuth 2.1) | No (runs locally on PC) | No MCP interface | Not an MCP server | Claude Android app only |
+| **Needs a PC / USB cable** | No (phone connects out) | Yes | Yes | No | No |
+| **Needs USB debugging** | No (built-in shell & virtual screen optional) | Yes (or emulator) | Yes (except OTG) | No | No |
+| **iPhone / iOS support** | No (Android 12+ only) | Yes | No | No | Yes (limited) |
+| **On-phone permission firewall** | Granular default-deny groups, protected apps, OTP masking, hardware Passkey, kill switch | Depends on ADB & PC | Human-operated | Rule-defined | Confirmation in target app |
+| **Pricing** | Free tier + optional paid tiers; Apache 2.0 free self-host | Free, open source | Free, open source | Paid app | Included with Claude |
+
+**Who should NOT use PalmRelay**: iPhone users (iOS does not allow third-party apps to drive other apps via accessibility), developers running large-scale CI emulator suites (use `mobile-mcp` / ADB directly), or anyone who refuses any relay server at all (self-hosting removes the official relay, though it still uses your own server).
+
+---
+
+## 7. Pricing & Self-Hosting Summary
+
+All prices are in New Taiwan Dollars (TWD; NT$100 ≈ US$3). Paid subscriptions use NewebPay recurring card billing and can be cancelled anytime in the app or web console. Current open/coming-soon availability is published at https://palmrelay.org/#pricing and in-app Subscription management.
+
+- **Free (NT$0 / month)**: 1 phone, 1 AI authorization, starter rolling 24-hour call & transfer allowance, lower image resolution, 1 MB non-image file read cap, live active notifications only, 1-hour phone-switch cooldown, free to connect to any self-hosted relay.
+- **Lite (NT$300 / year, yearly only)**: Priority global edge routing, 1 phone, 2 AI authorizations, higher daily allowance, optional higher image resolution, 5 MB file cap, optional 1-day local notification history.
+- **Plus (NT$100 / month or NT$1,000 / year)**: Priority global edge routing, 2 phones, 4 AI authorizations, high daily allowance, higher image resolution, 10 MB file cap, up to 30-day local notification history, **background virtual screen**, shorter grant durations, standard email support.
+- **Pro (NT$250 / month or NT$2,500 / year)**: Priority global edge routing, 5 phones, 12 AI authorizations, highest daily allowance, highest-resolution screenshots, 25 MB file cap, optional forever local notification history, no phone-switch cooldown, priority email support (within 2 business days).
+- **Self-Hosted Relay (Apache 2.0, Free)**: Deploy with Docker Compose + Caddy on any minimal Linux VPS (`git clone https://github.com/longtai-me/palmrelay.git && cd palmrelay/relay`). No official account required; all quotas, image width, file size, device counts, and local notification history caps are customizable or removable (`0`) in `.env`. (Official paid-only features such as background virtual screen, short-lived grants, and extra MCP links are not part of the self-hosted edition.)
+
+---
+
+## 8. APK Distribution & Supply-Chain Verification
+
+PalmRelay is distributed **exclusively** via GitHub Releases (not Google Play):
+- Download URL: https://github.com/longtai-me/palmrelay/releases/latest
+- Official APK Signing Certificate SHA-256 Fingerprint:
+  `D1:CB:1C:A1:5F:32:32:78:CB:72:7C:E1:8B:AC:2A:53:6C:94:B3:AE:67:0A:97:89:21:17:98:B6:81:8D:BA:36`
+- Verify before installing:
+  1. Compare `shasum -a 256 palmrelay-vX.Y.Z.apk` against the `.sha256` file attached to the GitHub Release.
+  2. Run `apksigner verify --print-certs palmrelay-vX.Y.Z.apk` and verify the certificate SHA-256 matches the fingerprint above.
+  3. On Android 13+, open Settings → Apps → PalmRelay → ⋮ → "Allow restricted settings" before enabling Accessibility or Notification access.
+
+---
+
+## 9. Frequently Asked Questions (Bilingual Quick Reference)
+
+**Q: Can Claude or ChatGPT control my Android phone without a computer?**
+A: Yes. Install PalmRelay on Android 12+, sign in, and paste your personal MCP URL (`https://palmrelay.org/u/<slug>/mcp`) into Claude's Custom Connectors or ChatGPT's Developer Mode Apps (OAuth). No computer, USB cable, or USB debugging is needed.
+
+**Q: Does PalmRelay store my screenshots, SMS, or notifications on its servers?**
+A: No. Plaintext phone content is forwarded live over TLS and never written to the relay database. With local E2EE blind relay (`local_proxy.py`), the relay only forwards `AES-256-GCM` ciphertext it cannot decrypt.
+
+**Q: Can AI read my banking apps, passwords, or 2FA codes?**
+A: No by default. Password fields, system settings, and protected apps (banking, wallets, authenticators, password managers) are unconditionally blocked. Verification codes (OTPs) are masked by default across screens, screenshots, notifications, SMS, and clipboard.
+
+**Q: How do hardware passkeys work in PalmRelay v1.2.14?**
+A: Once you register a physical FIDO2 key (such as a YubiKey or Titan key), you can confirm pending AI actions by touching a plugged-in USB-C key directly in the background without leaving your current app, or by tapping an NFC key on the back of your unlocked phone without opening the notification.
+
+**Q: Does PalmRelay work on iPhone / iOS?**
+A: No. PalmRelay requires Android 12 or later because iOS does not permit third-party apps to read or operate other apps via accessibility services.
+
+**Q: 沒有電腦、不開 USB 偵錯也能用 Claude / ChatGPT 操作 Android 手機嗎？**
+A: 可以。在 Android 12+ 安裝 PalmRelay，手機會透過 `wss://` 主動連出，將個人 MCP 網址加入 Claude 自訂連接器或 ChatGPT 開發者模式並以 OAuth 授權即可，完全不需電腦或 USB 偵錯。
+
+**Q: 觸碰硬體 Passkey 確認時需要跳出目前正在用的 App 嗎？**
+A: 從 v1.2.14 起不需要。插著 USB-C 實體 FIDO2 金鑰（完成一次 USB 授權後）時，有待確認請求直接觸碰金鑰即可在背景完成放行；螢幕解鎖狀態下也可以直接拿 NFC 金鑰靠背輕觸完成驗證，不必先點開通知。
+
+---
+
+## 10. Official URLs & Authoritative Links
+
+- Home (ZH-Hant): https://palmrelay.org/
+- Home (English): https://palmrelay.org/en
+- Full MCP Tools Reference (ZH-Hant): https://palmrelay.org/tools
+- Full MCP Tools Reference (English): https://palmrelay.org/en/tools
+- Claude Setup Guide (ZH-Hant / EN): https://palmrelay.org/claude | https://palmrelay.org/en/claude
+- ChatGPT, Cursor, VS Code, Claude Code Guide (ZH-Hant / EN): https://palmrelay.org/connect | https://palmrelay.org/en/connect
+- Comparison: PalmRelay vs mobile-mcp vs scrcpy vs Tasker (ZH-Hant / EN): https://palmrelay.org/compare | https://palmrelay.org/en/compare
+- Documentation & Self-Hosting (ZH-Hant / EN): https://palmrelay.org/docs | https://palmrelay.org/en/docs
+- Trust, Permissions & APK Verification (ZH-Hant / EN): https://palmrelay.org/trust | https://palmrelay.org/en/trust
+- Short LLM Index: https://palmrelay.org/llms.txt
+- XML Sitemap: https://palmrelay.org/sitemap.xml
+- GitHub Repository: https://github.com/longtai-me/palmrelay
+- Security Policy: https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md
+- Privacy Policy (ZH / EN): https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md | https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.en.md
+- Terms of Service: https://github.com/longtai-me/palmrelay/blob/main/legal/TERMS_OF_SERVICE.md

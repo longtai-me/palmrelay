@@ -14,6 +14,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PalmRelay">
   <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_TW">
   <meta property="og:url" content="https://palmrelay.org/en/trust">
   <meta property="og:title" content="Trust and privacy: PalmRelay pricing, permission use, data flow and APK verification | PalmRelay">
   <meta property="og:description" content="PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.">
@@ -22,8 +23,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Trust and privacy: PalmRelay pricing, permissions &amp; APK verification | PalmRelay">
+  <meta name="twitter:description" content="What each Android permission does, where data flows, zero plaintext relay storage, and how to verify PalmRelay APK signatures.">
+  <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
+  <meta name="twitter:image:alt" content="PalmRelay: let AI use your Android phone through MCP">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay trust and privacy","description":"PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.","inLanguage":"en","url":"https://palmrelay.org/en/trust","dateModified":"2026-12-24","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/en"},{"@type":"ListItem","position":2,"name":"Trust & privacy","item":"https://palmrelay.org/en/trust"}]},{"@type":"WebPage","name":"PalmRelay trust and privacy","description":"PalmRelay's public trust information: plans and prices, what each Android permission is used for, where data goes and how long it is kept, how to verify the APK signature, changelog and contact.","inLanguage":"en","url":"https://palmrelay.org/en/trust","datePublished":"2026-12-24","dateModified":"2026-12-26","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay","https://glama.ai/mcp/connectors/org.palmrelay/palmrelay","https://mcpservers.org/servers/longtai-me/palmrelay"]}}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -51,7 +57,7 @@
           <li><a href="/en#pricing">Pricing</a></li>
           <li><a href="/en/docs">Docs</a></li>
           <li><a href="/console">Console</a></li>
-          <li><a href="/trust?lang=zh" hreflang="zh-Hant" lang="zh-Hant">中文</a></li>
+          <li><a href="/trust?lang=zh" hreflang="zh-Hant" lang="zh-Hant" rel="nofollow">中文</a></li>
           <li><a href="/en#install" class="nav-cta">Get the app</a></li>
         </ul>
       </nav>
@@ -114,6 +120,7 @@
               <tr><th scope="row">Display over other apps</th><td>Optional: used only if you enable “Auto-popup confirmation” so the background relay service can open the confirmation screen directly (otherwise shown as a notification).</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">Built-in keyboard (PalmRelay IME)</th><td>Optional: commits AI-requested text (including CJK/Unicode) into focused non-password fields; never logs your typing and refuses password fields and protected apps.</td><td>You turn it on in Settings</td></tr>
               <tr><th scope="row">Digital assistant shortcut (VoiceInteraction)</th><td>Optional: if you set PalmRelay as your default digital assistant, lets long-press power/gesture open the “Direct AI” panel; no background audio listening.</td><td>You turn it on in Settings</td></tr>
+              <tr><th scope="row">NFC &amp; USB Host (optional)</th><td>Used only for physical FIDO2 hardware passkey approvals: plugged-in USB-C keys approve directly in the background, and NFC tap handling is dynamically enabled only while unlocked with a pending prompt (disabled otherwise).</td><td>One-time USB dialog / dynamic</td></tr>
               <tr><th scope="row">Hide overlay windows</th><td>Keeps other apps from drawing over confirmation screens (anti-tapjacking).</td><td>Automatic</td></tr>
               <tr><th scope="row">Network, foreground service, start at boot, wake lock, battery-optimization exemption, notifications</th><td>Keeping the connection to the relay alive, and showing the “AI is working” indicator and the Pause everything button.</td><td>Automatic / permission dialog</td></tr>
             </tbody>
@@ -174,6 +181,7 @@
       <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
       <ul class="footer-links">
         <li><a href="/en/docs">Docs</a></li>
+        <li><a href="/en/tools">MCP tools</a></li>
         <li><a href="/console">Console</a></li>
         <li><a href="/en/claude">Claude guide</a></li>
         <li><a href="/en/connect">Other AI clients</a></li>
