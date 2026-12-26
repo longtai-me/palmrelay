@@ -1767,10 +1767,18 @@ class MultiUserAuth:
         add_ts = self.consume_rate_limit(add_key, limit=20, window=300.0)
         self._require_current_password(user_id, password)
         with self._lock:
+            pk_cnt = int(self._conn.execute(
+                "SELECT COUNT(*) AS c FROM passkeys WHERE user_id = ?", (user_id,)
+            ).fetchone()["c"])
             u_totp = self._conn.execute(
                 "SELECT totp_enabled, totp_secret_enc, last_totp_step FROM users WHERE id = ?", (user_id,)
             ).fetchone()
-            if u_totp is not None and int(u_totp["totp_enabled"]):
+            totp_on = u_totp is not None and int(u_totp["totp_enabled"]) != 0
+            if pk_cnt > 0 and not totp_on:
+                raise PermissionError(
+                    "totp_required: 帳號已綁定硬體 Passkey，新增額外硬體金鑰須先啟用 TOTP，並以密碼＋TOTP 驗證"
+                )
+            if totp_on:
                 secret = self._dec_totp(u_totp["totp_secret_enc"], user_id)
                 step = verify_totp_code(secret, totp_code, last_used_step=int(u_totp["last_totp_step"]))
                 if step is None:
@@ -1779,8 +1787,8 @@ class MultiUserAuth:
                     "UPDATE users SET last_totp_step = ?, updated_at = ? WHERE id = ?",
                     (step, int(time.time()), user_id),
                 )
-        # Current password (+ TOTP if enabled) is sufficient to register an additional hardware key so users
-        # with multiple USB keys do not have to repeatedly unplug/replug keys.
+        # BE-01: Adding an additional hardware key requires BOTH current password AND TOTP (never password-only
+        # once a Passkey is bound), while avoiding repeated USB key unplug/replug.
         _ = step_up_assertion
         self.refund_rate_limit(add_key, add_ts)
         verified = self.webauthn.verify_hardware_registration(user_id, credential)

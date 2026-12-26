@@ -237,9 +237,15 @@ async def check_run3_l6_async_client_approval(failures: list[str]):
     old = os.environ.get("INTERNAL_PROXY_SECRET")
     os.environ["INTERNAL_PROXY_SECRET"] = secret
 
-    def signed(payload: dict) -> list[tuple[str, str]]:
+    def signed(payload: dict, *, method: str = "POST", path: str = "/internal/approve-client",
+               body: bytes = b"{}", bind: bool = True) -> list[tuple[str, str]]:
+        p = dict(payload)
+        if bind:
+            p["_m"] = method.upper()
+            p["_p"] = path
+            p["_bh"] = hashlib.sha256(body).hexdigest()
         ts = str(int(time.time()))
-        b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+        b64 = base64.urlsafe_b64encode(json.dumps(p).encode()).decode().rstrip("=")
         sig = hmac.new(secret.encode(), f"{ts}.{b64}".encode(), hashlib.sha256).hexdigest()
         return [("x-pr-proxy-ts", ts), ("x-pr-proxy-payload", b64), ("x-pr-proxy-sig", sig),
                 ("content-type", "application/json")]
@@ -256,6 +262,15 @@ async def check_run3_l6_async_client_approval(failures: list[str]):
                                             headers=signed({**base, "kind": "approval_result"}))
                 if st != 403:
                     failures.append(f"L6a: wrong-kind signature accepted (status={st})")
+                # BE-05: Unbound legacy v1 signature or tampered body MUST be rejected (403)
+                st_ub, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
+                                               headers=signed({**base, "callback_url": f"https://{TEST_CONFIG['PUBLIC_HOST']}/internal/oauth/approval-result"}, bind=False))
+                if st_ub != 403:
+                    failures.append(f"L6d: unbound v1 proxy signature accepted (status={st_ub})")
+                st_tb, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b'{"tampered":true}',
+                                               headers=signed({**base, "callback_url": f"https://{TEST_CONFIG['PUBLIC_HOST']}/internal/oauth/approval-result"}, body=b"{}"))
+                if st_tb != 403:
+                    failures.append(f"L6e: tampered request body accepted under proxy HMAC (status={st_tb})")
                 st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
                                             headers=signed({**base, "callback_url": "http://evil.example/cb"}))
                 if st != 400:

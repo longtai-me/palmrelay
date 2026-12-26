@@ -879,17 +879,44 @@ async def test_live_e2e_multi_tenant_mcp_and_passkey_oauth():
             }).json()
             verifier = base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode()
             challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-            auth_page = httpx.get(
+            auth_params = {
+                "response_type": "code",
+                "client_id": reg_cli["client_id"],
+                "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "state": "st_pk",
+            }
+            # BE-04: GET /authorize must be read-only (renders confirmation form, does not create pending req)
+            auth_get = httpx.get(
                 f"{base}/authorize",
-                params={
-                    "response_type": "code",
-                    "client_id": reg_cli["client_id"],
-                    "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
-                    "code_challenge": challenge,
-                    "code_challenge_method": "S256",
-                    "state": "st_pk",
-                },
+                params=auth_params,
                 headers={"Cookie": cookie_a},
+            )
+            assert auth_get.status_code == 200 and "CFG=" not in auth_get.text and 'name="csrf"' in auth_get.text, (
+                auth_get.status_code, auth_get.text[:400]
+            )
+            csrf_val = auth_get.text.split('name="csrf" value="', 1)[1].split('"', 1)[0]
+            # Cross-site POST /authorize or bad CSRF must be rejected (403)
+            bad_post = httpx.post(
+                f"{base}/authorize",
+                params=auth_params,
+                data={"csrf": "wrong-csrf"},
+                headers={"Cookie": cookie_a, "Origin": origin},
+            )
+            assert bad_post.status_code == 403, (bad_post.status_code, bad_post.text[:200])
+            xsite_post = httpx.post(
+                f"{base}/authorize",
+                params=auth_params,
+                data={"csrf": csrf_val},
+                headers={"Cookie": cookie_a, "Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
+            )
+            assert xsite_post.status_code == 403, (xsite_post.status_code, xsite_post.text[:200])
+            auth_page = httpx.post(
+                f"{base}/authorize",
+                params=auth_params,
+                data={"csrf": csrf_val},
+                headers={"Cookie": cookie_a, "Origin": origin, "Sec-Fetch-Site": "same-origin"},
             )
             assert auth_page.status_code == 200 and "CFG=" in auth_page.text, (auth_page.status_code, auth_page.text[:400])
             cfg_raw = auth_page.text.split("const CFG=", 1)[1].split("};", 1)[0] + "}"

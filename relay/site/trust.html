@@ -115,6 +115,9 @@
               <tr><th scope="row">安裝與更新 App</th><td>AI 安裝 APK（「系統」群組，預設不允許），以及 App 內建檢查更新時安裝新版 APK（含使用者主動啟用自動更新時透過 <code>UPDATE_PACKAGES_WITHOUT_USER_ACTION</code> 減少重複系統確認）。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">寫入安全設定</th><td>內建 Shell 用來開關無線偵錯。只有在你親自完成無線偵錯配對後，才會透過該 Shell 取得。</td><td>你手動配對後自動取得</td></tr>
               <tr><th scope="row">Wi-Fi 狀態與多播（Multicast）</th><td>內建無線偵錯配對與連線時透過本機 mDNS 尋找手機自身的 ADB 連接埠。</td><td>自動</td></tr>
+              <tr><th scope="row">顯示在其他應用程式上層</th><td>選用功能：僅在你開啟「自動彈出確認畫面」時，讓背景中繼服務直接彈出確認視窗（未開啟則改由通知列提示）。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">內建輸入法（PalmRelay 鍵盤）</th><td>選用功能：在 AI 呼叫文字輸入工具時直接寫入中／日／韓文至聚焦的非密碼欄位；絕不記錄日常鍵盤輸入，並拒絕密碼欄與受保護 App。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">數位助理捷徑（VoiceInteraction）</th><td>選用功能：若你將 PalmRelay 設為預設數位助理，可透過長按電源／手勢喚起「直連 AI」面板；不進行背景語音監聽。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">隱藏覆蓋視窗</th><td>確認畫面不讓其他 App 疊在上面，防止誘騙點擊。</td><td>自動</td></tr>
               <tr><th scope="row">網路、前景服務、開機啟動、喚醒鎖、電池最佳化豁免、通知</th><td>保持與中繼的連線，在狀態列顯示 AI 正在操作與「暫停所有動作」按鈕。</td><td>自動／Android 權限視窗</td></tr>
             </tbody>
@@ -129,12 +132,13 @@
           <table>
             <thead><tr><th scope="col">資料</th><th scope="col">存在哪裡</th><th scope="col">保存期間</th></tr></thead>
             <tbody>
-              <tr><th scope="row">截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位、剪貼簿</th><td>不儲存。標準遠端 MCP 模式下經 TLS 即時轉發給你授權的 AI（中繼於轉發時會過濾驗證碼與控制標記，不留存副本）；啟用本機 E2EE 盲中繼後中繼只看得到密文。</td><td>不保存</td></tr>
+              <tr><th scope="row">截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位、剪貼簿</th><td>不儲存明文。標準遠端 MCP 模式下經 TLS 即時轉發給你授權的 AI（中繼僅於記憶體暫存少量事件並過濾驗證碼與控制標記，不寫入資料庫）；啟用本機 E2EE 盲中繼後中繼只看得到無法解密的密文（為支援短暫斷線補收，Durable Object 會暫存最多 60 筆／512 KB 加密事件密文信封，於暫停、停用或刪帳號時清除）。</td><td>明文不保存；E2EE 密文信封僅短暫緩衝</td></tr>
               <tr><th scope="row">帳號（Email、密碼雜湊、選用的 TOTP 與 Passkey）</th><td>官方中繼資料庫。密碼以 Argon2id（m=19456 KiB、t=2、p=1）加鹽雜湊，自架的開源中繼用 scrypt；權杖只存 SHA-256 雜湊。硬體 Passkey 預設信任精選 FIDO Alliance MDS3 主流硬體金鑰根／中繼憑證（含 YubiKey 5.7+、Google Titan、Feitian、Nitrokey 等；自架中繼亦可自訂清單）。</td><td>直到你刪除帳號（刪除後得保留不可逆之 Email 單向雜湊以防重複領取贈送／濫用）</td></tr>
               <tr><th scope="row">每日工具呼叫次數、傳輸量與維運遙測</th><td>官方中繼與監控堆疊，用來計算 24 小時滾動額度與容量監測。</td><td>每個 24 小時視窗結束後清除個人用量；不含帳號與個人內容之聚合統計與節點健康指標最長保留 90 天</td></tr>
               <tr><th scope="row">安全稽核紀錄（登入、授權變更）</th><td>官方中繼資料庫。</td><td>最長 180 天，刪除帳號時立即刪除</td></tr>
               <tr><th scope="row">加密備份與資料庫還原點</th><td>每週一次以僅營運者持有私鑰的 <code>age</code> 公開金鑰加密後，存放於官方主機（Google Cloud）與營運者之 Google 雲端硬碟；資料庫服務商另保留系統還原點。</td><td>加密備份於刪除帳號後最長 60 天；資料庫系統還原點最長 30 天</td></tr>
-              <tr><th scope="row">本機憑證、偏好設定、白名單、工具呼叫日誌與通知紀錄</th><td>只在你的手機上（排除於系統雲端備份之外）；配對權杖、E2EE 主金鑰、MCP 網址與內建 ADB 私鑰以 Android Keystore 加密保護，其餘偏好設定、白名單、日誌與本機通知紀錄存於 App 私有儲存區。</td><td>由你決定</td></tr>
+              <tr><th scope="row">本機憑證、偏好設定、白名單、工具呼叫日誌與通知紀錄</th><td>只在你的手機上（排除於系統雲端備份之外）；配對權杖、E2EE 主金鑰、MCP 網址、內建 ADB 私鑰、選用「直連 AI（BYOK）」API 金鑰與本機通知紀錄皆以 Android Keystore 加密保護，其餘偏好設定、白名單與日誌存於 App 私有儲存區。</td><td>由你決定</td></tr>
+              <tr><th scope="row">直連 AI（BYOK）對話內容</th><td>選用功能：由手機直接傳送至你指定的第三方 LLM API 端點，不經過 PalmRelay 官方中繼。</td><td>依你所選第三方 LLM 服務之隱私政策</td></tr>
               <tr><th scope="row">信用卡資料</th><td>由藍新金流直接處理，PalmRelay 不會取得。</td><td>不保存</td></tr>
             </tbody>
           </table>

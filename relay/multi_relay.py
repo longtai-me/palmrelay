@@ -26,7 +26,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from mailer import clean_header
 from mcp_defenses import (
     DIRECTORY_EXCLUDED_TOOLS,
-    is_high_risk_tool_call,
+    count_high_risk_steps,
     TOOL_ANNOTATIONS,
     UI_MUTATING_TOOLS,
     enforce_argument_firewall,
@@ -341,7 +341,18 @@ class MultiRelayServer:
         finally:
             self._ctx_user.reset(ctx_tok)
         secret = os.environ.get("INTERNAL_PROXY_SECRET", "").strip()
-        payload = {"kind": "approval_result", "user_id": uid, "req_id": req_id, "status": status, "ttl_days": ttl_days}
+        cb_body = b"{}"
+        cb_path = urlsplit(callback_url).path or "/internal/oauth/approval-result"
+        payload = {
+            "kind": "approval_result",
+            "user_id": uid,
+            "req_id": req_id,
+            "status": status,
+            "ttl_days": ttl_days,
+            "_m": "POST",
+            "_p": cb_path,
+            "_bh": hashlib.sha256(cb_body).hexdigest(),
+        }
         for attempt in range(3):
             ts = str(int(time.time()))
             payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("ascii").rstrip("=")
@@ -350,7 +361,7 @@ class MultiRelayServer:
                        "content-type": "application/json"}
             try:
                 async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
-                    resp = await client.post(callback_url, headers=headers, content=b"{}")
+                    resp = await client.post(callback_url, headers=headers, content=cb_body)
                 if 200 <= resp.status_code < 300:
                     return
             except Exception:
@@ -358,7 +369,15 @@ class MultiRelayServer:
             await asyncio.sleep(1 + attempt)
         logging.getLogger("palmrelay").warning("approval-result callback failed for %s", req_id)
 
-    def _verify_internal_proxy(self, headers_map: dict[str, str], expected_kind: str | None = None) -> dict | None:
+    def _verify_internal_proxy(
+        self,
+        headers_map: dict[str, str],
+        expected_kind: str | None = None,
+        *,
+        method: str | None = None,
+        path: str | None = None,
+        body: bytes | None = None,
+    ) -> dict | None:
         secret = os.environ.get("INTERNAL_PROXY_SECRET", "").strip()
         if len(secret) < 32:
             return None
@@ -381,13 +400,37 @@ class MultiRelayServer:
             return None
         if expected_kind is not None and obj.get("kind") != expected_kind:
             return None
+        if method is not None or path is not None or body is not None:
+            has_bind = ("_m" in obj) or ("_p" in obj) or ("_bh" in obj)
+            strict = os.environ.get("INTERNAL_PROXY_ALLOW_LEGACY_V1", "").strip() != "1"
+            if has_bind or strict:
+                if not isinstance(obj.get("_m"), str) or not isinstance(obj.get("_p"), str) or not isinstance(obj.get("_bh"), str):
+                    return None
+                if method is not None and obj["_m"] != method.upper():
+                    return None
+                if path is not None and obj["_p"] != (path.split("?", 1)[0] or "/"):
+                    return None
+                if body is not None:
+                    exp_bh = hashlib.sha256(body).hexdigest()
+                    if not hmac.compare_digest(obj["_bh"].lower(), exp_bh):
+                        return None
         return obj
 
     def _scope_headers_map(self, scope) -> dict[str, str]:
         return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in (scope.get("headers") or [])}
 
     async def phone_ws(self, ws: WebSocket) -> None:
-        proxied = self._verify_internal_proxy({k.lower(): v for k, v in ws.headers.items()}, expected_kind="phone")
+        ws_path = getattr(getattr(ws, "url", None), "path", None)
+        if not ws_path:
+            ws_scope = getattr(ws, "scope", None)
+            ws_path = ws_scope.get("path", "") if isinstance(ws_scope, dict) else ""
+        proxied = self._verify_internal_proxy(
+            {k.lower(): v for k, v in ws.headers.items()},
+            expected_kind="phone",
+            method="GET",
+            path=str(ws_path or ""),
+            body=b"",
+        )
         if proxied is not None:
             uid = str(proxied.get("user_id") or "")
             dev_id = str(proxied.get("device_id") or "")
@@ -561,8 +604,10 @@ class MultiRelayServer:
                         continue
                     ev_hits.append(now_ev)
                     raw_ev = msg.get("data")
-                    ev_data = sanitize_untrusted_data(
-                        raw_ev, scrub_otp=not (isinstance(raw_ev, dict) and raw_ev.get("_otp_visible") is True))
+                    otp_vis = isinstance(raw_ev, dict) and raw_ev.get("_otp_visible") is True
+                    if isinstance(raw_ev, dict) and "_otp_visible" in raw_ev:
+                        raw_ev = {k: v for k, v in raw_ev.items() if k != "_otp_visible"}
+                    ev_data = sanitize_untrusted_data(raw_ev, scrub_otp=not otp_vis)
                     if len(json.dumps(ev_data, ensure_ascii=False)) > 65536:
                         continue
                     rt.event_seq += 1
@@ -598,6 +643,9 @@ class MultiRelayServer:
                         conn._chunks = chunks_map
                     buf = chunks_map.get(rid)
                     if buf is None:
+                        if len(chunks_map) >= 2:
+                            fut.set_exception(RuntimeError("同時分段回應過多，請稍後再試"))
+                            continue
                         buf = {"total": total, "parts": [None] * total, "received": 0, "chars": 0}
                         chunks_map[rid] = buf
                     if buf["total"] != total or buf["parts"][seq] is not None:
@@ -660,7 +708,17 @@ class MultiRelayServer:
         AES-256-GCM envelopes (`e2ee_req`, `e2ee_res`, `e2ee_event`) without inspecting or
         possessing the decryption key.
         """
-        proxied = self._verify_internal_proxy({k.lower(): v for k, v in ws.headers.items()}, expected_kind="e2ee")
+        ws_path = getattr(getattr(ws, "url", None), "path", None)
+        if not ws_path:
+            ws_scope = getattr(ws, "scope", None)
+            ws_path = ws_scope.get("path", "") if isinstance(ws_scope, dict) else ""
+        proxied = self._verify_internal_proxy(
+            {k.lower(): v for k, v in ws.headers.items()},
+            expected_kind="e2ee",
+            method="GET",
+            path=str(ws_path or ""),
+            body=b"",
+        )
         expires_at = 0
         if proxied is not None:
             uid = str(proxied.get("user_id") or "")
@@ -989,12 +1047,14 @@ class MultiRelayServer:
         if tool != "approve_client":
             self._charge_daily_call(rt)
 
-        if is_high_risk_tool_call(tool, args):
+        high_risk_cost = count_high_risk_steps(tool, args)
+        if high_risk_cost > 0:
             while rt.risky_calls and now - rt.risky_calls[0] > 60.0:
                 rt.risky_calls.popleft()
-            if len(rt.risky_calls) >= 10:
+            if len(rt.risky_calls) + high_risk_cost > 10:
                 raise RuntimeError("Too many high-risk tool calls: the limit is 10 per minute. Try again shortly. / 高風險工具呼叫頻率超過每分鐘上限（10 次）")
-            rt.risky_calls.append(now)
+            for _ in range(high_risk_cost):
+                rt.risky_calls.append(now)
 
         args = dict(args)
         apply_image_cap(tool, args)
@@ -1039,7 +1099,7 @@ class MultiRelayServer:
                 chunks_map.pop(rid, None)
         if not msg.get("ok"):
             raw_err = str(msg.get("error") or "error")
-            safe_err = sanitize_untrusted_data(raw_err, scrub_otp=False)
+            safe_err = sanitize_untrusted_data(raw_err, scrub_otp=True)
             raise RuntimeError((safe_err if isinstance(safe_err, str) else str(safe_err))[:1000])
         if tool in UI_MUTATING_TOOLS:
             conn.ui_action_seq += 1
@@ -2898,9 +2958,11 @@ class MultiRelayServer:
         await self._json(send, 201, out, scope)
 
     async def _handle_oauth_authorize(self, scope, receive, send) -> None:
-        if scope["method"] != "GET":
-            return await self._page(send, 405, "不支援的請求", "<p>Use GET.</p>")
-        q = _single_params(scope.get("query_string", b"").decode("latin-1"))
+        method = scope["method"].upper()
+        if method not in ("GET", "POST"):
+            return await self._page(send, 405, "不支援的請求", "<p>Use GET or POST.</p>")
+        qs_raw = scope.get("query_string", b"").decode("latin-1")
+        q = _single_params(qs_raw)
         if q is None:
             return await self._page(send, 400, "登入請求無效", "<p>查詢參數不可重複。</p>")
         client = self.parse_client(q.get("client_id", ""))
@@ -2964,6 +3026,53 @@ class MultiRelayServer:
 
         self._sweep_oauth()
         uid = web_user["id"]
+        acct = self.auth.account_summary(uid)
+        if acct["ai_count"] >= acct["max_ai_grants"]:
+            return await self._page(
+                send, 403, "已達 AI 綁定數量上限",
+                f"<p>這台中繼最多可綁定 <b>{acct['max_ai_grants']}</b> 個 AI（已綁定 {acct['ai_count']} 個）。</p>"
+                "<p class='muted'>請先在帳號頁撤銷不用的 AI；上限可由管理者在 .env 的 FREE_MAX_AI_GRANTS 調整。</p>",
+            )
+        label = redirect_label(redirect)
+
+        # BE-04: Keep GET /authorize strictly read-only so cross-site navigations/iframes/prefetches cannot
+        # consume OAuth rate limits, mutate _oauth_reqs, or push Mode B confirmation prompts to the phone.
+        if method == "GET":
+            action_url = f"/authorize?{qs_raw}" if qs_raw else "/authorize"
+            body = (
+                f"<p>帳號：<b>{html.escape(acct['email'])}</b></p>"
+                f"<p><b>{html.escape(client['name'])}</b> 請求連接你的 PalmRelay（完成後將回到 <b>{html.escape(label)}</b>）。</p>"
+                "<p class='muted'>請確認這是你剛才親自發起的連線，再點擊下方按鈕傳送確認到你的手機或硬體金鑰：</p>"
+                f'<form method="post" action="{html.escape(action_url)}">'
+                f'<input type="hidden" name="csrf" value="{html.escape(web_user["csrf"])}">'
+                '<div class="actions"><button type="submit">繼續授權</button></div></form>'
+            )
+            return await self._page(
+                send, 200, "確認授權請求", body, extra=[(b"referrer-policy", b"same-origin")],
+            )
+
+        # POST /authorize: verify same-origin & CSRF token before creating _oauth_reqs or notifying phone.
+        origin_hdr = self._header(scope, b"origin")
+        fetch_site = (self._header(scope, b"sec-fetch-site") or "").lower()
+        origin_allowed = (
+            (not origin_hdr)
+            or (origin_hdr == self.base_url)
+            or (origin_hdr == "null" and fetch_site == "same-origin")
+        )
+        if (not origin_allowed) or fetch_site == "cross-site":
+            return await self._page(
+                send, 403, "跨站授權請求已被拒絕", "<p>請從 PalmRelay 授權頁面重新點擊「繼續授權」。</p>",
+            )
+        raw_post = await self._read_raw(receive, limit=4096)
+        if raw_post is None:
+            return await self._page(send, 400, "登入請求無效", "<p>表單內容無效或過長。</p>")
+        form = _single_params(raw_post.decode("utf-8", errors="replace"))
+        csrf_tok = (form or {}).get("csrf", "")
+        if not csrf_tok or not hmac.compare_digest(csrf_tok, web_user["csrf"]):
+            return await self._page(
+                send, 403, "跨站授權請求已被拒絕", "<p>安全權杖驗證失敗，請重新開啟授權頁再試。</p>",
+            )
+
         if any(r["user_id"] == uid and r["outcome"] is None for r in self._oauth_reqs.values()):
             return await self._page(
                 send, 429, "目前已有另一個登入請求在等待",
@@ -2973,17 +3082,9 @@ class MultiRelayServer:
             return await self._page(send, 429, "登入請求太頻繁", "<p>十分鐘內的授權請求次數已達上限，請稍後再試。</p>")
         while len(self._oauth_reqs) >= 512:
             self._oauth_reqs.pop(next(iter(self._oauth_reqs)), None)
-        acct = self.auth.account_summary(uid)
-        if acct["ai_count"] >= acct["max_ai_grants"]:
-            return await self._page(
-                send, 403, "已達 AI 綁定數量上限",
-                f"<p>這台中繼最多可綁定 <b>{acct['max_ai_grants']}</b> 個 AI（已綁定 {acct['ai_count']} 個）。</p>"
-                "<p class='muted'>請先在帳號頁撤銷不用的 AI；上限可由管理者在 .env 的 FREE_MAX_AI_GRANTS 調整。</p>",
-            )
         rid = secrets.token_urlsafe(24)
         grant_id = secrets.token_hex(8)
         code4 = f"{secrets.randbelow(10000):04d}"
-        label = redirect_label(redirect)
 
         req_entry = {
             "user_id": uid,
@@ -3253,7 +3354,8 @@ class MultiRelayServer:
         path, method = scope["path"], scope["method"]
         hmap = self._scope_headers_map(scope)
         if path == "/internal/kick" and method == "POST":
-            p = self._verify_internal_proxy(hmap, expected_kind="kick")
+            raw_b = await self._read_raw(receive, limit=32768)
+            p = self._verify_internal_proxy(hmap, expected_kind="kick", method=method, path=path, body=raw_b or b"") if raw_b is not None else None
             if p is None:
                 return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
             uid = str(p.get("user_id") or "")
@@ -3263,7 +3365,8 @@ class MultiRelayServer:
             return await self._json(send, 200, {"ok": True}, scope)
 
         if path == "/internal/rename" and method == "POST":
-            p = self._verify_internal_proxy(hmap, expected_kind="rename")
+            raw_b = await self._read_raw(receive, limit=32768)
+            p = self._verify_internal_proxy(hmap, expected_kind="rename", method=method, path=path, body=raw_b or b"") if raw_b is not None else None
             if p is None:
                 return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
             uid = str(p.get("user_id") or "")
@@ -3276,7 +3379,7 @@ class MultiRelayServer:
             return await self._json(send, 200, {"ok": True}, scope)
 
         if path == "/internal/online" and method == "GET":
-            p = self._verify_internal_proxy(hmap, expected_kind="online")
+            p = self._verify_internal_proxy(hmap, expected_kind="online", method=method, path=path, body=b"")
             if p is None:
                 return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
             uid = str(p.get("user_id") or "")
@@ -3285,7 +3388,8 @@ class MultiRelayServer:
             return await self._json(send, 200, {"online": bool(devs), "devices": devs}, scope)
 
         if path == "/internal/approve-client" and method == "POST":
-            p = self._verify_internal_proxy(hmap, expected_kind="approve_client")
+            raw_b = await self._read_raw(receive, limit=32768)
+            p = self._verify_internal_proxy(hmap, expected_kind="approve_client", method=method, path=path, body=raw_b or b"") if raw_b is not None else None
             if p is None:
                 return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
             uid = str(p.get("user_id") or "")
@@ -3326,7 +3430,40 @@ class MultiRelayServer:
         if not self._rate_ok(scope, "mcp_http", limit=180, window=60.0):
             return await self._json(send, 429, {"error": "too_many_requests"}, scope, [(b"retry-after", b"60")])
 
-        proxied = self._verify_internal_proxy(self._scope_headers_map(scope), expected_kind="mcp")
+        hdr_map = self._scope_headers_map(scope)
+        replayed_body: bytes | None = None
+        if hdr_map.get("x-pr-proxy-sig"):
+            # R2-H2: Read full bounded body before verifying method + path + SHA-256 body hash on proxied /mcp calls.
+            if scope.get("type") == "http":
+                clen_raw = self._header(scope, b"content-length")
+                if clen_raw.isdigit() and int(clen_raw) > 28_000_000:
+                    return await self._json(send, 413, {"error": "payload_too_large"}, scope)
+                chunks: list[bytes] = []
+                total_len = 0
+                while True:
+                    msg = await receive()
+                    if msg.get("type") != "http.request":
+                        break
+                    chunk = msg.get("body", b"")
+                    total_len += len(chunk)
+                    if total_len > 28_000_000:
+                        return await self._json(send, 413, {"error": "payload_too_large"}, scope)
+                    if chunk:
+                        chunks.append(chunk)
+                    if not msg.get("more_body", False):
+                        break
+                replayed_body = b"".join(chunks)
+            proxied = self._verify_internal_proxy(
+                hdr_map,
+                expected_kind="mcp",
+                method=str(scope.get("method") or "POST"),
+                path=str(scope.get("path") or "/mcp"),
+                body=replayed_body if replayed_body is not None else b"",
+            )
+            if proxied is None:
+                return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
+        else:
+            proxied = None
         if proxied is not None:
             resolved = {
                 "user_id": str(proxied.get("user_id") or ""),
@@ -3336,6 +3473,8 @@ class MultiRelayServer:
             }
             if not resolved["user_id"]:
                 return await self._json(send, 403, {"error": "invalid_proxy_payload"}, scope)
+            if expected_slug is not None and resolved["mcp_slug"] and not hmac.compare_digest(resolved["mcp_slug"], expected_slug):
+                return await self._json(send, 403, {"error": "forbidden_cross_tenant_mcp"}, scope)
         else:
             auth_hdrs = [v for k, v in (scope.get("headers") or []) if k.lower() == b"authorization"]
             resolved = (
@@ -3378,6 +3517,15 @@ class MultiRelayServer:
         target_app = self._inner if expected_slug is not None else self._inner_directory
         ctx_tok = self._ctx_user.set(resolved)
         orig_receive = receive
+        if replayed_body is not None:
+            sent_replay = False
+            async def _replay_receive():
+                nonlocal sent_replay
+                if not sent_replay:
+                    sent_replay = True
+                    return {"type": "http.request", "body": replayed_body, "more_body": False}
+                return await orig_receive()
+            orig_receive = _replay_receive
         body_too_large = False
         received_bytes = 0
 

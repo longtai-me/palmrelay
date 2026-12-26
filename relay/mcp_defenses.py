@@ -176,18 +176,22 @@ TOOL_ANNOTATIONS: dict[str, ToolAnnotations] = {
 
 HIGH_RISK_TOOLS = {
     "shell", "install_apk", "send_sms", "call_phone",
-    "reply_notification", "run_script", "reboot",
+    "reply_notification", "run_script", "schedule_script", "reboot",
 }
 
 
-def is_high_risk_tool_call(tool: str, args: dict | None = None) -> bool:
+def count_high_risk_steps(tool: str, args: dict | None = None) -> int:
     if tool in HIGH_RISK_TOOLS:
-        return True
+        return 1
     if tool == "batch_actions" and isinstance(args, dict):
         steps = args.get("steps")
         if isinstance(steps, list):
-            return any(isinstance(st, dict) and str(st.get("type") or "") in HIGH_RISK_TOOLS for st in steps)
-    return False
+            return sum(1 for st in steps if isinstance(st, dict) and str(st.get("type") or "") in HIGH_RISK_TOOLS)
+    return 0
+
+
+def is_high_risk_tool_call(tool: str, args: dict | None = None) -> bool:
+    return count_high_risk_steps(tool, args) > 0
 URL_ARG_TOOLS = {
     "install_apk": "url",
     "download_url": "url",
@@ -204,7 +208,7 @@ UI_MUTATING_TOOLS = {
 }
 OTP_SCRUB_TOOLS = frozenset({
     "list_notifications", "notification_history", "read_sms", "read_screen", "read_list",
-    "read_clipboard", "virtual_screen_read_screen",
+    "read_clipboard", "virtual_screen_read_screen", "shell", "get_file",
 })
 
 # Invisible format characters (zero-width spaces, U+2063 invisible separator, word joiner, bidi marks…)
@@ -271,7 +275,7 @@ def validate_safe_external_url(url: str, allow_http: bool = False) -> None:
     if u.username is not None or u.password is not None:
         raise ValueError("URL userinfo is not allowed")
     host = unicodedata.normalize("NFKC", u.hostname).replace("\u3002", ".").replace("\uff0e", ".").replace("\uff61", ".").lower().strip("[]").rstrip(".")
-    if not host or host in ("localhost", "metadata.google.internal", "metadata") or host.endswith((".localhost", ".local", ".internal")):
+    if not host or host in ("localhost", "metadata.google.internal", "metadata.goog", "metadata", "100.100.100.200") or host.endswith((".localhost", ".local", ".internal")):
         raise ValueError("internal host is blocked (SSRF protection)")
     try:
         ip = ipaddress.ip_address(host)
@@ -392,18 +396,25 @@ def _sanitize_nested_steps(steps, _depth: int = 0) -> list:
     return out
 
 
+def _strip_bidi_deep(v, key_path: str, depth: int = 0):
+    if depth > 8:
+        return v
+    if isinstance(v, str):
+        if len(v) > 28_000_000:
+            raise ValueError(f"argument {key_path} exceeds maximum size")
+        return _BIDI_RE.sub("", v)
+    if isinstance(v, list):
+        return [_strip_bidi_deep(item, f"{key_path}[{i}]", depth + 1) for i, item in enumerate(v)]
+    if isinstance(v, dict):
+        return {ck: _strip_bidi_deep(cv, f"{key_path}.{ck}", depth + 1) for ck, cv in v.items()}
+    return v
+
+
 def enforce_argument_firewall(tool: str, args: dict, _depth: int = 0) -> dict:
     """Applies Bidi stripping, size bounds, SSRF checks, and USSD/MMI phone-number blocking."""
     if _depth > 3:
         raise ValueError("nested steps exceed maximum depth")
-    clean_args = {}
-    for k, v in (args or {}).items():
-        if isinstance(v, str):
-            if len(v) > 28_000_000:
-                raise ValueError(f"argument {k} exceeds maximum size")
-            clean_args[k] = _BIDI_RE.sub("", v)
-        else:
-            clean_args[k] = v
+    clean_args = {k: _strip_bidi_deep(v, str(k), 0) for k, v in (args or {}).items()}
 
     if tool in ("batch_actions", "save_script") and isinstance(clean_args.get("steps"), list):
         clean_args["steps"] = _sanitize_nested_steps(clean_args["steps"], _depth=_depth)

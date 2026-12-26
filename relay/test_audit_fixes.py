@@ -441,6 +441,33 @@ def test_be09_binding_a_passkey_without_totp_still_needs_only_the_password(auth)
         auth.complete_passkey_registration(uid, {}, password=PASSWORD)
 
 
+def test_be01_additional_passkey_requires_password_and_totp(auth):
+    uid = _new_user(auth)
+    now = int(time.time())
+    auth._conn.execute(
+        """INSERT INTO passkeys (cred_id, user_id, name, public_key_pem, alg, aaguid, sign_count, created_at)
+           VALUES (?, ?, 'Key 1', '{}', -7, '0102030405060708090a0b0c0d0e0f10', 0, ?)""",
+        ("be01_pk_1", uid, now),
+    )
+    auth._conn.commit()
+    # Password alone when a Passkey is already bound and TOTP is off -> MUST be rejected
+    with pytest.raises(PermissionError, match="totp_required"):
+        auth.complete_passkey_registration(uid, {}, password=PASSWORD)
+    # Enable TOTP directly in DB to simulate user who enabled TOTP with Key 1
+    secret = auth.start_totp_setup(uid)["totp_secret"]
+    auth._conn.execute(
+        "UPDATE users SET totp_enabled = 1, totp_secret_enc = ?, last_totp_step = -1 WHERE id = ?",
+        (auth._enc_totp(secret, uid), uid),
+    )
+    auth._conn.commit()
+    # Wrong TOTP -> rejected
+    with pytest.raises(PermissionError, match="totp_required"):
+        auth.complete_passkey_registration(uid, {}, password=PASSWORD, totp_code=_wrong_totp(secret))
+    # Password + valid TOTP -> passes auth and proceeds to WebAuthn credential check
+    with pytest.raises(ValueError, match="authenticator response"):
+        auth.complete_passkey_registration(uid, {}, password=PASSWORD, totp_code=_fresh_totp(auth, uid, secret))
+
+
 def test_be09_whole_account_revocation_purges_pending_oauth(auth, relay):
     uid = _new_user(auth)
     other = _new_user(auth, "other@example.test")
@@ -853,3 +880,26 @@ def test_selfhosted_mailer_security_factor_notifications():
     assert removed.kind == "security_factor_removed"
     assert "移除或關閉" in removed.subject
     assert len(mailer.outbox) == 2
+
+
+def test_wave2_high_risk_step_weighting():
+    from mcp_defenses import count_high_risk_steps, is_high_risk_tool_call
+
+    assert count_high_risk_steps("read_screen", {}) == 0
+    assert count_high_risk_steps("shell", {"command": "id"}) == 1
+    assert count_high_risk_steps("schedule_script", {"script": "s", "at": 1}) == 1
+    assert is_high_risk_tool_call("schedule_script", {"script": "s", "at": 1}) is True
+    assert (
+        count_high_risk_steps(
+            "batch_actions",
+            {
+                "steps": [
+                    {"type": "click", "text": "ok"},
+                    {"type": "send_sms", "to": "123", "text": "hi"},
+                    {"type": "call_phone", "number": "123"},
+                    {"type": "shell", "command": "id"},
+                ]
+            },
+        )
+        == 3
+    )
