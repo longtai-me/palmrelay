@@ -82,7 +82,7 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 - `tap`: Taps screen coordinates. Plus/Pro can tap several points in one call.
 - `double_tap`: Double-taps a coordinate or element.
 - `long_press`: Long-presses a coordinate or element.
-- `type_text`: Focuses a field and types text, optionally submitting it. Password fields are always refused.
+- `type_text`: Focuses a field and types text, optionally submitting it. Masked password fields are always refused.
 - `edit_key`: Sends an editing action to the focused field: select all, copy, cut, paste, clear or enter.
 - `swipe`: Swipes from one point to another, to scroll, change pages or dismiss items.
 - `drag`: Presses and holds at one point, then drags to another, to move items or sliders.
@@ -174,7 +174,7 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 - `tap`：點擊螢幕座標；Plus／Pro 可一次點多個座標。
 - `double_tap`：在座標或元件上點兩下。
 - `long_press`：在座標或元件上長按。
-- `type_text`：聚焦輸入欄並輸入文字，可選擇送出；密碼欄一律拒絕。
+- `type_text`：聚焦輸入欄並輸入文字，可選擇送出；以遮蔽方式顯示的密碼欄一律拒絕。
 - `edit_key`：對聚焦的輸入欄送出編輯動作：全選、複製、剪下、貼上、清除或 Enter。
 - `swipe`：從一點滑到另一點，用來捲動、換頁或滑掉項目。
 - `drag`：按住一點後拖曳到另一點，用來移動項目或滑桿。
