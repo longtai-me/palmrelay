@@ -1282,6 +1282,10 @@ class MultiUserAuth:
             email = fresh["email"]
             mcp_slug = fresh["mcp_slug"]
 
+        if existing is not None and self.on_user_revoked:
+            # The same phone paired again: its token changed, so the connection made with the old one is dropped.
+            self.on_user_revoked(user_id, clean_dev_id)
+
         await self._send_login_notification_safe(
             email, method=method_label, ip=ip,
             user_agent=user_agent, device_name=safe_dev_name,

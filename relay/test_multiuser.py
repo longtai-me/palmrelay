@@ -513,6 +513,19 @@ async def test_auth_social_passkey_and_quota():
                                             json_body={"purpose": "delete_passkey", "context_id": pk_cred_id},
                                             headers=auth_hdrs)
             assert st_so == 200, b_so
+            # A key ID longer than 128 characters is kept whole by the step-up; one past the limit is refused.
+            st_long, _, b_long = await asgi_req(srv, "POST", "/account/stepup/options",
+                                                json_body={"purpose": "delete_passkey", "context_id": "c" * 1366},
+                                                headers=auth_hdrs)
+            assert st_long == 200, b_long
+            st_over, _, _ = await asgi_req(srv, "POST", "/account/stepup/options",
+                                           json_body={"purpose": "delete_passkey", "context_id": "c" * 2049},
+                                           headers=auth_hdrs)
+            assert st_over == 400, f"expected 400 for an over-long context_id, got {st_over}"
+            st_so, _, b_so = await asgi_req(srv, "POST", "/account/stepup/options",
+                                            json_body={"purpose": "delete_passkey", "context_id": pk_cred_id},
+                                            headers=auth_hdrs)
+            assert st_so == 200, b_so
             del_assert = build_hw_assertion(host, origin, json.loads(b_so)["challenge"], pk_cred_id, pk_priv, sign_count=2, flags=0x01)
             st_del, _, b_del = await asgi_req(srv, "DELETE", f"/account/passkeys/{pk_cred_id}",
                                               json_body={"passkey_assertion": del_assert}, headers=auth_hdrs)

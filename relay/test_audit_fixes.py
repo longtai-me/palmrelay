@@ -903,3 +903,16 @@ def test_wave2_high_risk_step_weighting():
         )
         == 3
     )
+
+
+def test_pairing_the_same_phone_again_drops_its_old_connection(auth):
+    """The token changes on a repeat pairing, so the connection made with the old one must be told to close."""
+    _new_user(auth)
+    dropped = []
+    auth.on_user_revoked = lambda user_id, device_id=None: dropped.append((user_id, device_id))
+    first = asyncio.run(auth.login_app_and_pair(EMAIL, PASSWORD, device_id="and_repair_phone", device_name="Pixel"))
+    uid = auth._conn.execute("SELECT id FROM users WHERE email = ?", (EMAIL,)).fetchone()["id"]
+    assert dropped == []                                   # a first pairing has no older connection
+    second = asyncio.run(auth.login_app_and_pair(EMAIL, PASSWORD, device_id="and_repair_phone", device_name="Pixel"))
+    assert second["device_token"] != first["device_token"]
+    assert dropped == [(uid, "and_repair_phone")]

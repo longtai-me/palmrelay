@@ -2489,7 +2489,11 @@ class MultiRelayServer:
                 purpose = str(body.get("purpose", "")).strip()
                 if purpose not in ("delete_passkey", "passkey_policy", "delete_account", "change_password", "disable_totp", "add_passkey", "add_totp", "social_bind"):
                     return await self._json(send, 400, {"error": "invalid_stepup_purpose"}, scope)
-                ctx_id = str(body.get("context_id", ""))[:128]
+                # A hardware key's ID can be 1024 bytes (about 1366 characters as base64url); it is compared in
+                # full later, so a longer value is refused, never cut short.
+                ctx_id = str(body.get("context_id", ""))
+                if len(ctx_id) > 2048:
+                    return await self._json(send, 400, {"error": "context_id_too_long"}, scope)
                 return await self._json(
                     send, 200, self.auth.start_passkey_assertion(user["id"], purpose=purpose, context_id=ctx_id), scope
                 )
@@ -2719,7 +2723,11 @@ class MultiRelayServer:
                 )
                 if purpose not in allowed_purposes:
                     return await self._json(send, 400, {"error": "invalid_stepup_purpose"}, scope)
-                ctx_id = str(body.get("context_id", ""))[:128]
+                # A hardware key's ID can be 1024 bytes (about 1366 characters as base64url); it is compared in
+                # full later, so a longer value is refused, never cut short.
+                ctx_id = str(body.get("context_id", ""))
+                if len(ctx_id) > 2048:
+                    return await self._json(send, 400, {"error": "context_id_too_long"}, scope)
                 return await self._json(
                     send, 200, self.auth.start_passkey_assertion(uid, purpose=purpose, context_id=ctx_id), scope
                 )

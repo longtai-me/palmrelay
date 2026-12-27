@@ -9,7 +9,7 @@
 
 ### 為什麼 PalmRelay 需要「無障礙服務（AccessibilityService）」？
 PalmRelay 是一款個人 AI 輔助操作工具。當您主動要求已授權的 AI 代理協助檢視畫面或操作手機時，本應用程式會透過 Android **無障礙服務 API** 執行以下核心功能：
-1. **讀取目前螢幕的介面元素結構與擷取畫面截圖（`takeScreenshot`）**，讓 AI 理解畫面上有哪些文字、按鈕與視覺內容（截圖預設會自動塗黑偵測到的一次性驗證碼，且受保護 App 與鎖屏時一律拒絕）；
+1. **讀取目前螢幕的介面元素結構與擷取畫面截圖（`takeScreenshot`）**，讓 AI 理解畫面上有哪些文字、按鈕與視覺內容（截圖預設會自動塗黑偵測到的一次性驗證碼，並一律塗黑偵測到的密碼欄，且受保護 App 與鎖屏時一律拒絕）；
 2. **代替您執行點擊、長按、滑動、返回、主畫面與文字輸入**等輔助動作。
 
 ### 隱私與安全保證
@@ -24,7 +24,7 @@ PalmRelay 是一款個人 AI 輔助操作工具。當您主動要求已授權的
 
 ### Why PalmRelay Uses the AccessibilityService API
 PalmRelay is a personal AI device-bridge assistant that lets you control your own Android device through an AI client you explicitly authorize (via Model Context Protocol). When you explicitly enable the Accessibility Service, PalmRelay uses Android's **AccessibilityService API** strictly to:
-1. **Read on-screen UI hierarchy, visible text, and take on-demand screenshots (`takeScreenshot`)** so your authorized AI assistant can understand the current screen (detected one-time codes are blacked out by default, and protected apps or lock-screen states are always refused); and
+1. **Read on-screen UI hierarchy, visible text, and take on-demand screenshots (`takeScreenshot`)** so your authorized AI assistant can understand the current screen (detected one-time codes are blacked out by default, detected password fields are always blacked out, and protected apps or lock-screen states are always refused); and
 2. **Perform user-requested touch gestures and navigation actions** (tap, swipe, scroll, text input, back, home) on your behalf.
 
 ### Privacy & User Control Commitments

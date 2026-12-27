@@ -856,7 +856,7 @@ def register_extended_phone_tools(
 
     @_tool
     async def search_contacts(query: str, limit: int = 10, device: str | None = None) -> dict:
-        """Search contacts by name or phone number."""
+        """Search contacts by name or part of a name."""
         return await call_phone("search_contacts", {"query": query, "limit": max(1, min(int(limit), 50))}, device=device)
 
     @_tool
@@ -968,7 +968,7 @@ def register_extended_phone_tools(
 
     @_tool
     async def record_screen(seconds: int = 30, device: str | None = None) -> dict:
-        """Start screen recording (aborts & deletes immediately if locked or entering a protected app)."""
+        """Start screen recording (aborts & deletes immediately if locked, entering a protected app, or while a password or PIN field or a verification code is on screen; do not retry until it is gone)."""
         return await call_phone("record_screen", {"seconds": max(1, min(int(seconds), 180))}, device=device)
 
     @_tool
