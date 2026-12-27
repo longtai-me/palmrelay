@@ -1859,10 +1859,10 @@ class MultiUserAuth:
                 "SELECT COUNT(*) AS c FROM passkeys WHERE user_id = ?", (user_id,)
             ).fetchone()["c"]
             if enabled and count == 0:
-                raise ValueError("請先綁定至少一把硬體 Passkey，才能開啟「用 passkey 觸碰代替按允許」")
+                raise ValueError("請先綁定至少一把硬體 Passkey，才能開啟「用 Passkey 觸碰代替按允許」")
             if not enabled and count > 0 and u is not None and int(u["passkey_replace_allow"]):
                 if not isinstance(passkey_assertion, dict):
-                    raise PermissionError("passkey_required: 關閉「用 passkey 觸碰代替按允許」須先觸碰已綁定的硬體金鑰驗證")
+                    raise PermissionError("passkey_required: 關閉「用 Passkey 觸碰代替按允許」須先觸碰已綁定的硬體金鑰驗證")
                 self._verify_user_passkey_locked(user_id, passkey_assertion, purpose="passkey_policy", context_id="disable")
             self._conn.execute(
                 "UPDATE users SET passkey_replace_allow = ?, updated_at = ? WHERE id = ?",

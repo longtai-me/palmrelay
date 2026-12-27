@@ -102,7 +102,7 @@ We **never sell, rent or trade** your personal data. Data is sent to third parti
 
 Under applicable laws such as Taiwan's Personal Data Protection Act, the EU GDPR and the US CCPA, you have the following rights:
 - **Access, rectification, restriction, objection and portability**: you can view and manage your paired devices, authorized AIs, subscription status and security keys in the app or web console, and email us to request rectification, restriction, objection to processing, or a portable export of your account data.
-- **Revocation and deletion**: in the Android app ("Connection" to revoke AI grants, "Login management" to delete the account) or the web console (`https://palmrelay.org/console`), you can revoke one or all AI grants, remove paired phones, or **permanently delete your account and all related data yourself, immediately** (after password verification, plus TOTP or hardware Passkey verification if you have set them up).
+- **Revocation and deletion**: in the Android app ("Connection" to revoke AI grants, "Sign-in management" to delete the account) or the web console (`https://palmrelay.org/console`), you can revoke one or all AI grants, remove paired phones, or **permanently delete your account and all related data yourself, immediately** (after password verification, plus TOTP or hardware Passkey verification if you have set them up).
 - **Right to complain**: if you believe our processing violates applicable data protection law, you have the right to lodge a complaint with your local supervisory authority.
 - **Full control by self-hosting**: if you do not want any account data on the official relay, you can run the open-source relay yourself and decide where data is kept.
 

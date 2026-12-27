@@ -28,7 +28,7 @@
   <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
   <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PalmRelay 說明文件","description":"PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。","inLanguage":"zh-Hant","url":"https://palmrelay.org/docs","dateModified":"2026-12-26","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","name":"PalmRelay","operatingSystem":"Android 12+"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PalmRelay 說明文件","description":"PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。","inLanguage":"zh-Hant","url":"https://palmrelay.org/docs","dateModified":"2026-12-28","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","name":"PalmRelay","operatingSystem":"Android 12+"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"說明文件","item":"https://palmrelay.org/docs"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
@@ -109,7 +109,8 @@
           <li><strong>手機鎖定時</strong>：一律不能讀取或操作畫面，也不會執行 shell 指令。讀取通知、簡訊、檔案、定位等資料，預設在鎖定時也會停止；如果你在「其他選項」開啟「鎖定時也允許讀取」，這些讀取就會照你的權限群組設定運作。</li>
           <li><strong>保護狀態</strong>：「AI 可以做什麼」頁最上方會顯示目前的保護程度：所有群組都停用時是「全部不允許」；沒有任何項目設為「一律允許」是「完整保護」；只有低風險項目一律允許是「N 項一律允許」；有高風險項目（例如操作手機、檔案、簡訊）一律允許時會顯示「保護降低」。</li>
           <li><strong>截圖不需分享畫面</strong>：截圖由無障礙服務擷取；只有 AI 要求螢幕錄影時，才會跳出 Android 的分享畫面視窗，每次都要你同意。</li>
-          <li><strong>高風險動作</strong>：傳簡訊、打電話、回覆訊息、執行腳本在「事先詢問」時要在手機上確認（傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問），設成「一律允許」則直接執行（設定時 App 會先說明後果）；<strong>shell 指令與安裝 App 則無論是否設為「一律允許」，永遠都要在手機上逐次確認</strong>。受保護 App、以遮蔽方式顯示的密碼欄位，以及鎖定時不能讀取或操作畫面，這幾項不受任何設定影響。</li>
+          <li><strong>高風險動作</strong>：傳簡訊、打電話、回覆訊息、執行腳本在「事先詢問」時要在手機上確認（傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問），設成「一律允許」則直接執行（設定時 App 會先說明後果）；<strong>shell 指令與安裝 App 則無論是否設為「一律允許」，每一筆都要在手機上確認</strong>。受保護 App、以遮蔽方式顯示的密碼欄位，以及鎖定時不能讀取或操作畫面，這幾項不受任何設定影響。</li>
+          <li><strong>多筆請求（1.2.16 起）</strong>：同時等待的請求合併成一則通知與一張清單，可取消不要的項目再允許其餘；使用 Passkey 觸碰時仍須逐筆觸碰；AI 登入授權另外顯示，不在清單內。在手機上按允許的畫面操作、shell、安裝 App 與撥電話，等所有請求回覆或逾時後依序執行；提出後約 50 秒仍未輪到就不執行，手機會提示。</li>
           <li><strong>驗證碼遮蔽</strong>：預設會把畫面文字、截圖、通知、簡訊與剪貼簿裡的一次性驗證碼換成 <code>[REDACTED-OTP]</code> 或塗黑。這是依文字特徵判斷，無法保證抓到每一種格式。你可以在「其他選項」開啟「把驗證碼顯示給 AI」。</li>
           <li><strong>密碼欄遮蔽</strong>：畫面文字不會回傳密碼欄的內容，截圖會把密碼欄塗黑，錄影中出現密碼欄就會中止並刪除。這不受上面的驗證碼設定影響。部分 App 或網頁在你按下「顯示密碼」後不再把欄位標成密碼，這種情況遮不到；截圖或錄影前請先把密碼隱藏。</li>
           <li><strong>通知紀錄</strong>：白名單 App 的通知會存在手機上，清掉通知後 AI 仍能用 <code>list_notification_history</code>（自架中繼為 <code>notification_history</code>）讀到（例如幫你總結今天）。只存白名單 App，受保護 App 一律不存，也不會上傳到中繼。官方中繼依所選方案提供不同保留期間（詳見<a href="/#pricing">方案頁</a>與 App「訂閱管理」，免費版仍可用 <code>list_notifications</code> 即時讀取目前通知列），自架中繼不受官方方案限制，也可以隨時關閉並刪除。內容多時 AI 會分包讀取，每讀一包算一次工具呼叫，計入方案的每日用量。</li>
@@ -300,7 +301,7 @@ docker compose up -d --build</code></pre>
                 <li><strong>建議</strong>（預設）：一般請求可直接觸碰金鑰批准；傳簡訊、撥電話、Shell、安裝 App、腳本、螢幕操作等高風險請求要在確認頁上批准。</li>
                 <li><strong>寬鬆</strong>：所有請求（包含高風險）都可直接觸碰金鑰批准，不用開啟通知。開啟前會顯示風險說明。</li>
               </ul>
-              <p>金鑰沒有螢幕，觸碰只代表有人碰了金鑰，不代表你看過請求內容。任何模式下，AI 登入授權、手機鎖定時、同時有多筆請求在等待、通知已被滑掉或關閉時，都要開啟確認頁處理。登出、換帳號或關閉這個功能後，模式會回到「建議」。同一頁也可以移除已綁定的硬體 Passkey（需要再觸碰一次已綁定的金鑰）。</p>
+              <p>金鑰沒有螢幕，觸碰只代表有人碰了金鑰，不代表你看過請求內容。任何模式下，AI 登入授權、手機鎖定時、請求曾與其他工具請求同時等待、或提出時已有請求（包含 AI 登入授權）在等（1.2.16 起，即使後來只剩一筆）、通知沒有顯示時，都要開啟確認頁處理。登出、換帳號或關閉這個功能後，模式會回到「建議」。同一頁也可以移除已綁定的硬體 Passkey（需要再觸碰一次已綁定的金鑰）。</p>
             </div>
           </details>
         </div>

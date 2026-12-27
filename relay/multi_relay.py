@@ -1996,9 +1996,9 @@ class MultiRelayServer:
             '<div id="a-pks"></div>'
             '<div class="actions"><button id="btn-bind-pk" class="sm" type="button">綁定硬體 Passkey</button></div>'
             '<form id="bind-pk-form" class="subform" hidden>'
-            '<input id="pk-pw" type="password" placeholder="目前密碼（綁定新硬體金鑰須驗證）" required autocomplete="current-password">'
+            '<input id="pk-pw" type="password" placeholder="目前密碼（綁定新硬體 Passkey 須驗證）" required autocomplete="current-password">'
             '<input id="pk-totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="TOTP 驗證碼（未綁定留空）">'
-            '<div class="actions"><button id="btn-pk-bind-go" type="submit" class="sm">觸碰硬體金鑰並綁定</button></div></form>'
+            '<div class="actions"><button id="btn-pk-bind-go" type="submit" class="sm">觸碰安全金鑰並綁定</button></div></form>'
             '<hr class="divider">'
             '<p id="a-totp-info" class="muted"></p>'
             '<div class="actions">'
@@ -2121,19 +2121,19 @@ class MultiRelayServer:
             "$('btn-setup-totp').hidden=!!a.totp_enabled;"
             "$('btn-open-disable-totp').hidden=!a.totp_enabled;"
             "if(!a.totp_enabled)$('disable-totp-form').hidden=true;"
-            "$('a-pk-info').textContent='已綁定實體硬體金鑰：'+a.passkey_count+' 把'+(a.passkey_count>0?'（之後每次登入皆須觸碰硬體金鑰）':'（可自由選擇是否綁定）');"
+            "$('a-pk-info').textContent='已綁定硬體 Passkey：'+a.passkey_count+' 把'+(a.passkey_count>0?'（之後每次登入皆須觸碰安全金鑰）':'（可自由選擇是否綁定）');"
             "const sw=$('a-pk-sw');sw.disabled=!a.passkey_switch_enabled;sw.checked=!!a.passkey_replace_allow;"
-            "$('a-pk-hint').textContent=a.passkey_switch_enabled?'開啟後，AI 連線與敏感操作將改為觸碰硬體金鑰確認（免 PIN）。':'請先綁定至少一把實體硬體金鑰才能開啟此開關。';"
+            "$('a-pk-hint').textContent=a.passkey_switch_enabled?'開啟後，AI 連線與敏感操作將改為觸碰安全金鑰確認（免 PIN）。':'請先綁定至少一把硬體 Passkey 才能開啟此開關。';"
             "HAS_PK=a.passkey_count>0;"
             "const pl=$('a-pks');pl.textContent='';(a.passkeys||[]).forEach(k=>{"
             "pl.appendChild(makeRow(k.name||'Hardware Key','AAGUID '+(k.aaguid||'').slice(0,12)+'…','刪除','danger sm',async()=>{"
             "try{const a1=await stepupPk('delete_passkey',k.cred_id);"
-            "renderAccount(await api('DELETE','/account/passkeys/'+encodeURIComponent(k.cred_id),{passkey_assertion:a1}));msg('已刪除硬體金鑰');}catch(e){msg(e.message);}}));});}"
+            "renderAccount(await api('DELETE','/account/passkeys/'+encodeURIComponent(k.cred_id),{passkey_assertion:a1}));msg('已刪除硬體 Passkey');}catch(e){msg(e.message);}}));});}"
             "async function boot(){try{renderAccount(await api('GET','/account'));}catch(_){$('logged-out').hidden=false;$('logged-in').hidden=true;$('btn-logout').hidden=true;}}"
             "$('login-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter||e.currentTarget.querySelector('button[type=submit]');if(b){if(b.disabled)return;b.disabled=true;}msg('登入中…');try{"
             "const r=await api('POST','/auth/login',{email:$('l-email').value,password:$('l-pw').value});"
             "if(r.action==='mfa_required'){MFA_REQ=r;$('login-mfa').hidden=false;$('l-mfa-totp-wrap').hidden=!r.require_totp;"
-            "const reqs=[];if(r.require_totp)reqs.push('軟體金鑰 TOTP');if(r.require_passkey)reqs.push('實體硬體 Passkey 觸碰');"
+            "const reqs=[];if(r.require_totp)reqs.push('軟體金鑰 TOTP');if(r.require_passkey)reqs.push('硬體 Passkey 觸碰');"
             "$('l-mfa-hint').textContent='此帳號已綁定安全金鑰，登入需通過：'+reqs.join(' ＋ ');msg('請完成安全金鑰驗證');return;}"
             "CSRF=r.csrf_token;renderAccount(r.account);msg('登入成功');}catch(err){msg(err.message);}finally{if(b)b.disabled=false;}});"
             "$('btn-login-mfa').addEventListener('click',async e=>{const b=e.currentTarget;if(!MFA_REQ||b.disabled)return;b.disabled=true;msg('驗證中…');try{"
@@ -2196,14 +2196,14 @@ class MultiRelayServer:
             "$('btn-bind-pk').addEventListener('click',()=>{$('bind-pk-form').hidden=!$('bind-pk-form').hidden;if(!$('bind-pk-form').hidden)$('pk-pw').focus();});"
             "$('bind-pk-form').addEventListener('submit',async e=>{e.preventDefault();const b=$('btn-pk-bind-go');if(b.disabled)return;b.disabled=true;try{"
             "const PK_PW=$('pk-pw').value;if(!PK_PW){msg('請輸入目前密碼');return;}"
-            "msg('請插入並觸碰要綁定的硬體金鑰…');"
+            "msg('請插入並觸碰要綁定的安全金鑰…');"
             "const opts=await api('POST','/account/passkeys/register/options');"
             "const pk=Object.assign({},opts,{challenge:b64uToBuf(opts.challenge),user:Object.assign({},opts.user,{id:b64uToBuf(opts.user.id)}),"
             "excludeCredentials:(opts.excludeCredentials||[]).map(c=>Object.assign({},c,{id:b64uToBuf(c.id)}))});"
             "const c=await navigator.credentials.create({publicKey:pk});"
             "const res=await api('POST','/account/passkeys/register/verify',{name:'Hardware Key',password:PK_PW,totp_code:$('pk-totp').value,credential:{id:c.id,type:c.type,"
             "response:{clientDataJSON:bufToB64u(c.response.clientDataJSON),attestationObject:bufToB64u(c.response.attestationObject)}}});"
-            "$('pk-pw').value='';$('pk-totp').value='';$('bind-pk-form').hidden=true;renderAccount(res);msg('已綁定實體硬體 Passkey！');}catch(e){msg(e.message||'綁定失敗');}finally{b.disabled=false;}});"
+            "$('pk-pw').value='';$('pk-totp').value='';$('bind-pk-form').hidden=true;renderAccount(res);msg('已綁定硬體 Passkey！');}catch(e){msg(e.message||'綁定失敗');}finally{b.disabled=false;}});"
             "$('btn-sub-refresh').addEventListener('click',async()=>{try{renderAccount(await api('GET','/account'));msg('已更新訂閱狀態');}catch(e){msg(e.message);}});"
             "boot();"
         )
@@ -3050,7 +3050,7 @@ class MultiRelayServer:
             body = (
                 f"<p>帳號：<b>{html.escape(acct['email'])}</b></p>"
                 f"<p><b>{html.escape(client['name'])}</b> 請求連接你的 PalmRelay（完成後將回到 <b>{html.escape(label)}</b>）。</p>"
-                "<p class='muted'>請確認這是你剛才親自發起的連線，再點擊下方按鈕傳送確認到你的手機或硬體金鑰：</p>"
+                "<p class='muted'>請確認這是你剛才親自發起的連線，再點擊下方按鈕傳送確認到你的手機或安全金鑰：</p>"
                 f'<form method="post" action="{html.escape(action_url)}">'
                 f'<input type="hidden" name="csrf" value="{html.escape(web_user["csrf"])}">'
                 '<div class="actions"><button type="submit">繼續授權</button></div></form>'
@@ -3121,9 +3121,9 @@ class MultiRelayServer:
                 '<div style="margin:.75rem 0">'
                 '<div style="display:flex;justify-content:space-between;font-size:.86rem"><span id="ttl-lbl" style="font-weight:700">1 個月</span><span class="muted">1 個月 ← → 永久</span></div>'
                 '<input id="ttl" class="ttl-slider" type="range" min="300" max="900" step="1" value="300"></div>'
-                "<p>你已開啟「<b>用硬體 Passkey 觸碰代替按允許</b>」，請插入並觸碰你的硬體安全金鑰（不需輸入 PIN）：</p>"
+                "<p>你已開啟「<b>用 Passkey 觸碰代替按允許</b>」，請插入並觸碰你的安全金鑰（不需輸入 PIN）：</p>"
                 '<div class="actions"><button id="pkbtn" type="button">觸碰硬體 Passkey 允許授權</button></div>'
-                '<p class="muted" id="s">等待硬體金鑰觸碰…</p>'
+                '<p class="muted" id="s">等待安全金鑰觸碰…</p>'
             )
             script = (
                 f"const CFG={opts_json};"
@@ -3156,7 +3156,7 @@ class MultiRelayServer:
                 "authenticatorData:bufToB64u(cred.response.authenticatorData),"
                 "signature:bufToB64u(cred.response.signature)}}})});"
                 "const j=await res.json();if(j.redirect){location.replace(j.redirect);return}"
-                "s.textContent=j.detail||'Passkey 驗證失敗';}catch(e){s.textContent='請點擊按鈕並觸碰硬體金鑰';}}"
+                "s.textContent=j.detail||'Passkey 驗證失敗';}catch(e){s.textContent='請點擊按鈕並觸碰安全金鑰';}}"
                 "document.getElementById('pkbtn').addEventListener('click',runPk);"
             )
             return await self._page(send, 200, "觸碰硬體 Passkey 授權", body, script)
