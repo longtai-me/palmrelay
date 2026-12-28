@@ -16,11 +16,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: pip install -r relay/requirements.txt httpx websockets
+      - run: pip install -r relay/requirements.txt httpx websockets pytest
       - name: E2EE blind-relay and local proxy checks
         run: python relay/test_e2ee.py
-      - name: OAuth login checks (normal and python -O)
-        run: python relay/test_oauth.py && python -O relay/test_oauth.py
+      - name: Audit fix regression checks (pytest)
+        run: PYTHONPATH=relay pytest relay/test_audit_fixes.py
       - name: Security Run 2 regression checks
         run: python relay/test_security_run2.py
       - name: Multi-user relay auth, hardware passkey, quota, and tenant isolation
