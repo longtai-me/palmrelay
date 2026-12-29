@@ -80,7 +80,7 @@
           <li><a href="#location-sensors">定位、剪貼簿（讀取與設定）與裝置資訊（7）</a></li>
           <li><a href="#calendar-alarm">行事曆（讀取與新增）、鬧鐘與計時器（4）</a></li>
           <li><a href="#ui-control">點擊、打字、滑動與開啟 App（17）</a></li>
-          <li><a href="#virtual-screen">背景虛擬螢幕（Plus／Pro）（10）</a></li>
+          <li><a href="#virtual-screen">背景虛擬螢幕（10）</a></li>
           <li><a href="#device-ctrl">音量、亮度、手電筒與腳本（11）</a></li>
           <li><a href="#reply-msg">代為回覆通知訊息（1）</a></li>
           <li><a href="#sms-call-send">傳送簡訊與撥打電話（2）</a></li>
@@ -99,8 +99,8 @@
           <li><strong>權限由手機決定</strong>：下列 12 個群組各自可設為「不允許」、「事先詢問」或「一律允許」，新安裝時全部是「不允許」。群組設為「事先詢問」時，多數工具呼叫會在手機上跳出確認；只查詢狀態的 <code>get_phone_status</code>、<code>virtual_screen_status</code> 與 <code>shell_status</code> 不詢問，<code>list_devices</code> 由中繼直接回答；傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問。</li>
           <li><strong>永遠需要確認</strong>：<code>shell</code> 與 <code>install_apk</code> 不論群組怎麼設定，每次都必須在手機上按確認。</li>
           <li><strong>兩種連線網址</strong>：共用網址 <code>https://palmrelay.org/mcp</code> 提供 63 項工具；個人專屬網址 <code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code> 提供全部 78 項。只在個人網址提供的 15 項在備註欄標為「僅個人網址」。</li>
-          <li><strong>名稱與舊版相容</strong>：有 15 項工具改用動詞開頭的名稱（例如 <code>screenshot</code> 改為 <code>take_screenshot</code>），舊名稱仍可呼叫。另有 3 項不再列在清單中但仍可呼叫：<code>click_text</code> 與 <code>click_node</code>（已由 <code>click</code> 涵蓋），以及 <code>open_and_wait</code>（改用 <code>open_url</code> 加 <code>wait_for</code>）。自架中繼的個人網址列出 69 項工具，共用網址列出 54 項（不含 shell、安裝 App、腳本等 15 項），只用也只接受原本的名稱（例如 <code>screenshot</code>）；<code>click_text</code>、<code>click_node</code> 與 <code>open_and_wait</code> 仍在它的清單中。它沒有 <code>open_with_content</code>、<code>close_app</code> 與 10 項 <code>virtual_screen_*</code>；<code>click</code> 只接受元素編號，要依文字或 ID 點擊請用 <code>click_text</code>、<code>click_node</code>；<code>batch_actions</code> 與 <code>run_script</code> 雖然列在個人網址，但需要背景虛擬螢幕，App 不會替自架中繼執行。</li>
-          <li><strong>方案限制</strong>：標為「Plus／Pro」的工具需要對應方案。自架中繼沒有官方的用量與通知紀錄限制，但不提供背景虛擬螢幕與其他 Plus／Pro 功能。</li>
+          <li><strong>名稱與舊版相容</strong>：有 15 項工具改用動詞開頭的名稱（例如 <code>screenshot</code> 改為 <code>take_screenshot</code>），舊名稱仍可呼叫。另有 3 項不再列在清單中但仍可呼叫：<code>click_text</code> 與 <code>click_node</code>（已由 <code>click</code> 涵蓋），以及 <code>open_and_wait</code>（改用 <code>open_url</code> 加 <code>wait_for</code>）。自架中繼的個人網址列出 79 項工具，共用網址列出 64 項（不含 shell、安裝 App、腳本等 15 項），只用也只接受原本的名稱（例如 <code>screenshot</code>）；<code>click_text</code>、<code>click_node</code> 與 <code>open_and_wait</code> 仍在它的清單中。它沒有 <code>open_with_content</code> 與 <code>close_app</code>；10 項 <code>virtual_screen_*</code>、<code>batch_actions</code> 與 <code>run_script</code> 需要 1.2.19 以上的 App；<code>click</code> 只接受元素編號，要依文字或 ID 點擊請用 <code>click_text</code>、<code>click_node</code>。</li>
+          <li><strong>方案只差額度</strong>：每個方案都能使用全部工具，差別只在額度：可連接的手機與 AI 數量、每日呼叫次數與傳輸量、圖片寬度與單檔大小。自架中繼的額度由架設者自行設定。</li>
           <li><strong>驗證碼遮蔽</strong>：讀取通知、簡訊、畫面與剪貼簿的結果預設會遮蔽一次性驗證碼，你可以在 App 裡關閉。</li>
           <li><strong>受保護的畫面</strong>：受保護 App（銀行、錢包、驗證器等）在前景或手機鎖定時，讀取與操作畫面的工具會被拒絕。以遮蔽方式顯示的密碼欄，內容不會回傳給 AI，AI 也不能對它輸入。</li>
         </ul>
@@ -128,7 +128,7 @@
             <thead><tr><th scope="col">工具</th><th scope="col">用途</th><th scope="col">備註</th></tr></thead>
             <tbody>
               <tr><th scope="row"><code>list_notifications</code></th><td>讀取白名單 App 目前的通知；驗證碼會被遮蔽。</td><td>唯讀</td></tr>
-              <tr><th scope="row"><code>list_notification_history</code></th><td>讀取手機上保存的通知紀錄，包含已清除的通知；需 Lite 以上方案或自架中繼。</td><td>唯讀、Lite 以上或自架</td></tr>
+              <tr><th scope="row"><code>list_notification_history</code></th><td>讀取手機上保存的通知紀錄，包含已清除的通知；需先在 App 開啟通知紀錄。</td><td>唯讀</td></tr>
               <tr><th scope="row"><code>wait_for_notifications</code></th><td>取得某個序號之後新到的通知，可選擇等待最多 30 秒；通知群組需設為「一律允許」才收得到新通知。</td><td>唯讀</td></tr>
               <tr><th scope="row"><code>clear_notifications</code></th><td>清除指定的一則通知，或清除白名單 App 的全部通知。</td><td>—</td></tr>
             </tbody>
@@ -222,8 +222,8 @@
           <table>
             <thead><tr><th scope="col">工具</th><th scope="col">用途</th><th scope="col">備註</th></tr></thead>
             <tbody>
-              <tr><th scope="row"><code>click</code></th><td>依文字、資源 ID、內容描述或畫面編號點擊元件；Plus／Pro 可一次依序點多個目標。</td><td>—</td></tr>
-              <tr><th scope="row"><code>tap</code></th><td>點擊螢幕座標；Plus／Pro 可一次點多個座標。</td><td>—</td></tr>
+              <tr><th scope="row"><code>click</code></th><td>依文字、資源 ID、內容描述或畫面編號點擊元件；可一次依序點多個目標。</td><td>—</td></tr>
+              <tr><th scope="row"><code>tap</code></th><td>點擊螢幕座標；可一次點多個座標。</td><td>—</td></tr>
               <tr><th scope="row"><code>double_tap</code></th><td>在座標或元件上點兩下。</td><td>—</td></tr>
               <tr><th scope="row"><code>long_press</code></th><td>在座標或元件上長按。</td><td>—</td></tr>
               <tr><th scope="row"><code>type_text</code></th><td>聚焦輸入欄並輸入文字，可選擇送出；以遮蔽方式顯示的密碼欄一律拒絕。</td><td>—</td></tr>
@@ -238,28 +238,28 @@
               <tr><th scope="row"><code>close_app</code></th><td>強制停止一個 App（需內建無線 ADB）；受保護與系統 App 會被拒絕。</td><td>—</td></tr>
               <tr><th scope="row"><code>go_to</code></th><td>直接跳到 App 內的聊天、聯絡人或頁面。</td><td>—</td></tr>
               <tr><th scope="row"><code>open_url</code></th><td>在手機瀏覽器開啟 http(s) 連結。</td><td>—</td></tr>
-              <tr><th scope="row"><code>batch_actions</code></th><td>在背景虛擬螢幕上依序執行多個畫面操作步驟。</td><td>Plus／Pro、僅個人網址</td></tr>
+              <tr><th scope="row"><code>batch_actions</code></th><td>在背景虛擬螢幕上依序執行多個畫面操作步驟。</td><td>僅個人網址</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
       <section id="virtual-screen">
-        <h2>背景虛擬螢幕（Plus／Pro）（10）</h2>
+        <h2>背景虛擬螢幕（10）</h2>
         <div class="docs-table-wrap">
           <table>
             <thead><tr><th scope="col">工具</th><th scope="col">用途</th><th scope="col">備註</th></tr></thead>
             <tbody>
-              <tr><th scope="row"><code>virtual_screen_start</code></th><td>啟動隱藏的背景螢幕，讓 AI 操作 App 時不佔用你正在看的畫面；需先完成無線 ADB 配對。</td><td>Plus／Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_stop</code></th><td>關閉背景虛擬螢幕。</td><td>Plus／Pro</td></tr>
+              <tr><th scope="row"><code>virtual_screen_start</code></th><td>啟動隱藏的背景螢幕，讓 AI 操作 App 時不佔用你正在看的畫面；需先完成無線 ADB 配對。</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_stop</code></th><td>關閉背景虛擬螢幕。</td><td>—</td></tr>
               <tr><th scope="row"><code>virtual_screen_status</code></th><td>檢查背景虛擬螢幕與無線 ADB 是否就緒。</td><td>唯讀</td></tr>
-              <tr><th scope="row"><code>virtual_screen_open_app</code></th><td>在背景虛擬螢幕上開啟 App。</td><td>Plus／Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_read_screen</code></th><td>讀取背景虛擬螢幕上的文字與控制項。</td><td>唯讀、Plus／Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_screenshot</code></th><td>擷取背景虛擬螢幕為 JPEG。</td><td>唯讀、Plus／Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_tap</code></th><td>點擊背景虛擬螢幕上的座標。</td><td>Plus／Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_swipe</code></th><td>在背景虛擬螢幕上滑動。</td><td>Plus／Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_type_text</code></th><td>在背景虛擬螢幕的輸入欄輸入文字。</td><td>Plus／Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_press</code></th><td>在背景虛擬螢幕上按鍵：返回、主畫面、最近使用、Enter、退格或 Tab。</td><td>Plus／Pro</td></tr>
+              <tr><th scope="row"><code>virtual_screen_open_app</code></th><td>在背景虛擬螢幕上開啟 App。</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_read_screen</code></th><td>讀取背景虛擬螢幕上的文字與控制項。</td><td>唯讀</td></tr>
+              <tr><th scope="row"><code>virtual_screen_screenshot</code></th><td>擷取背景虛擬螢幕為 JPEG。</td><td>唯讀</td></tr>
+              <tr><th scope="row"><code>virtual_screen_tap</code></th><td>點擊背景虛擬螢幕上的座標。</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_swipe</code></th><td>在背景虛擬螢幕上滑動。</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_type_text</code></th><td>在背景虛擬螢幕的輸入欄輸入文字。</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_press</code></th><td>在背景虛擬螢幕上按鍵：返回、主畫面、最近使用、Enter、退格或 Tab。</td><td>—</td></tr>
             </tbody>
           </table>
         </div>
@@ -278,10 +278,10 @@
               <tr><th scope="row"><code>set_torch</code></th><td>開啟或關閉手電筒。</td><td>—</td></tr>
               <tr><th scope="row"><code>press_media_key</code></th><td>控制媒體播放：播放／暫停、上一首、下一首、停止。</td><td>—</td></tr>
               <tr><th scope="row"><code>speak</code></th><td>用手機喇叭把文字唸出來（文字轉語音）。</td><td>—</td></tr>
-              <tr><th scope="row"><code>save_script</code></th><td>把一串步驟存成可重複使用的腳本，支援參數；腳本只在背景虛擬螢幕執行。</td><td>Plus／Pro、僅個人網址</td></tr>
+              <tr><th scope="row"><code>save_script</code></th><td>把一串步驟存成可重複使用的腳本，支援參數；腳本只在背景虛擬螢幕執行。</td><td>僅個人網址</td></tr>
               <tr><th scope="row"><code>list_scripts</code></th><td>列出已儲存的腳本與所需參數。</td><td>唯讀、僅個人網址</td></tr>
               <tr><th scope="row"><code>delete_script</code></th><td>刪除指定的腳本。</td><td>僅個人網址</td></tr>
-              <tr><th scope="row"><code>run_script</code></th><td>在背景虛擬螢幕上執行已儲存的腳本。</td><td>Plus／Pro、僅個人網址</td></tr>
+              <tr><th scope="row"><code>run_script</code></th><td>在背景虛擬螢幕上執行已儲存的腳本。</td><td>僅個人網址</td></tr>
             </tbody>
           </table>
         </div>
@@ -333,7 +333,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與所列 AI 服務無隸屬關係</p>
+      <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與本站提及的 AI 服務及其公司無隸屬、合作或背書關係</p>
       <ul class="footer-links">
         <li><a href="/">首頁</a></li>
         <li><a href="/tools">工具清單</a></li>

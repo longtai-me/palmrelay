@@ -5,7 +5,7 @@ Protocol v1:
 - Direction-separated subkeys via HKDF-SHA256 (salt = b"palmrelay-e2ee-v1"):
   - `k_req`: info = b"proxy->phone"       (AAD = "v1|req|<req_id>")
   - `k_res`: info = b"phone->proxy"       (AAD = "v1|res|<req_id>")
-  - `k_evt`: info = b"phone->proxy:event" (AAD = "v1|evt")
+  - `k_evt`: info = b"phone->proxy:event" (AAD = "v1|evt|<evt_id>")
 - Cipher: AES-256-GCM with fresh 96-bit (12-byte) random IV per message.
 """
 from __future__ import annotations

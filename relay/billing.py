@@ -35,15 +35,3 @@ def get_device_switch_cooldown_seconds() -> int:
     if raw.isdigit():
         return min(7 * 86400, int(raw))
     return 3600
-
-
-def effective_max_devices(plan: str, subscription_expires_at: int,
-                          extra_devices: int = 0, now: int | None = None) -> int:
-    # Self-hosted relay: no paid plans. Every account gets FREE_MAX_DEVICES, whatever the plan column says.
-    return get_free_max_devices()
-
-
-def effective_max_ai_grants(plan: str, subscription_expires_at: int,
-                            extra_devices: int = 0, now: int | None = None) -> int:
-    # Self-hosted relay: no paid plans. Every account gets FREE_MAX_AI_GRANTS, whatever the plan column says.
-    return get_free_max_ai_grants()

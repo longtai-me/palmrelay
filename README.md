@@ -82,7 +82,7 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 | 🏦 **保護敏感 App** | 套件名稱含 bank、wallet、pay 等字樣的 App，以及常見驗證器與密碼管理器，會自動列入「受保護 App」；名稱不含這些字樣的（例如部分支付、通訊或加密貨幣 App）請自己加入。AI 不能讀取或操作受保護的 App。 |
 | 🔒 **鎖定時停止** | 手機鎖定時不能讀取或操作畫面，也不執行 shell；讀取通知、簡訊、檔案、定位等預設也會停止，可在「其他選項」改為允許。 |
 | 🙈 **遮蔽驗證碼** | 預設把通知、簡訊、剪貼簿、畫面文字與截圖裡的一次性驗證碼遮蔽後才交給 AI（依文字特徵判斷，無法保證涵蓋所有格式）；可在「其他選項」改為顯示。 |
-| 🗂️ **通知紀錄** | 白名單 App 的通知會存在手機上，清掉後 AI 仍能用 `list_notification_history`（自架中繼為 `notification_history`）讀到。官方中繼依所選方案提供不同保留天數（詳見官網方案頁與 App「訂閱管理」），自架中繼不受官方方案限制，也可隨時關閉並刪除。分包讀取，每包算一次工具呼叫。 |
+| 🗂️ **通知紀錄** | 開啟後，白名單 App 的通知會存在手機上，清掉後 AI 仍能用 `list_notification_history`（自架中繼為 `notification_history`）讀到。1.2.19 起新安裝預設關閉，在 App 開啟後才會保存（自較早版本升級者沿用原設定），保留天數由你自己選擇，可隨時關閉並刪除。分包讀取，每包算一次工具呼叫。 |
 | 🔐 **端對端加密（選用）** | 用電腦上的 AI 時，中繼只看得到密文。 |
 | 🧹 **隨時撤銷** | 在 App 或網頁一鍵撤銷 AI 授權，也能永久刪除帳號。 |
 
@@ -151,9 +151,9 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 
 <br>
 
-需要一台有網域、開放 TCP 80/443 的 Linux 主機。App 連自架中繼完全免費，也不需要官方帳號，且**不受官方付費方案的配額、通知紀錄或檔案門檻限制**。
+需要一台有網域、開放 TCP 80/443 的 Linux 主機。App 連自架中繼完全免費，也不需要官方帳號，且**不受官方方案的額度限制**。
 
-自架中繼的預設值（裝置數、AI 數、冷卻時間、每日呼叫上限、圖片寬度與非圖片單檔上限）皆可在 `relay/.env` 自由調整或設為 `0` 取消上限；官方專屬的「背景虛擬螢幕」不提供，此外開源中繼目前亦不提供 1 個月以下的短效授權與額外 MCP 連結。為了讓開源版簡單好架設，官方中繼與開源版在實作上可能有少數差異（例如官方中繼的密碼雜湊使用 Argon2id，開源版使用 scrypt），但我們會盡量讓兩者的功能與防護保持一致。
+自架中繼的預設值（裝置數、AI 數、冷卻時間、每日呼叫上限、圖片寬度與非圖片單檔上限）皆可在 `relay/.env` 自由調整或設為 `0` 取消上限；開源中繼同樣提供背景虛擬螢幕（需 1.2.19 以上的 App）與 1 個月以下的短效授權，但不提供額外 MCP 連結。為了讓開源版簡單好架設，官方中繼與開源版在實作上可能有少數差異（例如官方中繼的密碼雜湊使用 Argon2id，開源版使用 scrypt），但我們會盡量讓兩者的功能與防護保持一致。
 
 **1. 啟動中繼**
 
@@ -190,8 +190,9 @@ relay.example.com {
 <br>
 
 ```bash
-cd relay && .venv/bin/pip install -r requirements.txt websockets
+cd relay && .venv/bin/pip install -r requirements.txt websockets pytest
 for t in test_e2ee test_security_run2 test_multiuser; do .venv/bin/python $t.py; done
+.venv/bin/python -m pytest -q test_audit_fixes.py
 ```
 
 </details>

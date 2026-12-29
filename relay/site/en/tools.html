@@ -77,7 +77,7 @@
           <li><a href="#location-sensors">Location, clipboard (read &amp; set) &amp; device info (7)</a></li>
           <li><a href="#calendar-alarm">Calendar (read &amp; add), alarms &amp; timers (4)</a></li>
           <li><a href="#ui-control">Screen taps, typing &amp; open apps (17)</a></li>
-          <li><a href="#virtual-screen">Background virtual screen (Plus/Pro) (10)</a></li>
+          <li><a href="#virtual-screen">Background virtual screen (10)</a></li>
           <li><a href="#device-ctrl">Volume, brightness, flashlight &amp; scripts (11)</a></li>
           <li><a href="#reply-msg">Reply to notifications (1)</a></li>
           <li><a href="#sms-call-send">Send SMS &amp; place phone calls (2)</a></li>
@@ -96,8 +96,8 @@
           <li><strong>The phone decides</strong>: each of the 12 groups below can be set to “Don't allow”, “Ask first” or “Always allow”. A new install starts with every group on “Don't allow”. When a group is on “Ask first”, most tool calls prompt for confirmation on the phone; the status-only tools <code>get_phone_status</code>, <code>virtual_screen_status</code> and <code>shell_status</code> do not ask, and <code>list_devices</code> is answered by the relay. For SMS and calls you can choose on the prompt to stop being asked for the same number for one hour or for good.</li>
           <li><strong>Always confirmed</strong>: <code>shell</code> and <code>install_apk</code> need confirmation on the phone for every request, whatever the group setting.</li>
           <li><strong>Two endpoints</strong>: the shared URL <code>https://palmrelay.org/mcp</code> offers 63 tools; your personal URL <code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code> offers all 78. The 15 tools available only on the personal URL are marked “Personal URL only”.</li>
-          <li><strong>Names and older clients</strong>: 15 tools now use verb-first names (for example <code>screenshot</code> became <code>take_screenshot</code>); the old names still work. Three tools are no longer listed but can still be called: <code>click_text</code> and <code>click_node</code> (covered by <code>click</code>) and <code>open_and_wait</code> (use <code>open_url</code> then <code>wait_for</code>). A self-hosted relay lists 69 tools on the personal URL and 54 on the shared URL (which leaves out 15: shell, installing apps, scripts and similar). It uses, and only accepts, the original names (for example <code>screenshot</code>); <code>click_text</code>, <code>click_node</code> and <code>open_and_wait</code> are still in its list. It does not have <code>open_with_content</code>, <code>close_app</code> or the 10 <code>virtual_screen_*</code> tools; its <code>click</code> takes an element index only, so tapping by text or id uses <code>click_text</code> and <code>click_node</code>; <code>batch_actions</code> and <code>run_script</code> are listed on the personal URL but need the background virtual screen, which the app does not run for a self-hosted relay.</li>
-          <li><strong>Plan limits</strong>: tools marked “Plus/Pro” need that plan. A self-hosted relay has no official usage or notification-history limits, but it does not provide the background virtual screen or other Plus/Pro features.</li>
+          <li><strong>Names and older clients</strong>: 15 tools now use verb-first names (for example <code>screenshot</code> became <code>take_screenshot</code>); the old names still work. Three tools are no longer listed but can still be called: <code>click_text</code> and <code>click_node</code> (covered by <code>click</code>) and <code>open_and_wait</code> (use <code>open_url</code> then <code>wait_for</code>). A self-hosted relay lists 79 tools on the personal URL and 64 on the shared URL (which leaves out 15: shell, installing apps, scripts and similar). It uses, and only accepts, the original names (for example <code>screenshot</code>); <code>click_text</code>, <code>click_node</code> and <code>open_and_wait</code> are still in its list. It does not have <code>open_with_content</code> or <code>close_app</code>; the 10 <code>virtual_screen_*</code> tools, <code>batch_actions</code> and <code>run_script</code> need app 1.2.19 or later; its <code>click</code> takes an element index only, so tapping by text or id uses <code>click_text</code> and <code>click_node</code>.</li>
+          <li><strong>Plans differ in allowances only</strong>: every tool works on every plan. Plans set how many phones and AIs you can connect, daily calls and transfer, image width and file size. On a self-hosted relay the operator sets these.</li>
           <li><strong>One-time codes are masked by default</strong> in results that read notifications, SMS, the screen and the clipboard. You can turn this off in the app.</li>
           <li><strong>Protected screens</strong>: tools that read or operate the screen are refused while a protected app (banking, wallets, authenticators and similar) is in front or the phone is locked. The contents of masked password fields are not returned to the AI, and the AI cannot type into them.</li>
         </ul>
@@ -125,7 +125,7 @@
             <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Notes</th></tr></thead>
             <tbody>
               <tr><th scope="row"><code>list_notifications</code></th><td>Reads current notifications from allowlisted apps. One-time codes are masked.</td><td>Read-only</td></tr>
-              <tr><th scope="row"><code>list_notification_history</code></th><td>Reads notification history saved on the phone, including dismissed ones. Needs Lite or higher, or a self-hosted relay.</td><td>Read-only; Lite or higher, or self-hosted</td></tr>
+              <tr><th scope="row"><code>list_notification_history</code></th><td>Reads notification history saved on the phone, including dismissed ones. Notification history must first be turned on in the app.</td><td>Read-only</td></tr>
               <tr><th scope="row"><code>wait_for_notifications</code></th><td>Returns notifications that arrived after a sequence number, optionally waiting up to 30 seconds. New notifications arrive only when the notification group is set to “Always allow”.</td><td>Read-only</td></tr>
               <tr><th scope="row"><code>clear_notifications</code></th><td>Dismisses one notification by key, or all notifications from allowlisted apps.</td><td>—</td></tr>
             </tbody>
@@ -219,8 +219,8 @@
           <table>
             <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Notes</th></tr></thead>
             <tbody>
-              <tr><th scope="row"><code>click</code></th><td>Taps an element by text, resource ID, content description or screen index. Plus/Pro can tap several targets in one call.</td><td>—</td></tr>
-              <tr><th scope="row"><code>tap</code></th><td>Taps screen coordinates. Plus/Pro can tap several points in one call.</td><td>—</td></tr>
+              <tr><th scope="row"><code>click</code></th><td>Taps an element by text, resource ID, content description or screen index. Several targets can be tapped in one call.</td><td>—</td></tr>
+              <tr><th scope="row"><code>tap</code></th><td>Taps screen coordinates. Several points can be tapped in one call.</td><td>—</td></tr>
               <tr><th scope="row"><code>double_tap</code></th><td>Double-taps a coordinate or element.</td><td>—</td></tr>
               <tr><th scope="row"><code>long_press</code></th><td>Long-presses a coordinate or element.</td><td>—</td></tr>
               <tr><th scope="row"><code>type_text</code></th><td>Focuses a field and types text, optionally submitting it. Masked password fields are always refused.</td><td>—</td></tr>
@@ -235,28 +235,28 @@
               <tr><th scope="row"><code>close_app</code></th><td>Force-stops an app (needs the built-in wireless ADB). Protected and system apps are refused.</td><td>—</td></tr>
               <tr><th scope="row"><code>go_to</code></th><td>Jumps straight to a chat, contact or page inside an app.</td><td>—</td></tr>
               <tr><th scope="row"><code>open_url</code></th><td>Opens an http(s) link in the phone's browser.</td><td>—</td></tr>
-              <tr><th scope="row"><code>batch_actions</code></th><td>Runs several UI steps in sequence on the background virtual screen.</td><td>Plus/Pro; Personal URL only</td></tr>
+              <tr><th scope="row"><code>batch_actions</code></th><td>Runs several UI steps in sequence on the background virtual screen.</td><td>Personal URL only</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
       <section id="virtual-screen">
-        <h2>Background virtual screen (Plus/Pro) (10)</h2>
+        <h2>Background virtual screen (10)</h2>
         <div class="docs-table-wrap">
           <table>
             <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Notes</th></tr></thead>
             <tbody>
-              <tr><th scope="row"><code>virtual_screen_start</code></th><td>Starts a hidden background screen so AI can operate apps without taking over the visible screen. Wireless ADB must be paired first.</td><td>Plus/Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_stop</code></th><td>Closes the background virtual screen.</td><td>Plus/Pro</td></tr>
+              <tr><th scope="row"><code>virtual_screen_start</code></th><td>Starts a hidden background screen so AI can operate apps without taking over the visible screen. Wireless ADB must be paired first.</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_stop</code></th><td>Closes the background virtual screen.</td><td>—</td></tr>
               <tr><th scope="row"><code>virtual_screen_status</code></th><td>Checks whether the background virtual screen and wireless ADB are ready.</td><td>Read-only</td></tr>
-              <tr><th scope="row"><code>virtual_screen_open_app</code></th><td>Opens an app on the background virtual screen.</td><td>Plus/Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_read_screen</code></th><td>Reads the text and controls on the background virtual screen.</td><td>Read-only; Plus/Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_screenshot</code></th><td>Captures the background virtual screen as a JPEG.</td><td>Read-only; Plus/Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_tap</code></th><td>Taps coordinates on the background virtual screen.</td><td>Plus/Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_swipe</code></th><td>Swipes on the background virtual screen.</td><td>Plus/Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_type_text</code></th><td>Types text into a field on the background virtual screen.</td><td>Plus/Pro</td></tr>
-              <tr><th scope="row"><code>virtual_screen_press</code></th><td>Presses a key on the background virtual screen: back, home, recents, enter, backspace or tab.</td><td>Plus/Pro</td></tr>
+              <tr><th scope="row"><code>virtual_screen_open_app</code></th><td>Opens an app on the background virtual screen.</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_read_screen</code></th><td>Reads the text and controls on the background virtual screen.</td><td>Read-only</td></tr>
+              <tr><th scope="row"><code>virtual_screen_screenshot</code></th><td>Captures the background virtual screen as a JPEG.</td><td>Read-only</td></tr>
+              <tr><th scope="row"><code>virtual_screen_tap</code></th><td>Taps coordinates on the background virtual screen.</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_swipe</code></th><td>Swipes on the background virtual screen.</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_type_text</code></th><td>Types text into a field on the background virtual screen.</td><td>—</td></tr>
+              <tr><th scope="row"><code>virtual_screen_press</code></th><td>Presses a key on the background virtual screen: back, home, recents, enter, backspace or tab.</td><td>—</td></tr>
             </tbody>
           </table>
         </div>
@@ -275,10 +275,10 @@
               <tr><th scope="row"><code>set_torch</code></th><td>Turns the flashlight on or off.</td><td>—</td></tr>
               <tr><th scope="row"><code>press_media_key</code></th><td>Controls media playback: play/pause, next, previous or stop.</td><td>—</td></tr>
               <tr><th scope="row"><code>speak</code></th><td>Speaks text aloud through the phone's speaker (text-to-speech).</td><td>—</td></tr>
-              <tr><th scope="row"><code>save_script</code></th><td>Saves a list of steps as a reusable script with parameters. Scripts run only on the background virtual screen.</td><td>Plus/Pro; Personal URL only</td></tr>
+              <tr><th scope="row"><code>save_script</code></th><td>Saves a list of steps as a reusable script with parameters. Scripts run only on the background virtual screen.</td><td>Personal URL only</td></tr>
               <tr><th scope="row"><code>list_scripts</code></th><td>Lists saved scripts and the parameters they need.</td><td>Read-only; Personal URL only</td></tr>
               <tr><th scope="row"><code>delete_script</code></th><td>Deletes a saved script.</td><td>Personal URL only</td></tr>
-              <tr><th scope="row"><code>run_script</code></th><td>Runs a saved script on the background virtual screen.</td><td>Plus/Pro; Personal URL only</td></tr>
+              <tr><th scope="row"><code>run_script</code></th><td>Runs a saved script on the background virtual screen.</td><td>Personal URL only</td></tr>
             </tbody>
           </table>
         </div>
@@ -330,7 +330,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with, partnered with, or endorsed by the AI services mentioned here or the companies behind them</p>
       <ul class="footer-links">
         <li><a href="/en/docs">Docs</a></li>
         <li><a href="/en/tools">Tools reference</a></li>

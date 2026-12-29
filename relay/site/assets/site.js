@@ -37,13 +37,16 @@
     };
 
     if ("ResizeObserver" in window) {
+      // Its first report comes after the browser's own first layout, so the width is read without laying the page
+      // out early (calling this at once read it before that layout and forced one). Trying the wide bar still lays
+      // the bar out, as before.
       const ro = new ResizeObserver(updateNavLayout);
       ro.observe(header);
       ro.observe(menu);
     } else {
       window.addEventListener("resize", updateNavLayout);
+      updateNavLayout();
     }
-    updateNavLayout();
 
     // Close mobile popover when clicking a same-page hash link (e.g. "#features" or "/en#features")
     menu.addEventListener("click", (ev) => {

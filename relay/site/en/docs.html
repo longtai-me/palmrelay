@@ -109,7 +109,7 @@
           <li><strong>Several requests (from 1.2.16)</strong>: requests waiting together share one notification and one list; uncheck what you don't want and allow the rest. With Passkey touch on, each still needs its own touch; an AI sign-in authorization is shown separately, not in the list. Screen actions, shell commands, installs and calls you allow on the phone run in order once every request is answered or has timed out; one whose turn has not come about 50 seconds after it was asked is not run, and the phone says so.</li>
           <li><strong>Verification codes</strong>: by default one-time codes in screen text, screenshots, notifications, SMS and the clipboard are replaced with <code>[REDACTED-OTP]</code> or blacked out. This works from how the text looks and can't catch every format. You can turn on “Show verification codes to the AI” under Extra options.</li>
           <li><strong>Password fields</strong>: screen text never includes what is in a password field, screenshots black the field out, and a recording stops and is deleted when one appears. The verification-code setting above does not change this. Some apps and web pages stop marking the field as a password once you press “show password”; those cannot be covered, so hide the password before a screenshot or a recording.</li>
-          <li><strong>Notification history</strong>: notifications from your whitelisted apps are saved on the phone, so the AI can still read them with <code>list_notification_history</code> (<code>notification_history</code> on a self-hosted relay) after you clear them (for example to sum up your day). Only whitelisted apps are saved, never protected apps, and nothing is uploaded to the relay. Retention on the official relay depends on your plan (see <a href="/en#pricing">pricing</a> and Subscription management in the app; live <code>list_notifications</code> always works), while self-hosted relays have no plan restrictions. You can turn it off and delete it anytime. The AI reads it in pages; each page counts as one tool call.</li>
+          <li><strong>Notification history</strong>: off by default. Once you turn it on in the app, notifications from your whitelisted apps are saved on the phone, so the AI can still read them with <code>list_notification_history</code> (<code>notification_history</code> on a self-hosted relay) after you clear them (for example to sum up your day). Only whitelisted apps are saved, never protected apps, and nothing is uploaded to the relay. You choose how long entries are kept, and can turn it off and delete it anytime. The AI reads it in pages; each page counts as one tool call.</li>
           <li><strong>Reading &amp; replying to notifications</strong>: the AI only sees notifications from apps on your allowlist (under “What AI can do → Notifications”), and replying is controlled by the “Reply to notifications” permission group.</li>
           <li><strong>Emergency stop</strong>: while the AI is working, a pulsing icon shows in the status bar, and the notification has a one-tap “Pause everything”.</li>
           <li><strong>Relay safeguards</strong>: accounts are fully isolated; private-network URLs and dangerous dial codes are blocked; verification codes (OTP) are filtered again and prompt-control markers are removed before results reach the AI.</li>
@@ -163,7 +163,7 @@ PALMRELAY_E2EE_KEY="pme2e_..." \
       <section id="virtual-screen">
         <h2>4. Background virtual screen and hardware passkeys</h2>
         <ul>
-          <li><strong>Background virtual screen (Plus / Pro)</strong>: pair “Wireless debugging” in the app once. The AI can then operate apps on a separate virtual screen without disturbing the screen you are using; the lock-screen and protected-app rules still apply. The app turns wireless debugging on only when needed and off again after 10 idle minutes.</li>
+          <li><strong>Background virtual screen</strong>: pair “Wireless debugging” in the app once. The AI can then operate apps on a separate virtual screen without disturbing the screen you are using; the lock-screen and protected-app rules still apply. The app turns wireless debugging on only when needed and off again after 10 idle minutes.</li>
           <li><strong>TOTP and hardware passkeys (optional)</strong>: only physical FIDO2 keys are accepted, not cloud-synced passkeys. Both the official and self-hosted relays bundle curated FIDO Alliance MDS3 hardware key CAs by default (supporting YubiKey incl. 5.7+, Google Titan, Feitian, Nitrokey, SoloKeys, Token2, Thetis, TrustKey, Swissbit, and more); self-hosted relays can also customize the bundle via <code>WEBAUTHN_TRUSTED_ROOTS_FILE</code>. Adding a TOTP or key requires your current password and sends a notification email. With a key registered you can “Use Passkey touch instead of tapping Allow”; removing a key, turning off TOTP, changing or resetting the password, and deleting the account each need another touch.</li>
         </ul>
       </section>
@@ -179,6 +179,7 @@ install -m 600 .env.example .env      # set PUBLIC_HOST, RELAY_SECRET (32+ chars
 sudo install -d -m 700 -o 10790 -g 10790 data
 docker compose up -d --build</code></pre>
         </div>
+        <p>Without an email provider, registration and password-reset codes are never delivered, so nobody can register. For backups and upgrades, see the <a href="https://github.com/longtai-me/palmrelay/blob/main/relay/README.md#back-up-and-upgrade" target="_blank" rel="noopener noreferrer">self-hosting guide</a>.</p>
 
         <p>Put Caddy in front to handle HTTPS automatically (<code>Caddyfile</code>):</p>
         <div class="code-wrap">
@@ -191,7 +192,7 @@ docker compose up -d --build</code></pre>
 }</code></pre>
         </div>
 
-        <p>A self-hosted relay is free and <strong>not subject to official paid-plan quotas, notification-history locks, or file-size paywalls</strong>; “Subscription management” in the app shows “Self-hosted relay”. All limits (devices, AI grants, switch cooldown, daily calls, image width, single-file size) can be customized or disabled with <code>0</code> in <code>.env</code> (see the table below and <code>.env.example</code>), and local notification history works without a subscription. Official paid-only features (background virtual screen, short-lived AI grants, and extra MCP links) are not included, and neither are <code>open_with_content</code> and <code>close_app</code>; the other tools are largely the same (under their original names, some with fewer parameters; see the <a href="/en/tools#rules">tools reference</a>), and results also carry the phone name (<code>_device</code>).</p>
+        <p>A self-hosted relay is free and <strong>not subject to the official plans' allowances</strong>; “Subscription management” in the app shows “Self-hosted relay”. All limits (devices, AI grants, switch cooldown, daily calls, image width, single-file size) can be customized or disabled with <code>0</code> in <code>.env</code> (see the table below and <code>.env.example</code>). The background virtual screen (app 1.2.19 or later) and short-lived AI grants are included; extra MCP links are not, and neither are <code>open_with_content</code> and <code>close_app</code>; the other tools are largely the same (under their original names, some with fewer parameters; see the <a href="/en/tools#rules">tools reference</a>), and results also carry the phone name (<code>_device</code>).</p>
         <p>To keep the open-source relay simple to run, it can differ from the official relay in a few details (for example, the official relay runs on Cloudflare Workers, hashes passwords with Argon2id instead of scrypt, and also has a daily data allowance). We keep the features and protections of the two as close as we can.</p>
 
         <h3>Point the app at your relay</h3>
@@ -274,7 +275,7 @@ docker compose up -d --build</code></pre>
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with the AI services listed</p>
+      <p>© 2026 PalmRelay · Open-source relay under Apache 2.0 · Independent project, not affiliated with, partnered with, or endorsed by the AI services mentioned here or the companies behind them</p>
       <ul class="footer-links">
         <li><a href="/en/docs">Docs</a></li>
         <li><a href="/en/tools">Tools reference</a></li>

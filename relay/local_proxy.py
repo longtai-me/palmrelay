@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import base64
 import collections
 import json
 import logging
@@ -31,7 +30,7 @@ import uuid
 from urllib.parse import urlsplit
 
 import websockets
-from mcp.server.mcpserver import MCPServer, Image
+from mcp.server.mcpserver import MCPServer
 
 from e2ee_crypto import E2eeCipher, generate_e2ee_key
 from mcp_defenses import (
@@ -42,6 +41,7 @@ from mcp_defenses import (
     needs_otp_scrub,
     expose_tool_errors,
     register_extended_phone_tools,
+    shot_result,
     sanitize_untrusted_data,
 )
 
@@ -543,7 +543,7 @@ class LocalE2eeProxy:
                 if date:
                     args["date"] = date
                 if hours:
-                    args["hours"] = max(1, min(int(hours), 24 * 3660))
+                    args["hours"] = max(1, min(int(hours), 24 * 366))
                 if app:
                     args["app"] = app
             return await self.call_phone_e2ee("notification_history", args, device=device)
@@ -602,8 +602,10 @@ class LocalE2eeProxy:
             if safe_crop:
                 a["crop"] = safe_crop
             r = await self.call_phone_e2ee("screenshot", a, device=device)
+            out = shot_result(r, safe_crop)
+            # Remembered only once there is an image: a failed shot is not a duplicate to skip.
             self._last_shot_by_dev[dev_key] = (cur_seq, shot_key, time.monotonic())
-            return Image(data=base64.b64decode(r["base64"]), format="jpeg")
+            return out
 
         @mcp.tool()
         async def click(i: int, return_screen: bool = True, device: str | None = None) -> dict:

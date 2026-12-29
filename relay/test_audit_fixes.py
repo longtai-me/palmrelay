@@ -3,6 +3,7 @@ webauthn_hw). Everything runs in-process: no network, no live server."""
 import asyncio
 import ipaddress
 import json
+import sqlite3
 import threading
 import time
 
@@ -493,6 +494,62 @@ def test_be09_whole_account_revocation_purges_pending_oauth(auth, relay):
     asyncio.run(scenario())
 
 
+def test_a_new_passkey_page_replaces_only_requests_nobody_answered(relay):
+    waiting = {"user_id": "u1", "created": time.time(), "outcome": None}
+    relay._oauth_reqs.update({
+        "waiting": waiting,
+        "answered": {"user_id": "u1", "created": time.time(), "outcome": "allowed"},
+        "someone_else": {"user_id": "u2", "created": time.time(), "outcome": None},
+    })
+    relay._drop_oauth_reqs("u1", unanswered_only=True)
+    assert set(relay._oauth_reqs) == {"answered", "someone_else"}
+    assert waiting["outcome"] == "revoked", "the phone may still answer it: that answer must not finalize it"
+
+
+@pytest.mark.parametrize("change", ["totp", "password"])
+def test_delete_account_sees_what_changed_while_the_password_was_checked(auth, monkeypatch, change):
+    uid = _new_user(auth)
+    real = multi_auth.verify_password
+
+    def slow_check(password, stored):
+        ok = real(password, stored)
+        if change == "totp":
+            _enable_totp(auth, uid)
+        else:
+            auth._conn.execute("UPDATE users SET password_hash = 'scrypt$changed' WHERE id = ?", (uid,))
+        return ok
+
+    # Only the check made by delete_account is slow; verify_totp_setup checks the password too.
+    calls = []
+    monkeypatch.setattr(multi_auth, "verify_password",
+                        lambda p, h: real(p, h) if calls else (calls.append(1), slow_check(p, h))[1])
+    with pytest.raises(PermissionError, match="TOTP" if change == "totp" else "請重試"):
+        asyncio.run(auth.delete_account(uid, PASSWORD))
+    assert auth._conn.execute("SELECT COUNT(*) FROM users WHERE id = ?", (uid,)).fetchone()[0] == 1
+
+
+def test_oauth_status_answers_with_the_same_cors_rules_as_the_rest(relay):
+    async def headers_for(origin):
+        sent = []
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        await relay({"type": "http", "method": "GET", "path": "/oauth/status", "raw_path": b"/oauth/status",
+                     "query_string": b"req=x", "headers": [(b"origin", origin.encode())],
+                     "client": ("203.0.113.10", 50000)}, receive, send)
+        return sent[0]["status"], dict(sent[0]["headers"])
+
+    status, known = asyncio.run(headers_for("https://claude.ai"))
+    assert status == 401 and known[b"access-control-allow-origin"] == b"https://claude.ai"
+    assert b"access-control-allow-credentials" not in known
+    status, unknown = asyncio.run(headers_for("https://evil.example"))
+    assert status == 401 and b"access-control-allow-origin" not in unknown
+
+
 # ---------- BE-03: nothing is exchanged with a phone before its first hello ----------
 
 def test_be03_plaintext_calls_and_events_wait_for_hello(auth, relay):
@@ -777,25 +834,6 @@ def test_be11_get_file_reads_mediastore_uris_only():
             enforce_argument_firewall("get_file", missing)
 
 
-def test_be11_put_file_folder_is_one_of_a_few_names():
-    base = {"name": "note.txt", "base64": "aGk=", "mime": "text/plain"}
-    for bad in ("..", "../..", "Download/..", "Download/../../data/data/org.palmrelay", "/sdcard", "Download/sub",
-                "Pictures\\x", "Android/data", ".", 7):
-        with pytest.raises(ValueError, match="put_file folder"):
-            enforce_argument_firewall("put_file", {**base, "folder": bad})
-    for given, canonical in (("Download", "Download"), ("documents", "Documents"), (" Pictures ", "Pictures"),
-                             ("MOVIES", "Movies"), ("Music", "Music")):
-        assert enforce_argument_firewall("put_file", {**base, "folder": given})["folder"] == canonical
-    for absent in ({}, {"folder": ""}, {"folder": None}):
-        enforce_argument_firewall("put_file", {**base, **absent})     # the phone's default folder
-    # The same rule applies to a put_file step inside a batch or a saved script.
-    for tool in ("batch_actions", "save_script"):
-        with pytest.raises(ValueError, match="put_file folder"):
-            enforce_argument_firewall(tool, {"steps": [{"type": "put_file", **base, "folder": "Download/../.."}]})
-        steps = enforce_argument_firewall(tool, {"steps": [{"type": "put_file", **base, "folder": "pictures"}]})["steps"]
-        assert steps[0]["folder"] == "Pictures"
-
-
 def test_be11_nat64_local_use_prefix_is_blocked():
     # 64:ff9b:1::/48 (RFC 8215) embeds an IPv4 address just like the well-known 64:ff9b::/96.
     for blocked in ("64:ff9b:1::a9fe:a9fe", "64:ff9b:1:ffff::7f00:1", "64:ff9b::a9fe:a9fe"):
@@ -934,3 +972,47 @@ def test_pairing_the_same_phone_again_drops_its_old_connection(auth):
     second = asyncio.run(auth.login_app_and_pair(EMAIL, PASSWORD, device_id="and_repair_phone", device_name="Pixel"))
     assert second["device_token"] != first["device_token"]
     assert dropped == [(uid, "and_repair_phone")]
+
+
+# The users table as relays up to 1.2.18 created it, with the columns of the retired paid plans.
+_USERS_1_2_18 = """CREATE TABLE users (
+    id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+    totp_secret_enc TEXT NOT NULL DEFAULT '', totp_enabled INTEGER NOT NULL DEFAULT 0,
+    pending_totp_enc TEXT NOT NULL DEFAULT '', last_totp_step INTEGER NOT NULL DEFAULT -1,
+    passkey_replace_allow INTEGER NOT NULL DEFAULT 0, plan TEXT NOT NULL DEFAULT 'free',
+    subscription_expires_at INTEGER NOT NULL DEFAULT 0, extra_devices INTEGER NOT NULL DEFAULT 0,
+    purchase_token_sha256 TEXT UNIQUE, lite_expires_at INTEGER NOT NULL DEFAULT 0, lite_token_sha256 TEXT UNIQUE,
+    session_version INTEGER NOT NULL DEFAULT 1, mcp_slug TEXT NOT NULL UNIQUE,
+    mcp_slug_expires_at INTEGER NOT NULL DEFAULT 0, last_device_switch_at INTEGER NOT NULL DEFAULT 0,
+    active_delete_cooldown_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"""
+
+
+def test_a_1_2_18_database_opens_and_old_plan_values_change_nothing(tmp_path):
+    db = str(tmp_path / "old.sqlite3")
+    con = sqlite3.connect(db)
+    con.execute(_USERS_1_2_18)
+    con.close()
+
+    def start() -> MultiUserAuth:
+        return MultiUserAuth(db_path=db, relay_secret="A" * 48, public_host=HOST, mailer=_CaptureMailer(),
+                             webauthn=HardwareWebAuthn(HOST))
+
+    a = start()
+    uid, token = _new_paired_user(a)
+    later = int(time.time()) + 30 * 86400
+    a._conn.execute("UPDATE users SET plan = 'pro', subscription_expires_at = ?, lite_expires_at = ? WHERE id = ?",
+                    (later, later, uid))
+    a.close()
+    a = start()
+    try:
+        s = a.account_summary(uid)
+        assert (s["plan"], s["subscription_expires_at"], s["max_devices"], s["max_ai_grants"]) == ("free", 0, 1, 1)
+        assert a.authenticate_device_token(token)["is_active"] is True
+        second = asyncio.run(a.login_app_and_pair(EMAIL, PASSWORD, device_id="and_second12345", device_name="Second",
+                                                  ip="198.51.100.1"))
+        assert second["device_active"] is False
+        a.create_mcp_client_token(uid, "One")
+        with pytest.raises(PermissionError, match="ai_limit_reached"):
+            a.create_mcp_client_token(uid, "Two")
+    finally:
+        a.close()

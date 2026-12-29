@@ -11,8 +11,7 @@ Verifies:
    - Enforces "用 passkey 觸碰代替按允許": disabled/rejected before binding a key, works after binding,
      and automatically resets to OFF when the last passkey is deleted!
 4. Login notification email sent on every login (web, social+MFA, Android app auto-pair), immune to CRLF injection.
-5. Device quota: an account allows FREE_MAX_DEVICES phones (default 1; the next phone logs in on standby), whatever
-   its plan column says.
+5. Device quota: an account allows FREE_MAX_DEVICES phones (default 1; the next phone logs in on standby).
 6. Auto-pairing & multi-tenant MCP isolation + MCP-side defenses:
    - User A's token reaches User A's named phones and is blocked (403) on User B's `/u/<slug_B>/mcp`.
    - MCP server blocks SSRF (`169.254.169.254`, `127.0.0.1`), USSD (`*21*...#`), scrubs `<|im_start|>` LLM tokens
@@ -34,7 +33,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from billing import effective_max_devices
+from billing import get_free_max_ai_grants, get_free_max_devices
 from mailer import Mailer
 from multi_auth import MultiUserAuth, totp_at
 from multi_relay import MultiRelayServer
@@ -584,14 +583,14 @@ async def test_auth_social_passkey_and_quota():
             pair1 = json.loads(b_p1)
             assert pair1["device_token"].startswith("pmd_") and pair1["mcp_url"].endswith("/mcp")
 
-            # 2nd phone on free plan -> still allowed to log in, starts in standby (device_active=False)!
+            # 2nd phone (FREE_MAX_DEVICES is 1) -> still allowed to log in, starts in standby (device_active=False)!
             st_p2, _, b_p2 = await app_login_both("pixel10_dev_02", "Pixel 10 備用機")
             assert st_p2 == 200, b_p2
             pair2 = json.loads(b_p2)
             assert pair2["device_active"] is False and pair2["account"]["active_device_count"] == 1
             assert pair2["account"]["device_count"] == 2
 
-            # Free user can switch active device from pixel10_dev_01 -> pixel10_dev_02
+            # The active phone can be switched from pixel10_dev_01 -> pixel10_dev_02
             st_sw1, _, b_sw1 = await asgi_req(
                 srv, "POST", "/api/app/devices/switch",
                 json_body={"activate_device_id": "pixel10_dev_02"},
@@ -602,7 +601,7 @@ async def test_auth_social_passkey_and_quota():
             assert sw1_j["device_active"] is True and sw1_j["device_switch_cooldown_until"] > int(real_time())
             assert sw1_j["device_switch_cooldown_exempt"] is False
 
-            # Switching back immediately on Free plan -> 429 device_switch_cooldown (1 hour)!
+            # Switching back immediately -> 429 device_switch_cooldown (1 hour)!
             st_sw2, _, b_sw2 = await asgi_req(
                 srv, "POST", "/api/app/devices/switch",
                 json_body={"activate_device_id": "pixel10_dev_01"},
@@ -610,34 +609,12 @@ async def test_auth_social_passkey_and_quota():
             )
             assert st_sw2 == 429 and "device_switch_cooldown" in b_sw2.decode(), (st_sw2, b_sw2)
 
-            # A self-hosted relay sells nothing: the old Play purchase endpoint is gone.
-            st_sub, _, b_sub = await asgi_req(
-                srv, "POST", "/api/app/subscription/verify",
-                json_body={"purchase_token": "play_purchase_token_ntd150_alice_valid"},
-                headers=[("authorization", f"Bearer {pair1['device_token']}")],
-            )
-            assert st_sub == 410 and json.loads(b_sub)["error"] == "self_hosted_no_paid_plans", (st_sub, b_sub)
-            # Usage: the default daily allowance matches the official Free plan (DAILY_TOOL_CALLS, 6000).
+            # Usage: DAILY_TOOL_CALLS defaults to 6000.
             st_u, _, b_u = await asgi_req(srv, "GET", "/api/app/usage",
                                           headers=[("authorization", f"Bearer {pair1['device_token']}")])
             u = json.loads(b_u)
             assert st_u == 200 and u["unlimited"] is False and u["limit"] == 6000 and 0 <= u["used_pct"] <= 100, (st_u, b_u)
-            # The plan column has no effect on a self-hosted relay: even "pro" in the database keeps the
-            # .env limits (1 phone here) and the switch cooldown.
-            alice_uid = pair1["account"]["user_id"]
-            auth._conn.execute(
-                "UPDATE users SET plan = 'pro', subscription_expires_at = ? WHERE id = ?",
-                (int(real_time()) + 86400 * 30, alice_uid),
-            )
-            acct_pro = auth.account_summary(alice_uid)
-            assert acct_pro["plan"] == "free" and acct_pro["max_devices"] == 1, acct_pro
-            st_sw3, _, b_sw3 = await asgi_req(
-                srv, "POST", "/api/app/devices/switch",
-                json_body={"activate_device_id": "pixel10_dev_01"},
-                headers=[("authorization", f"Bearer {pair1['device_token']}")],
-            )
-            assert st_sw3 == 429 and "device_switch_cooldown" in b_sw3.decode(), (st_sw3, b_sw3)
-            # More phones come only from the operator's FREE_MAX_DEVICES.
+            # More phones: the operator's FREE_MAX_DEVICES.
             os.environ["FREE_MAX_DEVICES"] = "4"
 
             # Pair devices 3, 4 (plus existing 1 & 2 -> 4 active); 5th device logs in as standby (device_active=False)!
@@ -654,7 +631,7 @@ async def test_auth_social_passkey_and_quota():
             pair5 = json.loads(b_p5)
             assert pair5["device_active"] is False and pair5["account"]["active_device_count"] == 4
 
-            # The 1-hour switch cooldown applies to every account (no Pro exemption on a self-hosted relay).
+            # The 1-hour switch cooldown applies to every account.
             st_sw_cd, _, b_sw_cd = await asgi_req(
                 srv, "POST", "/api/app/devices/switch",
                 json_body={"activate_device_id": "pixel10_dev_05", "deactivate_device_id": "pixel10_dev_04"},
@@ -740,7 +717,7 @@ async def test_auth_social_passkey_and_quota():
                 json_body={"passkey_assertion": app_del_assert}, headers=dev_hdr,
             )
             assert st_dp == 200 and json.loads(b_dp)["passkey_count"] == 1
-            print("ok  auto-pairing, 1-free / 4-paid Google Play NT$150/month quota, Settings device rename, and App Passkey confirm")
+            print("ok  auto-pairing, phone quota (FREE_MAX_DEVICES), Settings device rename, and App Passkey confirm")
         finally:
             ma_mod.time.time = real_time
             auth.close()
@@ -854,7 +831,13 @@ async def test_live_e2e_multi_tenant_mcp_and_passkey_oauth():
                         elif tool == "screenshot":
                             # Tiny 1x1 JPEG-like base64 payload + echo max_width via header/assert
                             assert m["args"].get("max_width") == 480, m["args"]
-                            res = {"base64": base64.b64encode(b"\xff\xd8\xff\xd9").decode("ascii")}
+                            res = {"base64": base64.b64encode(b"\xff\xd8\xff\xd9").decode("ascii"),
+                                   "width": 480, "height": 1040, "orig_width": 1080, "orig_height": 2340}
+                        elif tool == "virtual_screen_screenshot":
+                            # A request for 1080 is capped like a screenshot, and the display's real size comes back
+                            assert m["args"].get("max_width") == 720, m["args"]
+                            res = {"base64": base64.b64encode(b"\xff\xd8\xff\xd9").decode("ascii"),
+                                   "width": 540, "height": 960, "orig_width": 720, "orig_height": 1280}
                         else:
                             res = {"owner": owner_tag, "tool": tool, "args": m.get("args", {})}
                         await ws.send(json.dumps({"id": m["id"], "ok": True, "result": res}))
@@ -903,13 +886,19 @@ async def test_live_e2e_multi_tenant_mcp_and_passkey_oauth():
                 headers={"Cookie": cookie_a, "Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
             )
             assert xsite_post.status_code == 403, (xsite_post.status_code, xsite_post.text[:200])
-            auth_page = httpx.post(
-                f"{base}/authorize",
-                params=auth_params,
-                data={"csrf": csrf_val},
-                headers={"Cookie": cookie_a, "Origin": origin, "Sec-Fetch-Site": "same-origin"},
-            )
+            def open_passkey_page():
+                return httpx.post(
+                    f"{base}/authorize",
+                    params=auth_params,
+                    data={"csrf": csrf_val},
+                    headers={"Cookie": cookie_a, "Origin": origin, "Sec-Fetch-Site": "same-origin"},
+                )
+            left_page = open_passkey_page()   # opened and left without a touch
+            left_req = json.loads(left_page.text.split("const CFG=", 1)[1].split("};", 1)[0] + "}")["req"]
+            auth_page = open_passkey_page()   # opening it again works at once and replaces the first one
             assert auth_page.status_code == 200 and "CFG=" in auth_page.text, (auth_page.status_code, auth_page.text[:400])
+            left_app = httpx.post(f"{base}/oauth/passkey-approve", headers=hdr_a, json={"req": left_req, "assertion": {}})
+            assert left_app.status_code == 404, (left_app.status_code, left_app.text[:200])
             cfg_raw = auth_page.text.split("const CFG=", 1)[1].split("};", 1)[0] + "}"
             cfg = json.loads(cfg_raw)
             assert cfg["publicKey"]["userVerification"] == "discouraged"
@@ -983,6 +972,10 @@ async def test_live_e2e_multi_tenant_mcp_and_passkey_oauth():
             # after click (which defaults return_screen=True), screenshot works again.
             code_s1, body_s1 = await asyncio.to_thread(mcp_rpc, mcp_url_a, tok_a, "screenshot")
             assert code_s1 == 200 and body_s1["result"]["content"][0]["type"] == "image", body_s1
+            assert "1080x2340" in body_s1["result"]["content"][1]["text"] and "by 2.25." in body_s1["result"]["content"][1]["text"], body_s1
+            code_v, body_v = await asyncio.to_thread(mcp_rpc, mcp_url_a, tok_a, "virtual_screen_screenshot", {"max_width": 1080})
+            assert code_v == 200 and body_v["result"]["content"][0]["type"] == "image", body_v
+            assert "540x960" in body_v["result"]["content"][1]["text"] and "by 1.333." in body_v["result"]["content"][1]["text"], body_v
             code_s2, body_s2 = await asyncio.to_thread(mcp_rpc, mcp_url_a, tok_a, "screenshot")
             assert code_s2 == 200 and "Skipped duplicate screenshot" in body_s2["result"]["content"][0]["text"], body_s2
             code_clk, body_clk = await asyncio.to_thread(mcp_rpc, mcp_url_a, tok_a, "click", {"i": 1})
@@ -1062,19 +1055,18 @@ async def test_cloudflare_email_bridge():
     print("ok  Cloudflare Worker email bridge payload (bearer auth, escaped html, messageId)")
 
 
-async def test_billing_addons_lite_and_free_override():
-    now = int(time.time())
-    # Self-hosted relay: whatever the plan column says, the phone limit is FREE_MAX_DEVICES.
-    for plan in ("free", "plus", "pro"):
-        assert effective_max_devices(plan, now + 86400 * 30, now=now) == 1
-
-    # 3. Self-hosted relay FREE_MAX_DEVICES override
+def test_free_limits_from_the_environment():
+    # FREE_MAX_DEVICES sets the phone limit, and two AIs per phone unless FREE_MAX_AI_GRANTS says otherwise.
+    assert (get_free_max_devices(), get_free_max_ai_grants()) == (1, 1)
     os.environ["FREE_MAX_DEVICES"] = "10"
     try:
-        assert effective_max_devices("free", 0, now=now) == 10
+        assert (get_free_max_devices(), get_free_max_ai_grants()) == (10, 20)
+        os.environ["FREE_MAX_AI_GRANTS"] = "3"
+        assert get_free_max_ai_grants() == 3
     finally:
         os.environ.pop("FREE_MAX_DEVICES", None)
-    print("ok  self-hosted ignores paid plans; FREE_MAX_DEVICES sets the phone limit")
+        os.environ.pop("FREE_MAX_AI_GRANTS", None)
+    print("ok  FREE_MAX_DEVICES and FREE_MAX_AI_GRANTS set the limits")
 
 
 async def test_run3_security_hardening():
@@ -1092,8 +1084,23 @@ async def test_run3_security_hardening():
             assert b'<meta name="color-scheme" content="light dark">' in body
             csp_val = hdrs.get("content-security-policy", "")
             assert "default-src 'none'" in csp_val and "unsafe-inline" not in csp_val
+            # Site pages keep no opener; the console, which an OAuth popup may lead to, is left as it was.
+            assert hdrs.get("cross-origin-opener-policy") == (None if route == "/console" else "same-origin"), route
         st, hdrs, body = await asgi_req(srv, "GET", "/assets/styles.css")
         assert st == 200 and b"color-scheme: light dark" in body
+        assert hdrs.get("cross-origin-opener-policy") is None
+        # As on the official relay: a HEAD of a site page carries it too; the OAuth page and JSON do not.
+        st, hdrs, body = await asgi_req(srv, "HEAD", "/")
+        assert st == 200 and body == b"" and hdrs.get("cross-origin-opener-policy") == "same-origin"
+        for route, want in (("/authorize", 400), ("/.well-known/oauth-authorization-server", 200)):
+            st, hdrs, _ = await asgi_req(srv, "GET", route)
+            assert st == want and hdrs.get("cross-origin-opener-policy") is None, (route, st)
+        # Every site page links to the tools page.
+        for route, title in (("/tools", "<title>MCP 工具清單"), ("/tools/", "<title>MCP 工具清單"),
+                             ("/en/tools", "<title>MCP tools reference"), ("/en/tools/", "<title>MCP tools reference")):
+            st, hdrs, body = await asgi_req(srv, "GET", route)
+            assert st == 200 and hdrs.get("content-type", "").startswith("text/html"), (route, st)
+            assert title.encode() in body and hdrs.get("cross-origin-opener-policy") == "same-origin", route
 
         # Register, pair device, record OAuth grant, verify web DELETE /account/devices & /account/grants & /account/revoke-all
         st, _, b = await asgi_req(srv, "POST", "/auth/register/start",
@@ -1127,19 +1134,23 @@ async def test_run3_security_hardening():
         assert st == 200 and json.loads(b)["device_count"] == 0
 
         # Verify tiered AI authorization quota & TTL:
-        # Free: max 1 AI, 1/3/6/9/12mo (30/90/180/270/360) or permanent (0); Pro short (0.5/1/7/14/21/27) forbidden (403)
-        for short_days in (0.5, 1, 7, 14, 21, 27):
-            st, _, _ = await asgi_req(srv, "POST", "/account/tokens",
+        # Max 1 AI; any listed lifetime: 1/6/12 hours, 1/7/14/21/27 days, 1/3/6/9/12 months, or permanent (0)
+        for short_days in (1 / 24, 0.25, 0.5, 1, 7, 14, 21, 27):
+            st, _, b = await asgi_req(srv, "POST", "/account/tokens",
                                       json_body={"name": "ShortFree", "ttl_days": short_days}, headers=auth_hdrs)
-            assert st == 403, f"expected 403 for free short ttl_days={short_days}, got {st}"
+            assert st == 201, f"expected 201 for short ttl_days={short_days}, got {st}"
+            left = json.loads(b)["expires_at"] - int(time.time())
+            assert abs(left - round(short_days * 86400)) <= 5, (short_days, left)
+            st, _, _ = await asgi_req(srv, "POST", "/account/revoke-all", headers=auth_hdrs)
+            assert st == 200
         for bad_days in (-1, 15, 60, 120, 365, 400):
             st, _, _ = await asgi_req(srv, "POST", "/account/tokens",
                                       json_body={"name": "BadTTL", "ttl_days": bad_days}, headers=auth_hdrs)
             assert st == 400, f"expected 400 for ttl_days={bad_days}, got {st}"
-        # Free allows permanent (0) MCP link & 1~12mo MCP link, rejects <30d MCP link (403)
-        st, _, _ = await asgi_req(srv, "POST", "/account/mcp-link",
+        # The MCP link takes any listed lifetime too
+        st, _, b = await asgi_req(srv, "POST", "/account/mcp-link",
                                   json_body={"ttl_days": 7, "rotate": False}, headers=auth_hdrs)
-        assert st == 403, f"expected 403 for free short mcp-link ttl, got {st}"
+        assert st == 200 and abs(json.loads(b)["mcp_url_expires_at"] - int(time.time()) - 7 * 86400) <= 5, (st, b)
         st, _, b = await asgi_req(srv, "POST", "/account/mcp-link",
                                   json_body={"ttl_days": 30, "rotate": True}, headers=auth_hdrs)
         assert st == 200 and json.loads(b)["mcp_url_expires_at"] > int(time.time())
@@ -1164,26 +1175,24 @@ async def test_run3_security_hardening():
 
         st, _, _ = await asgi_req(srv, "POST", "/account/tokens",
                                   json_body={"name": "FreeAI-2", "ttl_days": 30}, headers=auth_hdrs)
-        assert st == 403, f"expected 403 for 2nd AI on free plan, got {st}"
-        # Revoke FreeAI-1 so we can test Pro tier
+        assert st == 403, f"expected 403 for the 2nd AI, got {st}"
+        # Revoke FreeAI-1 to free the slot
         st, _, _ = await asgi_req(srv, "POST", "/account/revoke-all", headers=auth_hdrs)
         assert st == 200
 
-        # The plan column has no effect: "plus"/"pro" in the database neither raises the AI limit nor
-        # unlocks short-lived grants on a self-hosted relay.
-        now_ts = int(time.time())
-        for fake_plan in ("plus", "pro"):
-            auth._conn.execute(
-                "UPDATE users SET plan = ?, subscription_expires_at = ?, extra_devices = 0 WHERE id = ?",
-                (fake_plan, now_ts + 86400 * 30, uid),
-            )
-            summ = auth.account_summary(uid)
-            assert summ["plan"] == "free" and summ["max_ai_grants"] == 1, summ
-            for short_days in (0.5, 1, 7, 27):
-                st, _, b = await asgi_req(srv, "POST", "/account/tokens",
-                                          json_body={"name": f"Short-{short_days}", "ttl_days": short_days}, headers=auth_hdrs)
-                assert st == 403 and b"plus_required_for_short_ttl" in b, (fake_plan, short_days, st, b)
-        auth._conn.execute("UPDATE users SET plan = 'free', subscription_expires_at = 0 WHERE id = ?", (uid,))
+        # Short-lived grants are open to every account, and each still takes the one AI slot.
+        for short_days in (0.5, 1, 7, 27):
+            st, _, b = await asgi_req(srv, "POST", "/account/tokens",
+                                      json_body={"name": f"Short-{short_days}", "ttl_days": short_days}, headers=auth_hdrs)
+            assert st == 201, (short_days, st, b)
+            st2, _, b2 = await asgi_req(srv, "POST", "/account/tokens",
+                                        json_body={"name": "Second", "ttl_days": 30}, headers=auth_hdrs)
+            assert st2 == 403 and b"ai_limit_reached" in b2, (short_days, st2, b2)
+            st3, _, _ = await asgi_req(srv, "POST", "/account/revoke-all", headers=auth_hdrs)
+            assert st3 == 200
+        st, _, b = await asgi_req(srv, "POST", "/account/tokens",
+                                  json_body={"name": "Odd", "ttl_days": 2}, headers=auth_hdrs)
+        assert st == 400, (st, b)
 
         # Force-expire a client token and verify resolve_mcp_bearer rejects it
         tok_1d = auth.create_mcp_client_token(uid, "ShortLived", ttl_days=30)
@@ -1310,7 +1319,7 @@ async def test_run3_security_hardening():
         )
         assert st == 403, f"expected 403 for standby device on /api/app/mcp-link, got {st}"
 
-        # Go-Live: Forgot Password Reset + RTDN Refund Revocation + Permanent Account Deletion
+        # Forgot Password Reset + Permanent Account Deletion
         # 1. Password reset does not enumerate non-existent email
         st, _, b = await asgi_req(
             srv, "POST", "/auth/password-reset/start",
@@ -1344,11 +1353,7 @@ async def test_run3_security_hardening():
         cool_csrf = json.loads(cool_lb)["csrf_token"]
         cool_cookie = cool_hdrs["set-cookie"].split(";", 1)[0]
 
-        # 3. The Google Play notification webhook no longer exists on a self-hosted relay.
-        st, _, _ = await asgi_req(srv, "POST", "/webhooks/google-play/rtdn", json_body={"message": {"data": ""}})
-        assert st == 404, st
-
-        # 4. Permanent Account Deletion (wrong password rejected, right password wipes account)
+        # 3. Permanent Account Deletion (wrong password rejected, right password wipes account)
         cool_auth_hdrs = [("cookie", cool_cookie), ("x-csrf-token", cool_csrf)]
         st, _, _ = await asgi_req(srv, "POST", "/account/delete",
                                   json_body={"password": "WrongPassword!999"}, headers=cool_auth_hdrs)
@@ -1364,7 +1369,8 @@ async def test_run3_security_hardening():
         dir_tools = await srv.mcp_directory.list_tools()
         full_names = {t.name for t in full_tools}
         dir_names = {t.name for t in dir_tools}
-        assert len(full_tools) == 69 and len(dir_tools) == 54, (len(full_tools), len(dir_tools))
+        assert len(full_tools) == 79 and len(dir_tools) == 64, (len(full_tools), len(dir_tools))
+        assert sum(n.startswith("virtual_screen_") for n in full_names) == 10, sorted(full_names)
         for t in (*full_tools, *dir_tools):
             assert t.annotations is not None and t.annotations.title, f"missing ToolAnnotations.title on {t.name}"
             wire = t.annotations.model_dump(by_alias=True, exclude_none=True)  # field names as sent to clients
@@ -1508,7 +1514,7 @@ async def test_run4_security_audit_fixes():
 
         # Console HTML must not contain undefined `pro?TTL_STOPS`
         st_con, _, b_con = await asgi_req(srv, "GET", "/console", headers=[("cookie", cookie)])
-        assert st_con == 200 and b"pro?TTL_STOPS" not in b_con and b"plus?TTL_STOPS" in b_con
+        assert st_con == 200 and b"pro?TTL_STOPS" not in b_con and b"TTL_STOPS.reduce" in b_con
 
         _, _, ob = await asgi_req(srv, "POST", "/account/passkeys/register/options", headers=auth_hdrs)
         pk_priv, pk_cid, good_cred = build_hw_attestation_credential(
@@ -1568,7 +1574,7 @@ async def test_run5_security_audit_fixes():
     H-5 (packed attestation OU=Authenticator Attestation), H-9 (paused/e2ee_only checks),
     M-6 (rate limits, password reset MFA attempt counting, Passkey step-up on disable_totp & 2nd passkey),
     M-8 (nested steps depth/length/batch_actions + install_apk.uri),
-    M-10 (RTDN package_name check + rate limit), M-11 (/oauth/status terminal consumption).
+    M-11 (/oauth/status terminal consumption).
     """
     from mcp_defenses import enforce_argument_firewall, sanitize_untrusted_data
 
@@ -1736,6 +1742,22 @@ async def test_run5_security_audit_fixes():
         st_s2, _, b_s2 = await asgi_req(srv, "GET", "/oauth/status", query="req=rid_term_1", headers=[("cookie", cookie)])
         assert st_s2 == 404 and json.loads(b_s2)["status"] == "gone", (st_s2, b_s2)
 
+        # Without Passkey mode the phone is being asked: a second /authorize waits for the first (429), which stays.
+        from urllib.parse import quote, urlencode
+        authz_q = urlencode({
+            "response_type": "code", "client_id": j1["client_id"], "state": "s",
+            "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+            "code_challenge": "A" * 43, "code_challenge_method": "S256",
+        })
+        st_g, _, b_g = await asgi_req(srv, "GET", "/authorize", query=authz_q, headers=[("cookie", cookie)])
+        assert st_g == 200, (st_g, b_g[:300])
+        csrf_g = b_g.decode().split('name="csrf" value="', 1)[1].split('"', 1)[0]
+        srv._oauth_reqs["rid_waiting"] = {"user_id": uid, "created": time.time(), "outcome": None, "final_redirect": None}
+        st_w, _, b_w = await asgi_req(srv, "POST", "/authorize", query=authz_q, raw_body=f"csrf={quote(csrf_g)}".encode(),
+                                      headers=[("cookie", cookie), ("content-type", "application/x-www-form-urlencoded")])
+        assert st_w == 429 and "另一個登入請求" in b_w.decode(), (st_w, b_w[:300])
+        assert srv._oauth_reqs.pop("rid_waiting")["outcome"] is None
+
         # H-9: call_user_phone rejects paused & e2ee_only devices (except approve_client)
         from multi_relay import ConnectedDevice
         rt = srv._runtime(uid)
@@ -1789,14 +1811,14 @@ async def test_run5_security_audit_fixes():
         auth._conn.commit()
 
         auth.close()
-    print("ok  Run 5 security audit fixes (H-1/H-2/H-3/H-5/H-9/M-6/M-8/M-10/M-11)")
+    print("ok  Run 5 security audit fixes (H-1/H-2/H-3/H-5/H-9/M-6/M-8/M-11)")
 
 
 async def main():
     await test_run3_security_hardening()
     await test_run4_security_audit_fixes()
     await test_run5_security_audit_fixes()
-    await test_billing_addons_lite_and_free_override()
+    test_free_limits_from_the_environment()
     await test_cloudflare_email_service_rest_api()
     await test_cloudflare_email_bridge()
     await test_auth_social_passkey_and_quota()

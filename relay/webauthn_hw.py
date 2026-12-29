@@ -373,7 +373,7 @@ class HardwareWebAuthn:
 
     def verify_hardware_registration(self, user_id: str, credential: dict) -> dict:
         """Verifies a hardware security key WebAuthn registration response.
-        Returns {cred_id, public_key_pem, alg, aaguid_hex, sign_count}.
+        Returns {cred_id, public_key_pem, alg, aaguid, sign_count}.
         """
         if not isinstance(credential, dict):
             raise ValueError("credential must be an object")

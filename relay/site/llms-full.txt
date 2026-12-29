@@ -9,9 +9,9 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 
 - Shared endpoint: `https://palmrelay.org/mcp` (OAuth 2.1 + PKCE). Lists 63 tools.
 - Personal endpoint: `https://palmrelay.org/u/<slug>/mcp`. Lists 78 tools; the 15 extra ones are marked "personal URL only" below.
-- Tools marked "Plus/Pro" need that plan. A self-hosted relay has no official usage or notification-history limits, but it does not provide the background virtual screen or other Plus/Pro features.
+- Every tool works on every plan. Plans differ in allowances only: how many phones and AIs can be connected, daily calls and transfer, image width and file size. On a self-hosted relay the operator sets these.
 - Names: 15 tools are listed under verb-first names; the earlier names are still accepted (`torch` → `set_torch`, `brightness` → `set_brightness`, `dnd` → `set_dnd`, `screenshot` → `take_screenshot`, `network_info` → `get_network_info`, `call_log` → `list_calls`, `app_traffic` → `get_app_traffic`, `phone_status` → `get_phone_status`, `media_key` → `press_media_key`, `edit_key` → `press_edit_key`, `press` → `press_system_button`, `list_events` → `list_calendar_events`, `add_event` → `add_calendar_event`, `notification_history` → `list_notification_history`, `get_events` → `wait_for_notifications`). Three tools are no longer listed but can still be called: `click_text` and `click_node` (covered by `click`) and `open_and_wait` (use `open_url` then `wait_for`).
-- A self-hosted relay lists 69 tools on the personal URL and 54 on the shared URL (which leaves out 15: shell, installing apps, scripts and similar). It uses, and only accepts, the earlier names; `click_text`, `click_node` and `open_and_wait` are still in its list. It does not have `open_with_content`, `close_app` or the 10 `virtual_screen_*` tools. Its `click` takes an element index only (use `click_text` or `click_node` to tap by text or id). `batch_actions` and `run_script` are listed on the personal URL but need the background virtual screen, which the app does not run for a self-hosted relay.
+- A self-hosted relay lists 79 tools on the personal URL and 64 on the shared URL (which leaves out 15: shell, installing apps, scripts and similar). It uses, and only accepts, the earlier names; `click_text`, `click_node` and `open_and_wait` are still in its list. It does not have `open_with_content` or `close_app`. Its `click` takes an element index only (use `click_text` or `click_node` to tap by text or id). The 10 `virtual_screen_*` tools, `batch_actions` and `run_script` need app 1.2.19 or later.
 
 ## Rules that apply to every tool
 
@@ -32,7 +32,7 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 ### Notifications (read & dismiss) (4)
 
 - `list_notifications`: Reads current notifications from allowlisted apps. One-time codes are masked. [read-only]
-- `list_notification_history`: Reads notification history saved on the phone, including dismissed ones. Needs Lite or higher, or a self-hosted relay. [read-only; Lite or higher, or self-hosted]
+- `list_notification_history`: Reads notification history saved on the phone, including dismissed ones. Notification history must first be turned on in the app. [read-only]
 - `wait_for_notifications`: Returns notifications that arrived after a sequence number, optionally waiting up to 30 seconds. New notifications arrive only when the notification group is set to “Always allow”. [read-only]
 - `clear_notifications`: Dismisses one notification by key, or all notifications from allowlisted apps.
 
@@ -78,8 +78,8 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 
 ### Screen taps, typing & open apps (17)
 
-- `click`: Taps an element by text, resource ID, content description or screen index. Plus/Pro can tap several targets in one call.
-- `tap`: Taps screen coordinates. Plus/Pro can tap several points in one call.
+- `click`: Taps an element by text, resource ID, content description or screen index. Several targets can be tapped in one call.
+- `tap`: Taps screen coordinates. Several points can be tapped in one call.
 - `double_tap`: Double-taps a coordinate or element.
 - `long_press`: Long-presses a coordinate or element.
 - `type_text`: Focuses a field and types text, optionally submitting it. Masked password fields are always refused.
@@ -94,20 +94,20 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 - `close_app`: Force-stops an app (needs the built-in wireless ADB). Protected and system apps are refused.
 - `go_to`: Jumps straight to a chat, contact or page inside an app.
 - `open_url`: Opens an http(s) link in the phone's browser.
-- `batch_actions`: Runs several UI steps in sequence on the background virtual screen. [Plus/Pro; personal URL only]
+- `batch_actions`: Runs several UI steps in sequence on the background virtual screen. [personal URL only]
 
-### Background virtual screen (Plus/Pro) (10)
+### Background virtual screen (10)
 
-- `virtual_screen_start`: Starts a hidden background screen so AI can operate apps without taking over the visible screen. Wireless ADB must be paired first. [Plus/Pro]
-- `virtual_screen_stop`: Closes the background virtual screen. [Plus/Pro]
+- `virtual_screen_start`: Starts a hidden background screen so AI can operate apps without taking over the visible screen. Wireless ADB must be paired first.
+- `virtual_screen_stop`: Closes the background virtual screen.
 - `virtual_screen_status`: Checks whether the background virtual screen and wireless ADB are ready. [read-only]
-- `virtual_screen_open_app`: Opens an app on the background virtual screen. [Plus/Pro]
-- `virtual_screen_read_screen`: Reads the text and controls on the background virtual screen. [read-only; Plus/Pro]
-- `virtual_screen_screenshot`: Captures the background virtual screen as a JPEG. [read-only; Plus/Pro]
-- `virtual_screen_tap`: Taps coordinates on the background virtual screen. [Plus/Pro]
-- `virtual_screen_swipe`: Swipes on the background virtual screen. [Plus/Pro]
-- `virtual_screen_type_text`: Types text into a field on the background virtual screen. [Plus/Pro]
-- `virtual_screen_press`: Presses a key on the background virtual screen: back, home, recents, enter, backspace or tab. [Plus/Pro]
+- `virtual_screen_open_app`: Opens an app on the background virtual screen.
+- `virtual_screen_read_screen`: Reads the text and controls on the background virtual screen. [read-only]
+- `virtual_screen_screenshot`: Captures the background virtual screen as a JPEG. [read-only]
+- `virtual_screen_tap`: Taps coordinates on the background virtual screen.
+- `virtual_screen_swipe`: Swipes on the background virtual screen.
+- `virtual_screen_type_text`: Types text into a field on the background virtual screen.
+- `virtual_screen_press`: Presses a key on the background virtual screen: back, home, recents, enter, backspace or tab.
 
 ### Volume, brightness, flashlight & scripts (11)
 
@@ -118,10 +118,10 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 - `set_torch`: Turns the flashlight on or off.
 - `press_media_key`: Controls media playback: play/pause, next, previous or stop.
 - `speak`: Speaks text aloud through the phone's speaker (text-to-speech).
-- `save_script`: Saves a list of steps as a reusable script with parameters. Scripts run only on the background virtual screen. [Plus/Pro; personal URL only]
+- `save_script`: Saves a list of steps as a reusable script with parameters. Scripts run only on the background virtual screen. [personal URL only]
 - `list_scripts`: Lists saved scripts and the parameters they need. [read-only; personal URL only]
 - `delete_script`: Deletes a saved script. [personal URL only]
-- `run_script`: Runs a saved script on the background virtual screen. [Plus/Pro; personal URL only]
+- `run_script`: Runs a saved script on the background virtual screen. [personal URL only]
 
 ### Reply to notifications (1)
 
@@ -146,7 +146,7 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 - `list_devices`：列出帳號下已連線的手機；有多支手機時先呼叫，再用 device 指定目標。
 - `get_phone_status`：檢查手機是否在線，並診斷各權限群組、系統權限、無障礙與通知服務狀態及電量。
 - `list_notifications`：讀取白名單 App 目前的通知；驗證碼會被遮蔽。
-- `list_notification_history`：讀取手機上保存的通知紀錄，包含已清除的通知；需 Lite 以上方案或自架中繼。
+- `list_notification_history`：讀取手機上保存的通知紀錄，包含已清除的通知；需先在 App 開啟通知紀錄。
 - `wait_for_notifications`：取得某個序號之後新到的通知，可選擇等待最多 30 秒；通知群組需設為「一律允許」才收得到新通知。
 - `read_screen`：把目前畫面的文字與控制項讀成有編號的清單，可只回傳差異或符合關鍵字的項目。
 - `read_list`：自動捲動清單並收集每一項的文字。
@@ -164,8 +164,8 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 - `get_network_info`：顯示目前網路類型、是否可上網、是否計量、頻寬估計、IP 與 DNS。
 - `get_app_traffic`：列出最近一段時間用掉最多行動數據或 Wi-Fi 流量的 App。
 - `get_action_log`：顯示 AI 最近在這支手機上做過的動作（已去識別）。
-- `click`：依文字、資源 ID、內容描述或畫面編號點擊元件；Plus／Pro 可一次依序點多個目標。
-- `tap`：點擊螢幕座標；Plus／Pro 可一次點多個座標。
+- `click`：依文字、資源 ID、內容描述或畫面編號點擊元件；可一次依序點多個目標。
+- `tap`：點擊螢幕座標；可一次點多個座標。
 - `double_tap`：在座標或元件上點兩下。
 - `long_press`：在座標或元件上長按。
 - `type_text`：聚焦輸入欄並輸入文字，可選擇送出；以遮蔽方式顯示的密碼欄一律拒絕。
@@ -240,8 +240,8 @@ The rest of this file is the content of llms.txt.
 - MCP 網址有兩種：共用網址 `https://palmrelay.org/mcp` 只接受 OAuth，列出 63 項工具；個人網址 `https://palmrelay.org/u/<slug>/mcp` 列出 78 項（多出的 15 項是執行 shell、安裝 App、腳本等，只在個人網址提供）。完整清單見 https://palmrelay.org/tools 。
 - 端對端加密盲中繼只適用於經 `local_proxy.py` 連線的本機 AI；ChatGPT、Claude 網頁版等雲端 AI 走標準 TLS 連線，不適用。
 - 硬體 Passkey（1.2.14 起）：開啟「用 Passkey 觸碰代替按允許」並綁定 FIDO2 安全金鑰後，可在手機上用 NFC 感應或 USB-C 連接金鑰來核准敏感動作；需使用帳號配對且手機已解鎖，AI 登入授權的確認不適用。1.2.15 起可選三種觸碰模式：嚴格（一律在確認頁上批准）、建議（預設；一般請求可直接觸碰批准，高風險請求須在確認頁上批准）、寬鬆（高風險請求也可直接觸碰批准；金鑰沒有螢幕，觸碰不代表看過請求內容），也可以在 App 內移除已綁定的硬體 Passkey。
-- 自架的開源中繼不含背景虛擬螢幕等官方 Plus／Pro 進階功能。
-- 權限：多組細粒度權限群組，各自可設「不允許／事先詢問／一律允許」，新安裝預設全部「不允許」。以遮蔽方式顯示的密碼欄、系統設定、通知欄與受保護 App（依套件名稱自動列入常見銀行、錢包、驗證器，其他可自行加入）不開放；手機鎖定時不能讀取或操作畫面，其他讀取預設也暫停（可在「其他選項」改為允許）；驗證碼預設遮蔽；白名單 App 的通知可存於手機供 list_notification_history 分包讀取（官方中繼保留期間依方案而定，自架中繼不受限制，皆可隨時關閉）；可一鍵「暫停所有動作」。
+- 所有功能在每個方案都能使用，方案之間只差額度；自架的開源中繼提供相同的背景虛擬螢幕（需 1.2.19 以上的 App），額度由架設者設定。
+- 權限：多組細粒度權限群組，各自可設「不允許／事先詢問／一律允許」，新安裝預設全部「不允許」。以遮蔽方式顯示的密碼欄、系統設定、通知欄與受保護 App（依套件名稱自動列入常見銀行、錢包、驗證器，其他可自行加入）不開放；手機鎖定時不能讀取或操作畫面，其他讀取預設也暫停（可在「其他選項」改為允許）；驗證碼預設遮蔽；白名單 App 的通知可存於手機供 list_notification_history 分包讀取（預設關閉，保留期間由你自己選擇，可隨時關閉與刪除）；可一鍵「暫停所有動作」。
 - 傳簡訊、打電話、回覆訊息、執行腳本：設為「事先詢問」時要在手機上確認。傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問；回覆訊息與執行腳本每次都問。shell 指令與安裝 App 不論設定，每一筆都要在手機上確認。
 - 資料：中繼只保留帳號登入與配對所需最小資料；畫面、通知與指令即時轉發不落地。官方中繼採 Cloudflare 全球網路與 Google Cloud（美國地區）混合雲架構，依方案、負載與可用性動態調度與容錯移轉。可在 App 或網頁控制台永久刪除帳號。
 - 介面語言：繁體中文、簡體中文、英文、日文、韓文。
@@ -249,7 +249,7 @@ The rest of this file is the content of llms.txt.
 
 ## 方案 / Pricing
 
-- 提供免費方案與多層級付費訂閱方案（以新台幣計價，透過藍新金流信用卡定期定額收款，隨時可在 App 或網頁控制台取消自動續訂）。各方案最新開放狀態、價格、手機與 AI 授權數、截圖／單檔上限、本機通知保留期間、進階功能（如背景虛擬螢幕、短效授權）與客服範圍，一律以 [官網方案頁](https://palmrelay.org/#pricing) 及 App 內「訂閱管理」公告為準。
+- 提供免費方案與多層級付費訂閱方案（以新台幣計價，透過藍新金流信用卡定期定額收款，隨時可在 App 或網頁控制台取消自動續訂）。各方案最新開放狀態、價格、手機與 AI 授權數、截圖／單檔上限與客服範圍，一律以 [官網方案頁](https://palmrelay.org/#pricing) 及 App 內「訂閱管理」公告為準。
 - 每日工具呼叫與傳輸額度採 24 小時滾動視窗，依系統資源動態維護調整；連線自架開源中繼完全免費且不受官方方案限制。
 
 ## 文件 / Docs

@@ -1,12 +1,12 @@
 """Multi-user identity, TOTP, bind-only Social OAuth (Google/GitHub/Meta), Hardware Passkeys,
-device quota (1 free / 4 paid), and SQLite persistence for PalmRelay v2.
+device quota, and SQLite persistence for PalmRelay v2.
 """
 import asyncio, base64, collections, hashlib, hmac, json, logging, os, re, secrets, sqlite3, struct, threading, time
 from urllib.parse import urlencode
 import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from billing import effective_max_ai_grants, effective_max_devices, get_device_switch_cooldown_seconds
+from billing import get_device_switch_cooldown_seconds, get_free_max_ai_grants, get_free_max_devices
 from mailer import Mailer, clean_header, normalize_email
 from webauthn_hw import HardwareWebAuthn
 
@@ -14,9 +14,9 @@ log = logging.getLogger("uvicorn.error")
 
 SOCIAL_PROVIDERS = ("google", "github", "meta")
 ONE_HOUR_DAYS = 1 / 24
-PLUS_SHORT_GRANT_DAYS = (ONE_HOUR_DAYS, 0.25, 0.5, 1, 7, 14, 21, 27)
-FREE_MONTH_GRANT_DAYS = (30, 90, 180, 270, 360)  # 1 / 3 / 6 / 9 / 12 months
-ALL_GRANT_DAYS = PLUS_SHORT_GRANT_DAYS + FREE_MONTH_GRANT_DAYS + (0,)  # 0 = permanent
+SHORT_GRANT_DAYS = (ONE_HOUR_DAYS, 0.25, 0.5, 1, 7, 14, 21, 27)
+MONTH_GRANT_DAYS = (30, 90, 180, 270, 360)  # 1 / 3 / 6 / 9 / 12 months
+ALL_GRANT_DAYS = SHORT_GRANT_DAYS + MONTH_GRANT_DAYS + (0,)  # 0 = permanent
 DEFAULT_GRANT_DAYS = 30
 MAX_GRANT_DAYS = 360
 
@@ -27,14 +27,14 @@ class CooldownError(Exception):
         self.retry_after = max(1, int(retry_after))
 
 
-def normalize_grant_days(days: int | float | str | None = DEFAULT_GRANT_DAYS, is_plus: bool = False) -> int | float:
-    """Free: 1/3/6/9/12 months (30/90/180/270/360d) or permanent (0). Plus: + 1h/6h/12h/1/7/14/21/27d."""
+def normalize_grant_days(days: int | float | str | None = DEFAULT_GRANT_DAYS) -> int | float:
+    """1/6/12 hours, 1/7/14/21/27 days, 1/3/6/9/12 months (30/90/180/270/360d) or permanent (0)."""
     if days is None or days == "":
         return DEFAULT_GRANT_DAYS
     try:
         f = float(days)
     except (TypeError, ValueError):
-        raise ValueError("授權時限無效（支援 1/3/6/9/12 個月或永久）")
+        raise ValueError("授權時限無效（支援 1 / 6 / 12 小時、1 / 7 / 14 / 21 / 27 天、1/3/6/9/12 個月或永久）")
     if abs(f - ONE_HOUR_DAYS) < 0.001:
         n: int | float = ONE_HOUR_DAYS
     elif f in (0.25, 0.5):
@@ -42,16 +42,10 @@ def normalize_grant_days(days: int | float | str | None = DEFAULT_GRANT_DAYS, is
     elif f.is_integer():
         n = int(f)
     else:
-        raise ValueError("授權時限無效（支援 1/3/6/9/12 個月或永久）")
-    if n == 0:
-        return 0
-    if n in PLUS_SHORT_GRANT_DAYS:
-        if not is_plus:
-            raise PermissionError("plus_required_for_short_ttl: 自架中繼不提供 1 個月以下的短效授權（官方中繼 Plus / Pro 方案功能）")
+        raise ValueError("授權時限無效（支援 1 / 6 / 12 小時、1 / 7 / 14 / 21 / 27 天、1/3/6/9/12 個月或永久）")
+    if n in ALL_GRANT_DAYS:
         return n
-    if n in FREE_MONTH_GRANT_DAYS:
-        return n
-    raise ValueError("授權時限無效（支援 1/3/6/9/12 個月或永久）")
+    raise ValueError("授權時限無效（支援 1 / 6 / 12 小時、1 / 7 / 14 / 21 / 27 天、1/3/6/9/12 個月或永久）")
 WEAK_PASSWORDS = {
     "123456789012", "1234567890ab", "password1234", "password12345", "qwertyuiop12",
     "qwerty123456", "admin1234567", "iloveyou1234", "welcome12345", "changeme1234",
@@ -143,6 +137,13 @@ def clean_device_name(name: str) -> str:
     s = "".join(ch for ch in (name or "") if ch.isprintable() and ch not in ("\r", "\n", "\x00")).strip()
     s = re.sub(r"[\u202a-\u202e\u2066-\u2069\u200e\u200f]", "", s)
     return s[:40] or "Android Phone"
+
+
+def clean_device_id(raw: str) -> str:
+    dev_id = re.sub(r"[^A-Za-z0-9._\-]", "", (raw or "").strip())[:64]
+    if len(dev_id) < 6:
+        raise ValueError("device_id 無效")
+    return dev_id
 
 
 # ---------- Pluggable Social OAuth IdP Client (Google / GitHub / Meta) ----------
@@ -291,12 +292,9 @@ class MultiUserAuth:
                     pending_totp_enc TEXT NOT NULL DEFAULT '',
                     last_totp_step INTEGER NOT NULL DEFAULT -1,
                     passkey_replace_allow INTEGER NOT NULL DEFAULT 0,
+                    -- plan and subscription_expires_at are unused; 1.2.18 and older need them to open this database.
                     plan TEXT NOT NULL DEFAULT 'free',
                     subscription_expires_at INTEGER NOT NULL DEFAULT 0,
-                    extra_devices INTEGER NOT NULL DEFAULT 0,
-                    purchase_token_sha256 TEXT UNIQUE,
-                    lite_expires_at INTEGER NOT NULL DEFAULT 0,
-                    lite_token_sha256 TEXT UNIQUE,
                     session_version INTEGER NOT NULL DEFAULT 1,
                     mcp_slug TEXT NOT NULL UNIQUE,
                     mcp_slug_expires_at INTEGER NOT NULL DEFAULT 0,
@@ -383,17 +381,6 @@ class MultiUserAuth:
                 c.execute("UPDATE users SET totp_enabled = 1 WHERE totp_secret_enc != ''")
             if "pending_totp_enc" not in cols:
                 c.execute("ALTER TABLE users ADD COLUMN pending_totp_enc TEXT NOT NULL DEFAULT ''")
-            if "extra_devices" not in cols:
-                c.execute("ALTER TABLE users ADD COLUMN extra_devices INTEGER NOT NULL DEFAULT 0")
-            if "lite_expires_at" not in cols:
-                c.execute("ALTER TABLE users ADD COLUMN lite_expires_at INTEGER NOT NULL DEFAULT 0")
-                if "selfhost_expires_at" in cols:
-                    c.execute("UPDATE users SET lite_expires_at = selfhost_expires_at WHERE selfhost_expires_at > 0")
-            if "lite_token_sha256" not in cols:
-                c.execute("ALTER TABLE users ADD COLUMN lite_token_sha256 TEXT")
-                if "selfhost_token_sha256" in cols:
-                    c.execute("UPDATE users SET lite_token_sha256 = selfhost_token_sha256 WHERE selfhost_token_sha256 IS NOT NULL")
-                c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_lite_tok ON users(lite_token_sha256)")
             if "mcp_slug_expires_at" not in cols:
                 c.execute("ALTER TABLE users ADD COLUMN mcp_slug_expires_at INTEGER NOT NULL DEFAULT 0")
             if "last_device_switch_at" not in cols:
@@ -579,9 +566,9 @@ class MultiUserAuth:
                 self._conn.execute(
                     """INSERT INTO users
                        (id, email, password_hash, totp_secret_enc, totp_enabled, pending_totp_enc,
-                        last_totp_step, passkey_replace_allow, plan, subscription_expires_at,
+                        last_totp_step, passkey_replace_allow,
                         session_version, mcp_slug, created_at, updated_at)
-                       VALUES (?, ?, ?, '', 0, '', -1, 0, 'free', 0, 1, ?, ?, ?)""",
+                       VALUES (?, ?, ?, '', 0, '', -1, 0, 1, ?, ?, ?)""",
                     (user_id, row["email"], row["password_hash"], mcp_slug, now, now),
                 )
                 self._conn.execute("DELETE FROM pending_registrations WHERE reg_id = ?", (row["reg_id"],))
@@ -597,9 +584,7 @@ class MultiUserAuth:
                                              device_id: str = "", device_name: str = "",
                                              ip: str = "", user_agent: str = "") -> dict:
         """Completes Email+Password registration AND immediately pairs the Android device in one step."""
-        clean_dev_id = re.sub(r"[^A-Za-z0-9._\-]", "", (device_id or "").strip())[:64]
-        if len(clean_dev_id) < 6:
-            raise ValueError("device_id 無效")
+        clean_dev_id = clean_device_id(device_id)
         safe_dev_name = clean_device_name(device_name)
         acct = self.complete_registration(reg_id, email_code, ip=ip)
         uid = acct["user_id"]
@@ -618,19 +603,25 @@ class MultiUserAuth:
             row["email"], method="Android App 註冊並自動配對", ip=ip,
             user_agent=user_agent, device_name=safe_dev_name,
         )
-        host_only = self.public_host.split(":", 1)[0].strip("[]").lower()
-        is_loopback = host_only in ("127.0.0.1", "localhost", "::1")
-        ws_scheme = "ws" if is_loopback else "wss"
-        http_scheme = "http" if is_loopback else "https"
         return {
             "status": "registered",
-            "device_token": raw_device_token,
-            "device_id": clean_dev_id,
-            "device_name": safe_dev_name,
-            "ws_url": f"{ws_scheme}://{self.public_host}/phone",
-            "mcp_url": f"{http_scheme}://{self.public_host}/u/{row['mcp_slug']}/mcp",
-            "shared_mcp_url": f"{http_scheme}://{self.public_host}/mcp",
-            "account": self.account_summary(uid, current_device_id=clean_dev_id),
+            **self._paired_phone(uid, raw_device_token, clean_dev_id, safe_dev_name, True, row["mcp_slug"]),
+        }
+
+    def _paired_phone(self, user_id: str, raw_token: str, device_id: str, device_name: str,
+                      active: bool, mcp_slug: str) -> dict:
+        """What the app receives when it has registered or logged in: its token and the addresses to use."""
+        host_only = self.public_host.split(":", 1)[0].strip("[]").lower()
+        tls = "" if host_only in ("127.0.0.1", "localhost", "::1") else "s"
+        return {
+            "device_token": raw_token,
+            "device_id": device_id,
+            "device_name": device_name,
+            "device_active": active,
+            "ws_url": f"ws{tls}://{self.public_host}/phone",
+            "mcp_url": f"http{tls}://{self.public_host}/u/{mcp_slug}/mcp",
+            "shared_mcp_url": f"http{tls}://{self.public_host}/mcp",
+            "account": self.account_summary(user_id, current_device_id=device_id),
         }
 
     # ---------- Optional Software Key (TOTP Authenticator) Binding ----------
@@ -792,8 +783,7 @@ class MultiUserAuth:
                 return None
         with self._lock:
             row = self._conn.execute(
-                "SELECT id, email, session_version, mcp_slug, passkey_replace_allow, plan, subscription_expires_at "
-                "FROM users WHERE id = ?",
+                "SELECT id, email, session_version, mcp_slug, passkey_replace_allow FROM users WHERE id = ?",
                 (obj.get("uid", ""),),
             ).fetchone()
             if row is None or int(row["session_version"]) != int(obj.get("ver", -1)):
@@ -1150,16 +1140,19 @@ class MultiUserAuth:
                 raise PermissionError("帳號不存在")
             pw_hash = user["password_hash"]
             email = user["email"]
-            totp_enabled = bool(int(user["totp_enabled"]))
-            totp_enc = user["totp_secret_enc"]
-            last_step = int(user["last_totp_step"])
         ok_pw = await asyncio.to_thread(verify_password, password or "", pw_hash)
         if not ok_pw:
             raise PermissionError("密碼錯誤，無法刪除帳號")
         with self._lock:
-            if totp_enabled:
-                totp_secret = self._dec_totp(totp_enc, user_id)
-                step = verify_totp_code(totp_secret, totp_code, last_used_step=last_step)
+            # Read again: the password or TOTP may have changed while the password was being checked.
+            user = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            if user is None:
+                raise PermissionError("帳號不存在")
+            if user["password_hash"] != pw_hash:
+                raise PermissionError("密碼剛剛有變更，帳號未刪除，請重試")
+            if int(user["totp_enabled"]):
+                totp_secret = self._dec_totp(user["totp_secret_enc"], user_id)
+                step = verify_totp_code(totp_secret, totp_code, last_used_step=int(user["last_totp_step"]))
                 if step is None:
                     raise PermissionError("帳號已啟用軟體金鑰（TOTP），請提供 6 位數 TOTP 驗證碼以確認刪除")
             pk_cnt = self._conn.execute(
@@ -1206,7 +1199,7 @@ class MultiUserAuth:
             in_del_cooldown = del_at > 0 and (del_at + get_device_switch_cooldown_seconds() > now)
             if not in_del_cooldown:
                 # Auto-fill open slots from standby devices so a user is never stuck with 0 active phones
-                # when slots are empty (e.g. after kicking an old device or upgrading plan).
+                # when slots are empty (e.g. after kicking an old device or raising FREE_MAX_DEVICES).
                 standby = self._conn.execute(
                     "SELECT device_id FROM devices WHERE user_id = ? AND is_active = 0 ORDER BY created_at ASC LIMIT ?",
                     (user_id, limit - len(ids)),
@@ -1221,9 +1214,7 @@ class MultiUserAuth:
 
     async def _finalize_app_pairing(self, user_id: str, device_id: str, device_name: str,
                                     method_label: str, ip: str, user_agent: str) -> dict:
-        clean_dev_id = re.sub(r"[^A-Za-z0-9._\-]", "", (device_id or "").strip())[:64]
-        if len(clean_dev_id) < 6:
-            raise ValueError("device_id 無效")
+        clean_dev_id = clean_device_id(device_id)
         safe_dev_name = clean_device_name(device_name)
         now = int(time.time())
         raw_device_token = "pmd_" + secrets.token_urlsafe(36)
@@ -1234,13 +1225,9 @@ class MultiUserAuth:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
                 fresh = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-                pro_active = False  # self-hosted: no paid plans, cooldown is DEVICE_SWITCH_COOLDOWN_SECONDS for all
-                max_dev = effective_max_devices(
-                    fresh["plan"], int(fresh["subscription_expires_at"]), 0, now
-                )
-                cooldown_exempt = pro_active
+                max_dev = get_free_max_devices()
                 del_at = max(int(fresh["active_delete_cooldown_at"] or 0), int(self._active_delete_cooldown.get(user_id, 0)))
-                in_cooldown = (not cooldown_exempt) and del_at > 0 and (del_at + get_device_switch_cooldown_seconds() > now)
+                in_cooldown = del_at > 0 and (del_at + get_device_switch_cooldown_seconds() > now)
                 existing = self._conn.execute(
                     "SELECT device_id, is_active FROM devices WHERE user_id = ? AND device_id = ?",
                     (user_id, clean_dev_id),
@@ -1281,28 +1268,12 @@ class MultiUserAuth:
             email, method=method_label, ip=ip,
             user_agent=user_agent, device_name=safe_dev_name,
         )
-        summary = self.account_summary(user_id, current_device_id=clean_dev_id)
-        host_only = self.public_host.split(":", 1)[0].strip("[]").lower()
-        is_loopback = host_only in ("127.0.0.1", "localhost", "::1")
-        ws_scheme = "ws" if is_loopback else "wss"
-        http_scheme = "http" if is_loopback else "https"
-        return {
-            "device_token": raw_device_token,
-            "device_id": clean_dev_id,
-            "device_name": safe_dev_name,
-            "device_active": assigned_active,
-            "ws_url": f"{ws_scheme}://{self.public_host}/phone",
-            "mcp_url": f"{http_scheme}://{self.public_host}/u/{mcp_slug}/mcp",
-            "shared_mcp_url": f"{http_scheme}://{self.public_host}/mcp",
-            "account": summary,
-        }
+        return self._paired_phone(user_id, raw_device_token, clean_dev_id, safe_dev_name, assigned_active, mcp_slug)
 
     async def login_app_and_pair(self, email: str, password: str, totp_code: str = "",
                                  device_id: str = "", device_name: str = "",
                                  ip: str = "", user_agent: str = "") -> dict:
-        clean_dev_id = re.sub(r"[^A-Za-z0-9._\-]", "", (device_id or "").strip())[:64]
-        if len(clean_dev_id) < 6:
-            raise ValueError("device_id 無效")
+        clean_dev_id = clean_device_id(device_id)
         safe_dev_name = clean_device_name(device_name)
         user = await asyncio.to_thread(self._authenticate_password, email, password, ip)
         need_totp, cred_ids = self._user_bound_keys(user["id"])
@@ -1366,18 +1337,14 @@ class MultiUserAuth:
         with self._lock:
             row = self._conn.execute(
                 """SELECT d.device_id, d.device_name, d.user_id, d.is_active, d.created_at,
-                          u.email, u.plan, u.subscription_expires_at, u.extra_devices,
-                          u.passkey_replace_allow, u.mcp_slug
+                          u.email, u.passkey_replace_allow, u.mcp_slug
                    FROM devices d JOIN users u ON u.id = d.user_id
                    WHERE d.token_sha256 = ?""",
                 (sha,),
             ).fetchone()
             if row is None:
                 return None
-            max_dev = effective_max_devices(
-                row["plan"], int(row["subscription_expires_at"]), int(row["extra_devices"])
-            )
-            allowed_ids = self._effective_active_ids_locked(row["user_id"], max_dev)
+            allowed_ids = self._effective_active_ids_locked(row["user_id"], get_free_max_devices())
             is_active = row["device_id"] in allowed_ids
             if require_active and not is_active:
                 return None
@@ -1417,11 +1384,9 @@ class MultiUserAuth:
                     self._conn.execute("ROLLBACK")
                     raise ValueError("找不到指定裝置")
 
-                pro_active = False  # self-hosted: no paid plans
-                max_dev = effective_max_devices(u["plan"], int(u["subscription_expires_at"]), 0, now)
-                cooldown_exempt = pro_active
+                max_dev = get_free_max_devices()
                 last_sw = int(u["last_device_switch_at"] or 0)
-                cooldown_until = 0 if cooldown_exempt else (last_sw + get_device_switch_cooldown_seconds() if last_sw > 0 else 0)
+                cooldown_until = last_sw + get_device_switch_cooldown_seconds() if last_sw > 0 else 0
 
                 active_ids = self._effective_active_ids_locked(user_id, max_dev)
                 if target_id in active_ids:
@@ -1432,9 +1397,9 @@ class MultiUserAuth:
                 # deletion cooldown is active (prevents delete + manual switch bypass).
                 needs_swap = len(active_ids) >= max_dev
                 del_at = max(int(u["active_delete_cooldown_at"] or 0), int(self._active_delete_cooldown.get(user_id, 0)))
-                del_until = 0 if cooldown_exempt else (del_at + get_device_switch_cooldown_seconds() if del_at > 0 else 0)
+                del_until = del_at + get_device_switch_cooldown_seconds() if del_at > 0 else 0
                 eff_until = max(cooldown_until, del_until)
-                if (needs_swap or del_until > now) and not cooldown_exempt and eff_until > now:
+                if (needs_swap or del_until > now) and eff_until > now:
                     rem = eff_until - now
                     mins = max(1, (rem + 59) // 60)
                     self._conn.execute("ROLLBACK")
@@ -1473,7 +1438,7 @@ class MultiUserAuth:
                     "UPDATE devices SET is_active = 1 WHERE user_id = ? AND device_id = ?",
                     (user_id, target_id),
                 )
-                if needs_swap and not cooldown_exempt:
+                if needs_swap:
                     self._conn.execute(
                         "UPDATE users SET last_device_switch_at = ?, active_delete_cooldown_at = 0, updated_at = ? WHERE id = ?",
                         (now, now, user_id),
@@ -1523,19 +1488,11 @@ class MultiUserAuth:
                     (user_id, device_id),
                 )
                 if was_active:
-                    u = self._conn.execute(
-                        "SELECT plan, subscription_expires_at, extra_devices FROM users WHERE id = ?",
-                        (user_id,),
-                    ).fetchone()
-                    if u is not None:
-                        pro_active = False  # self-hosted: no paid plans
-                        cooldown_exempt = pro_active
-                        if not cooldown_exempt:
-                            self._active_delete_cooldown[user_id] = now
-                            self._conn.execute(
-                                "UPDATE users SET last_device_switch_at = ?, active_delete_cooldown_at = ?, updated_at = ? WHERE id = ?",
-                                (now, now, now, user_id),
-                            )
+                    self._active_delete_cooldown[user_id] = now
+                    self._conn.execute(
+                        "UPDATE users SET last_device_switch_at = ?, active_delete_cooldown_at = ?, updated_at = ? WHERE id = ?",
+                        (now, now, now, user_id),
+                    )
                 self._conn.execute("COMMIT")
             except Exception:
                 if self._conn.in_transaction:
@@ -1750,7 +1707,6 @@ class MultiUserAuth:
 
     def complete_passkey_registration(self, user_id: str, credential: dict,
                                       name: str = "Hardware Key",
-                                      step_up_assertion: dict | None = None,
                                       password: str = "",
                                       ip: str = "",
                                       totp_code: str = "") -> dict:
@@ -1783,8 +1739,7 @@ class MultiUserAuth:
                     (step, int(time.time()), user_id),
                 )
         # BE-01: Adding an additional hardware key requires BOTH current password AND TOTP (never password-only
-        # once a Passkey is bound), while avoiding repeated USB key unplug/replug.
-        _ = step_up_assertion
+        # once a Passkey is bound); a touch of the old key is not asked for, which would mean swapping USB keys.
         self.refund_rate_limit(add_key, add_ts)
         verified = self.webauthn.verify_hardware_registration(user_id, credential)
         safe_name = clean_device_name(name)
@@ -1895,17 +1850,15 @@ class MultiUserAuth:
 
     # ---------- Per-User MCP Client Tokens & OAuth Grants ----------
 
-    def _user_plan_limits_locked(self, user_id: str, now: int) -> tuple[bool, int, int]:
-        """Returns (plus_active, max_devices, max_ai_grants) for user_id."""
-        u = self._conn.execute(
-            "SELECT plan, subscription_expires_at, extra_devices FROM users WHERE id = ?", (user_id,)
-        ).fetchone()
-        if u is None:
+    def _require_ai_slot_locked(self, user_id: str, now: int, exclude_grant_id: str = "") -> None:
+        """Refuses one more AI when the account is at FREE_MAX_AI_GRANTS."""
+        if self._conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
             raise ValueError("unknown user")
-        paid_active = False  # self-hosted: no paid plans
-        max_dev = effective_max_devices(u["plan"], int(u["subscription_expires_at"]), 0, now)
-        max_ai = effective_max_ai_grants(u["plan"], int(u["subscription_expires_at"]), 0, now)
-        return paid_active, max_dev, max_ai
+        max_ai = get_free_max_ai_grants()
+        if self._prune_and_count_ai_locked(user_id, now, exclude_grant_id) >= max_ai:
+            raise PermissionError(
+                f"ai_limit_reached: 這台中繼最多可綁定 {max_ai} 個 AI（管理者可在 .env 的 FREE_MAX_AI_GRANTS 調整）"
+            )
 
     def _prune_and_count_ai_locked(self, user_id: str, now: int, exclude_grant_id: str = "") -> int:
         self._conn.execute(
@@ -1916,15 +1869,10 @@ class MultiUserAuth:
             "DELETE FROM mcp_client_tokens WHERE user_id = ? AND expires_at > 0 AND expires_at <= ?",
             (user_id, now),
         )
-        if exclude_grant_id:
-            g_cnt = self._conn.execute(
-                "SELECT COUNT(*) AS c FROM mcp_oauth_grants WHERE user_id = ? AND grant_id != ?",
-                (user_id, exclude_grant_id),
-            ).fetchone()["c"]
-        else:
-            g_cnt = self._conn.execute(
-                "SELECT COUNT(*) AS c FROM mcp_oauth_grants WHERE user_id = ?", (user_id,)
-            ).fetchone()["c"]
+        g_cnt = self._conn.execute(
+            "SELECT COUNT(*) AS c FROM mcp_oauth_grants WHERE user_id = ? AND grant_id != ?",
+            (user_id, exclude_grant_id),
+        ).fetchone()["c"]
         t_cnt = self._conn.execute(
             "SELECT COUNT(*) AS c FROM mcp_client_tokens WHERE user_id = ?", (user_id,)
         ).fetchone()["c"]
@@ -1936,13 +1884,8 @@ class MultiUserAuth:
         sha = hashlib.sha256(raw.encode("ascii")).hexdigest()
         now = int(time.time())
         with self._lock:
-            plus_active, _, max_ai = self._user_plan_limits_locked(user_id, now)
-            days = normalize_grant_days(ttl_days, is_plus=plus_active)
-            cur_ai = self._prune_and_count_ai_locked(user_id, now)
-            if cur_ai >= max_ai:
-                raise PermissionError(
-                    f"ai_limit_reached: 這台中繼最多可綁定 {max_ai} 個 AI（管理者可在 .env 的 FREE_MAX_AI_GRANTS 調整）"
-                )
+            days = normalize_grant_days(ttl_days)
+            self._require_ai_slot_locked(user_id, now)
             exp = 0 if days == 0 else (now + int(round(days * 86400)))
             self._conn.execute(
                 "INSERT INTO mcp_client_tokens (token_sha256, user_id, name, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
@@ -1952,11 +1895,10 @@ class MultiUserAuth:
         return {"token": raw, "sha256": sha, "name": safe_name, "ttl_days": days, "expires_at": exp}
 
     def update_mcp_link(self, user_id: str, ttl_days: int | float | str | None = 0, rotate: bool = False, ip: str = "") -> dict:
-        """Sets expiration (0 = permanent, 1~12mo, Plus +12h/1/7/14/21/27d) on the user's dedicated /u/<slug>/mcp link, optionally rotating slug."""
+        """Sets expiration (0 = permanent, 1h~27d, 1~12mo) on the user's dedicated /u/<slug>/mcp link, optionally rotating slug."""
         now = int(time.time())
         with self._lock:
-            plus_active, _, _ = self._user_plan_limits_locked(user_id, now)
-            days = normalize_grant_days(ttl_days, is_plus=plus_active)
+            days = normalize_grant_days(ttl_days)
             exp = 0 if days == 0 else (now + int(round(days * 86400)))
             if rotate:
                 new_slug = secrets.token_hex(12)
@@ -1976,12 +1918,12 @@ class MultiUserAuth:
                                 ttl_days: int | float | str | None = 0, ip: str = "") -> dict:
         now = int(time.time())
         with self._lock:
-            plus_active, _, _ = self._user_plan_limits_locked(user_id, now)
-            days = normalize_grant_days(ttl_days, is_plus=plus_active)
+            days = normalize_grant_days(ttl_days)
             exp = 0 if days == 0 else (now + int(round(days * 86400)))
             cur = self._conn.execute(
-                "UPDATE mcp_client_tokens SET expires_at = ? WHERE user_id = ? AND token_sha256 = ?",
-                (exp, user_id, token_sha256),
+                "UPDATE mcp_client_tokens SET expires_at = ? WHERE user_id = ? AND token_sha256 = ? "
+                "AND (expires_at = 0 OR expires_at > ?)",
+                (exp, user_id, token_sha256, now),
             )
             if cur.rowcount == 0:
                 raise ValueError("找不到指定權杖")
@@ -2000,13 +1942,8 @@ class MultiUserAuth:
                                client_name: str, redirect_host: str, ttl_days: int | float = DEFAULT_GRANT_DAYS) -> int:
         now = int(time.time())
         with self._lock:
-            plus_active, _, max_ai = self._user_plan_limits_locked(user_id, now)
-            days = normalize_grant_days(ttl_days, is_plus=plus_active)
-            cur_ai = self._prune_and_count_ai_locked(user_id, now, exclude_grant_id=grant_id)
-            if cur_ai >= max_ai:
-                raise PermissionError(
-                    f"ai_limit_reached: 這台中繼最多可綁定 {max_ai} 個 AI（管理者可在 .env 的 FREE_MAX_AI_GRANTS 調整）"
-                )
+            days = normalize_grant_days(ttl_days)
+            self._require_ai_slot_locked(user_id, now, exclude_grant_id=grant_id)
             exp = 0 if days == 0 else (now + int(round(days * 86400)))
             self._conn.execute(
                 """INSERT OR REPLACE INTO mcp_oauth_grants
@@ -2184,15 +2121,10 @@ class MultiUserAuth:
                 ).fetchall()
             ]
             now = int(time.time())
-            paid_active = False  # self-hosted: no paid plans
-            pro_active = False  # self-hosted: no paid plans
-            active_plan = u["plan"] if paid_active else "free"
-            max_dev = effective_max_devices(active_plan, int(u["subscription_expires_at"]), 0, now)
-            max_ai = effective_max_ai_grants(active_plan, int(u["subscription_expires_at"]), 0, now)
+            max_dev = get_free_max_devices()
             active_ids = self._effective_active_ids_locked(user_id, max_dev)
-            cooldown_exempt = pro_active
             last_sw = int(u["last_device_switch_at"] or 0)
-            raw_cd_until = 0 if cooldown_exempt else (last_sw + get_device_switch_cooldown_seconds() if last_sw > 0 else 0)
+            raw_cd_until = last_sw + get_device_switch_cooldown_seconds() if last_sw > 0 else 0
             cooldown_until = raw_cd_until if raw_cd_until > now else 0
             devices = [
                 {"device_id": r["device_id"], "device_name": r["device_name"],
@@ -2235,8 +2167,6 @@ class MultiUserAuth:
                     (user_id,),
                 ).fetchall()
             ]
-            lite_exp = int(u["lite_expires_at"] or 0)
-            lite_active = lite_exp > now
             pk_count = len(passkeys)
             replace_allow = bool(u["passkey_replace_allow"]) and pk_count > 0
             cur_dev_name = next((d["device_name"] for d in devices if d["device_id"] == current_device_id), "")
@@ -2244,18 +2174,19 @@ class MultiUserAuth:
             return {
                 "user_id": u["id"],
                 "email": u["email"],
-                "plan": active_plan,
-                "subscription_expires_at": int(u["subscription_expires_at"]),
+                # The app reads these five; a self-hosted relay has no paid plans.
+                "plan": "free",
+                "subscription_expires_at": 0,
                 "extra_devices": 0,
-                "lite_active": lite_active,
-                "lite_expires_at": lite_exp,
+                "lite_active": False,
+                "lite_expires_at": 0,
                 "max_devices": max_dev,
                 "device_count": len(devices),
                 "active_device_count": len(active_ids),
                 "device_active": cur_dev_active,
                 "device_switch_cooldown_until": cooldown_until,
-                "device_switch_cooldown_exempt": cooldown_exempt,
-                "max_ai_grants": max_ai,
+                "device_switch_cooldown_exempt": False,  # read by the app; no plan is exempt here
+                "max_ai_grants": get_free_max_ai_grants(),
                 "ai_count": len(oauth_grants) + len(client_tokens),
                 "devices": devices,
                 "device_name": cur_dev_name,

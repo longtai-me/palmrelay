@@ -200,81 +200,62 @@ class Mailer:
                     s.login(self.smtp_user, self.smtp_password)
                 s.send_message(msg)
 
+    @staticmethod
+    async def _post_mail(what: str, url: str, token: str, payload: dict,
+                         transport: httpx.AsyncBaseTransport | None) -> dict:
+        """Posts one message, up to three times while the service is busy or cannot be reached; returns its `result`."""
+        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=False, transport=transport) as client:
+            for attempt in range(3):
+                try:
+                    resp = await client.post(url, json=payload, headers=headers)
+                except httpx.TransportError:
+                    if attempt == 2:
+                        raise
+                    await asyncio.sleep(0.5 * (2 ** attempt))
+                    continue
+                if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                    await asyncio.sleep(0.5 * (2 ** attempt))
+                    continue
+                data = resp.json() if resp.content else {}
+                if resp.status_code != 200 or not data.get("success"):
+                    raise RuntimeError(f"{what} error HTTP {resp.status_code}")
+                return data.get("result") or {}
+
     async def _send_cloudflare_email(self, recipient: str, subject: str, body: str,
                                      transport: httpx.AsyncBaseTransport | None = None,
                                      html_body: str = "") -> dict:
         if not self.cf_account_id or not self.cf_api_token:
             raise ValueError("Cloudflare Email Service credentials not configured")
-        url = f"https://api.cloudflare.com/client/v4/accounts/{self.cf_account_id}/email/sending/send"
-        payload = {
-            "to": recipient,
-            "from": {"address": normalize_email(self.cf_from), "name": "PalmRelay"},
-            "subject": subject,
-            "text": body,
-            "html": html_body or _plain_to_html(body),
-        }
-        headers = {
-            "Authorization": f"Bearer {self.cf_api_token}",
-            "Content-Type": "application/json",
-        }
-        last_err: Exception | None = None
-        async with httpx.AsyncClient(timeout=12.0, follow_redirects=False, transport=transport) as client:
-            for attempt in range(3):
-                try:
-                    resp = await client.post(url, json=payload, headers=headers)
-                    if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-                        await asyncio.sleep(0.5 * (2 ** attempt))
-                        continue
-                    data = resp.json() if resp.content else {}
-                    if resp.status_code != 200 or not data.get("success"):
-                        raise RuntimeError(f"Cloudflare Email API error HTTP {resp.status_code}")
-                    res = data.get("result") or {}
-                    if recipient in (res.get("permanent_bounces") or []):
-                        raise RuntimeError("Cloudflare Email permanent bounce")
-                    return res
-                except Exception as e:
-                    last_err = e
-                    if attempt < 2 and isinstance(e, httpx.TransportError):
-                        await asyncio.sleep(0.5 * (2 ** attempt))
-                        continue
-                    raise
-        raise last_err or RuntimeError("Cloudflare Email send failed")
+        res = await self._post_mail(
+            "Cloudflare Email API",
+            f"https://api.cloudflare.com/client/v4/accounts/{self.cf_account_id}/email/sending/send",
+            self.cf_api_token,
+            {
+                "to": recipient,
+                "from": {"address": normalize_email(self.cf_from), "name": "PalmRelay"},
+                "subject": subject,
+                "text": body,
+                "html": html_body or _plain_to_html(body),
+            },
+            transport,
+        )
+        if recipient in (res.get("permanent_bounces") or []):
+            raise RuntimeError("Cloudflare Email permanent bounce")
+        return res
 
     async def _send_cloudflare_bridge(self, recipient: str, subject: str, body: str,
                                       transport: httpx.AsyncBaseTransport | None = None,
                                       html_body: str = "") -> dict:
         if not self.cf_bridge_url or not self.cf_bridge_token:
             raise ValueError("Cloudflare Email Bridge credentials not configured")
-        url = self.cf_bridge_url if self.cf_bridge_url.endswith("/send") else f"{self.cf_bridge_url}/send"
-        payload = {
-            "to": recipient,
-            "subject": subject,
-            "text": body,
-            "html": html_body or _plain_to_html(body),
-        }
-        headers = {
-            "Authorization": f"Bearer {self.cf_bridge_token}",
-            "Content-Type": "application/json",
-        }
-        last_err: Exception | None = None
-        async with httpx.AsyncClient(timeout=12.0, follow_redirects=False, transport=transport) as client:
-            for attempt in range(3):
-                try:
-                    resp = await client.post(url, json=payload, headers=headers)
-                    if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-                        await asyncio.sleep(0.5 * (2 ** attempt))
-                        continue
-                    data = resp.json() if resp.content else {}
-                    if resp.status_code != 200 or not data.get("success"):
-                        raise RuntimeError(f"Cloudflare Email Bridge error HTTP {resp.status_code}")
-                    return data.get("result") or {}
-                except Exception as e:
-                    last_err = e
-                    if attempt < 2 and isinstance(e, httpx.TransportError):
-                        await asyncio.sleep(0.5 * (2 ** attempt))
-                        continue
-                    raise
-        raise last_err or RuntimeError("Cloudflare Email Bridge send failed")
+        return await self._post_mail(
+            "Cloudflare Email Bridge",
+            self.cf_bridge_url if self.cf_bridge_url.endswith("/send") else f"{self.cf_bridge_url}/send",
+            self.cf_bridge_token,
+            {"to": recipient, "subject": subject, "text": body, "html": html_body or _plain_to_html(body)},
+            transport,
+        )
 
     async def send(self, to_addr: str, subject: str, body: str, kind: str = "general",
                    html_body: str = "") -> SentEmail:

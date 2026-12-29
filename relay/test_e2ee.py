@@ -402,7 +402,7 @@ async def _run_e2ee_integration() -> None:
             assert ev_resp.status_code == 200
             assert "端對端加密" in ev_resp.text or "拒絕明文請求" in ev_resp.text, ev_resp.text
 
-            # 10b. Virtual screen tools must be rejected for Free plan (plus_required)
+            # 10b. Virtual screen tools are offered to every account, and like any tool refused in plaintext here
             vs_resp = await hc.post(
                 f"http://127.0.0.1:{port}/u/{slug_a}/mcp",
                 headers={
@@ -418,8 +418,8 @@ async def _run_e2ee_integration() -> None:
                 },
             )
             assert vs_resp.status_code == 200
-            # Self-hosted relay: virtual screen tools are not offered at all (paid feature of the official relay).
-            assert "Unknown tool: virtual_screen_start" in vs_resp.text, vs_resp.text
+            assert "Unknown tool" not in vs_resp.text, vs_resp.text
+            assert "端對端加密" in vs_resp.text or "拒絕明文請求" in vs_resp.text, vs_resp.text
 
         # 11. Zero-knowledge proof: none of the sensitive plaintexts ever appeared on the wire!
         joined_wire = "\n".join(observed_wire_payloads)

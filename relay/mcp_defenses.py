@@ -143,7 +143,7 @@ TOOL_ANNOTATIONS: dict[str, ToolAnnotations] = {
     "media_key": _ann("Send Media Playback Key"),
     "speak": _ann("Speak Text Aloud"),
     "set_clipboard": _ann("Set Clipboard Text", idempotent=True),
-    # Virtual screen controls (Plus / Pro)
+    # Virtual screen controls
     "virtual_screen_start": _ann("Start Background Virtual Screen", idempotent=True),
     "virtual_screen_stop": _ann("Stop Background Virtual Screen", idempotent=True),
     "virtual_screen_open_app": _ann("Open App on Virtual Screen"),
@@ -343,21 +343,6 @@ def _validate_mediastore_uri(uri) -> None:
         raise ValueError("get_file uri must be a MediaStore content://media/ URI")
 
 
-# put_file may name one of the phone's standard public folders, never a path (BE-11).
-PUT_FILE_FOLDERS = ("Download", "Documents", "Pictures", "Movies", "Music")
-_PUT_FILE_FOLDER_BY_LOWER = {f.lower(): f for f in PUT_FILE_FOLDERS}
-
-
-def _validate_put_file_folder(folder) -> str:
-    canonical = _PUT_FILE_FOLDER_BY_LOWER.get(folder.strip().lower()) if isinstance(folder, str) else None
-    if canonical is None:
-        raise ValueError(
-            "put_file folder must be one of " + ", ".join(PUT_FILE_FOLDERS)
-            + " (a folder name only: no path, no '/', '\\' or '..')"
-        )
-    return canonical
-
-
 def _sanitize_nested_steps(steps, _depth: int = 0) -> list:
     if not isinstance(steps, list):
         return steps
@@ -437,9 +422,6 @@ def enforce_argument_firewall(tool: str, args: dict, _depth: int = 0) -> dict:
     if tool == "get_file":
         # BE-11: checked here for the top-level tool and, through _sanitize_nested_steps, for batch steps.
         _validate_mediastore_uri(clean_args.get("uri"))
-
-    if tool == "put_file" and clean_args.get("folder") not in (None, ""):
-        clean_args["folder"] = _validate_put_file_folder(clean_args["folder"])
 
     if tool in PHONE_NUM_TOOLS:
         num_key = PHONE_NUM_TOOLS[tool]
@@ -644,14 +626,35 @@ def needs_otp_scrub(tool: str, args: dict, result) -> bool:
     )
 
 
+def shot_result(r: dict, crop: str | list | None = None) -> list:
+    """A screenshot as its image, followed by the sizes that turn a point on the image into a tap on the screen."""
+    b64 = r.get("base64") if isinstance(r, dict) else None
+    if not b64:
+        why = (r.get("error") or r.get("status") or "") if isinstance(r, dict) else ""
+        raise RuntimeError("The phone returned no image" + (f": {why}" if why else "") + " / 手機沒有回傳圖片" + (f"：{why}" if why else ""))
+    out: list = [Image(data=base64.b64decode(b64), format="jpeg")]
+    try:
+        w, h, ow, oh = (int(r.get(k) or 0) for k in ("width", "height", "orig_width", "orig_height"))
+    except (TypeError, ValueError):
+        return out
+    if w <= 0 or ow <= 0:
+        return out
+    note = f"Image {w}x{h}px of a {ow}x{oh}px screen area."
+    if w != ow:
+        note += f" To tap a point seen in the image, multiply its x and y by {ow / w:.4g}"
+        note += " and then add the crop's x1 and y1." if crop else "."
+    elif crop:
+        note += " To tap a point seen in the image, add the crop's x1 and y1 to its x and y."
+    out.append(note)
+    return out
+
+
 def register_extended_phone_tools(
     mcp: MCPServer,
     call_phone: Callable[..., Awaitable],
-    require_plus: Callable[[], None] | None = None,
     directory_mode: bool = False,
-    include_virtual_screen: bool = True,
 ) -> None:
-    """Registers extended Android tools (and, unless include_virtual_screen=False, the virtual screen tools) on an MCPServer instance.
+    """Registers extended Android tools, the virtual screen tools included, on an MCPServer instance.
 
     Shared by both `multi_relay.py` and `local_proxy.py`. When `directory_mode=True` (used by
     the fixed public `/mcp` endpoint for Claude Connectors Directory), high-risk / general-purpose
@@ -663,14 +666,8 @@ def register_extended_phone_tools(
         name = fn.__name__
         if directory_mode and name in DIRECTORY_EXCLUDED_TOOLS:
             return fn
-        if not include_virtual_screen and name.startswith("virtual_screen_"):
-            return fn
         ann = TOOL_ANNOTATIONS.get(name)
         return mcp.tool(name=name, annotations=ann)(expose_tool_errors(fn))
-
-    def _check_plus() -> None:
-        if require_plus is not None:
-            require_plus()
 
     # ---- Extended UI & Gestures ----
 
@@ -694,18 +691,18 @@ def register_extended_phone_tools(
 
     @_tool
     async def double_tap(x: float | None = None, y: float | None = None,
-                         i: int | None = None, return_screen: bool = True,
+                         i: int | None = None, screen_id: int | None = None, return_screen: bool = True,
                          device: str | None = None) -> dict:
-        """Double-tap screen coordinates (x, y) or element index i."""
-        a = {k: v for k, v in {"x": x, "y": y, "i": i, "return_screen": return_screen}.items() if v is not None}
+        """Double-tap screen coordinates (x, y) or element index i (with the screen_id it came from)."""
+        a = {k: v for k, v in {"x": x, "y": y, "i": i, "screen_id": screen_id, "return_screen": return_screen}.items() if v is not None}
         return await call_phone("double_tap", a, device=device)
 
     @_tool
     async def long_press(x: float | None = None, y: float | None = None,
-                         i: int | None = None, ms: int = 800, return_screen: bool = True,
+                         i: int | None = None, screen_id: int | None = None, ms: int = 800, return_screen: bool = True,
                          device: str | None = None) -> dict:
-        """Long-press coordinates (x, y) or element index i."""
-        a = {k: v for k, v in {"x": x, "y": y, "i": i, "ms": ms, "return_screen": return_screen}.items() if v is not None}
+        """Long-press coordinates (x, y) or element index i (with the screen_id it came from)."""
+        a = {k: v for k, v in {"x": x, "y": y, "i": i, "screen_id": screen_id, "ms": ms, "return_screen": return_screen}.items() if v is not None}
         return await call_phone("long_press", a, device=device)
 
     @_tool
@@ -784,7 +781,7 @@ def register_extended_phone_tools(
         return await call_phone(
             "batch_actions",
             {
-                "steps": steps[:30],
+                "steps": steps,
                 "stop_on_error": stop_on_error,
                 "screenshot": bool(screenshot),
                 "screen_text": bool(screen_text),
@@ -837,12 +834,11 @@ def register_extended_phone_tools(
 
     @_tool
     async def put_file(name: str, base64_data: str, mime: str = "application/octet-stream",
-                       folder: str = "Download", device: str | None = None) -> dict:
-        """Save a base64-encoded file into the phone's Download/PalmRelay folder.
-        `folder` takes a standard top-level folder name only (Download, Documents, Pictures, Movies, Music): no path."""
+                       device: str | None = None) -> dict:
+        """Save a base64-encoded file into the phone's Download/PalmRelay folder."""
         return await call_phone(
             "put_file",
-            {"name": name, "base64": base64_data, "mime": mime, "folder": folder},
+            {"name": name, "base64": base64_data, "mime": mime},
             device=device,
         )
 
@@ -902,7 +898,7 @@ def register_extended_phone_tools(
     @_tool
     async def set_timer(seconds: int, label: str = "", device: str | None = None) -> dict:
         """Set a countdown timer on the phone."""
-        return await call_phone("set_timer", {"seconds": max(1, int(seconds)), "label": label}, device=device)
+        return await call_phone("set_timer", {"seconds": seconds, "label": label}, device=device)
 
     @_tool
     async def wake_screen(device: str | None = None) -> dict:
@@ -1021,13 +1017,12 @@ def register_extended_phone_tools(
             timeout=180,
         )
 
-    # ---- Plus-Only Background Virtual Display ----
+    # ---- Background Virtual Display ----
 
     @_tool
     async def virtual_screen_start(width: int = 720, height: int = 1280, dpi: int = 240,
                                    device: str | None = None) -> dict:
-        """[Official relay Plus/Pro only; not on self-hosted relays] Start an isolated background virtual display on the phone (requires built-in wireless ADB shell)."""
-        _check_plus()
+        """[Beta] Start an isolated background virtual display on the phone (requires built-in wireless ADB shell, and the PalmRelay app 1.2.19 or later)."""
         return await call_phone(
             "virtual_screen_start",
             {
@@ -1040,21 +1035,18 @@ def register_extended_phone_tools(
 
     @_tool
     async def virtual_screen_stop(device: str | None = None) -> dict:
-        """[Official relay Plus/Pro only; not on self-hosted relays] Stop and remove the active virtual display."""
-        _check_plus()
+        """[Beta] Stop and remove the active virtual display."""
         return await call_phone("virtual_screen_stop", device=device)
 
     @_tool
     async def virtual_screen_status(device: str | None = None) -> dict:
-        """[Official relay Plus/Pro only; not on self-hosted relays] Check whether a background virtual display is currently active."""
-        _check_plus()
+        """[Beta] Check whether a background virtual display is currently active."""
         return await call_phone("virtual_screen_status", device=device)
 
     @_tool
     async def virtual_screen_open_app(app: str | None = None, package: str | None = None,
                                       device: str | None = None) -> dict:
-        """[Official relay Plus/Pro only; not on self-hosted relays] Launch an app onto the background virtual display without disturbing the main screen."""
-        _check_plus()
+        """[Beta] Launch an app onto the background virtual display without disturbing the main screen."""
         name = app or package
         if not name:
             raise ValueError("give app or package")
@@ -1063,8 +1055,7 @@ def register_extended_phone_tools(
     @_tool
     async def virtual_screen_read_screen(max_nodes: int = 300, clickable_only: bool = False,
                                          format: str = "lines", device: str | None = None) -> dict:
-        """[Official relay Plus/Pro only; not on self-hosted relays] Read UI elements on the active virtual display as structured text."""
-        _check_plus()
+        """[Beta] Read UI elements on the active virtual display as structured text."""
         return await call_phone(
             "virtual_screen_read_screen",
             {"max_nodes": max(10, min(max_nodes, 1000)), "clickable_only": clickable_only, "format": format},
@@ -1073,23 +1064,20 @@ def register_extended_phone_tools(
 
     @_tool
     async def virtual_screen_screenshot(max_width: int = 540, device: str | None = None):
-        """[Official relay Plus/Pro only; not on self-hosted relays] Capture a JPEG screenshot of the active virtual display."""
-        _check_plus()
+        """[Beta] Capture a JPEG screenshot of the active virtual display. The image may be narrower than the display: the text after it gives both sizes and the factor to multiply a point by before virtual_screen_tap."""
         clamped_w = max(240, min(int(max_width), 1080))
         r = await call_phone("virtual_screen_screenshot", {"max_width": clamped_w}, device=device)
-        return Image(data=base64.b64decode(r["base64"]), format="jpeg")
+        return shot_result(r)
 
     @_tool
     async def virtual_screen_tap(x: float, y: float, device: str | None = None) -> dict:
-        """[Official relay Plus/Pro only; not on self-hosted relays] Tap coordinates (x, y) on the active virtual display."""
-        _check_plus()
+        """[Beta] Tap coordinates (x, y) on the active virtual display."""
         return await call_phone("virtual_screen_tap", {"x": x, "y": y}, device=device)
 
     @_tool
     async def virtual_screen_swipe(x1: float, y1: float, x2: float, y2: float,
                                    ms: int = 300, device: str | None = None) -> dict:
-        """[Official relay Plus/Pro only; not on self-hosted relays] Swipe from (x1, y1) to (x2, y2) on the active virtual display."""
-        _check_plus()
+        """[Beta] Swipe from (x1, y1) to (x2, y2) on the active virtual display."""
         return await call_phone(
             "virtual_screen_swipe",
             {"x1": x1, "y1": y1, "x2": x2, "y2": y2, "ms": max(50, min(int(ms), 5000))},
@@ -1098,12 +1086,10 @@ def register_extended_phone_tools(
 
     @_tool
     async def virtual_screen_type_text(text: str, device: str | None = None) -> dict:
-        """[Official relay Plus/Pro only; not on self-hosted relays] Type text into the focused input on the active virtual display (password fields refused)."""
-        _check_plus()
+        """[Beta] Type text into the focused input on the active virtual display (password fields refused)."""
         return await call_phone("virtual_screen_type_text", {"text": text}, device=device)
 
     @_tool
     async def virtual_screen_press(key: str, device: str | None = None) -> dict:
-        """[Official relay Plus/Pro only; not on self-hosted relays] Press a navigation/editing key (back, home, enter, del, tab, recents) on the virtual display."""
-        _check_plus()
+        """[Beta] Press a navigation/editing key (back, home, enter, del, tab, recents) on the virtual display."""
         return await call_phone("virtual_screen_press", {"key": key}, device=device)

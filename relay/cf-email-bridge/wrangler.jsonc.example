@@ -4,7 +4,17 @@
   "main": "src/index.js",
   "compatibility_date": "2025-09-01",
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "head_sampling_rate": 1,
+    // What is kept loses the query strings of request URLs.
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      // No log per request (its URL, headers and client IP): only what the code itself writes.
+      "invocation_logs": false
+    }
   },
   "vars": {
     "ALLOWED_FROM": "noreply@example.com",
