@@ -725,6 +725,24 @@ def test_be06_redirect_uri_is_checked_against_a_strict_allowlist(monkeypatch):
                 "http://mcp.example.com/cb"):
         assert not oauth.redirect_ok(bad), bad
 
+def test_google_account_linking_redirects_are_scoped_to_their_two_paths():
+    base = "https://oauth-redirect.googleusercontent.com"
+    for host in ("oauth-redirect", "oauth-redirect-sandbox", "oauth-redirect-test"):
+        for kind in ("r", "a"):
+            assert oauth.redirect_ok(f"https://{host}.googleusercontent.com/{kind}/user_bound_custom-mcp-abc123")
+    assert oauth.redirect_ok("https://vertexaisearch.cloud.google.com/oauth/callback")
+    assert oauth.redirect_label(base + "/r/user_bound_custom-mcp-abc123") == \
+        "oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc123"
+    for bad in (
+        base + "/", base + "/r/", base + "/a/", base + "/r/.", base + "/r/abc?x=1", base + "/other/path",
+        base + "/r/../evil", "https://oauth-redirect.googleusercontent.com:8443/r/abc",
+        "https://evil.googleusercontent.com/r/user_bound_custom-mcp-abc123",
+        "http://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc123",
+        "vscode://evil.ext/callback", "cursor://evil.ext/callback",
+    ):
+        assert not oauth.redirect_ok(bad), bad
+
+
 
 def test_be06_dynamic_client_registration_refuses_unlisted_redirects(relay, monkeypatch):
     monkeypatch.delenv("OAUTH_EXTRA_REDIRECT_HOSTS", raising=False)
@@ -887,8 +905,8 @@ def test_wave2_high_risk_step_weighting():
 
     assert count_high_risk_steps("read_screen", {}) == 0
     assert count_high_risk_steps("shell", {"command": "id"}) == 1
-    assert count_high_risk_steps("schedule_script", {"script": "s", "at": 1}) == 1
-    assert is_high_risk_tool_call("schedule_script", {"script": "s", "at": 1}) is True
+    assert count_high_risk_steps("run_script", {"name": "s"}) == 1
+    assert is_high_risk_tool_call("run_script", {"name": "s"}) is True
     assert (
         count_high_risk_steps(
             "batch_actions",

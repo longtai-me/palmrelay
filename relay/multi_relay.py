@@ -15,8 +15,6 @@ Features:
 import asyncio, base64, collections, contextvars, dataclasses, datetime, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time, uuid
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
-import httpx
-
 from mcp.server.mcpserver import MCPServer, Image
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import PlainTextResponse
@@ -325,135 +323,21 @@ class MultiRelayServer:
         except Exception:
             pass
 
-    async def _run_client_approval(self, uid: str, req_id: str, callback_url: str, args: dict) -> None:
-        """Asks the phone to approve an OAuth login and posts the answer to the Worker (signed, retried)."""
-        status, ttl_days = "denied", None
-        ctx_tok = self._ctx_user.set({"user_id": uid, "caller": "oauth_login"})
-        try:
-            r = await self.call_user_phone("approve_client", args, timeout=150)
-            if isinstance(r, dict):
-                status = r.get("status") if isinstance(r.get("status"), str) else "denied"
-                ttl_days = r.get("ttl_days")
-        except asyncio.TimeoutError:
-            status = "timeout"
-        except Exception:
-            status = "denied"
-        finally:
-            self._ctx_user.reset(ctx_tok)
-        secret = os.environ.get("INTERNAL_PROXY_SECRET", "").strip()
-        cb_body = b"{}"
-        cb_path = urlsplit(callback_url).path or "/internal/oauth/approval-result"
-        payload = {
-            "kind": "approval_result",
-            "user_id": uid,
-            "req_id": req_id,
-            "status": status,
-            "ttl_days": ttl_days,
-            "_m": "POST",
-            "_p": cb_path,
-            "_bh": hashlib.sha256(cb_body).hexdigest(),
-        }
-        for attempt in range(3):
-            ts = str(int(time.time()))
-            payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("ascii").rstrip("=")
-            sig = hmac.new(secret.encode("utf-8"), f"{ts}.{payload_b64}".encode("ascii"), hashlib.sha256).hexdigest()
-            headers = {"x-pr-proxy-ts": ts, "x-pr-proxy-payload": payload_b64, "x-pr-proxy-sig": sig,
-                       "content-type": "application/json"}
-            try:
-                async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
-                    resp = await client.post(callback_url, headers=headers, content=cb_body)
-                if 200 <= resp.status_code < 300:
-                    return
-            except Exception:
-                pass
-            await asyncio.sleep(1 + attempt)
-        logging.getLogger("palmrelay").warning("approval-result callback failed for %s", req_id)
-
-    def _verify_internal_proxy(
-        self,
-        headers_map: dict[str, str],
-        expected_kind: str | None = None,
-        *,
-        method: str | None = None,
-        path: str | None = None,
-        body: bytes | None = None,
-    ) -> dict | None:
-        secret = os.environ.get("INTERNAL_PROXY_SECRET", "").strip()
-        if len(secret) < 32:
-            return None
-        ts_raw = (headers_map.get("x-pr-proxy-ts") or "").strip()
-        payload_b64 = (headers_map.get("x-pr-proxy-payload") or "").strip()
-        sig = (headers_map.get("x-pr-proxy-sig") or "").strip().lower()
-        if not ts_raw or not payload_b64 or not sig or not ts_raw.isdigit():
-            return None
-        if abs(int(time.time()) - int(ts_raw)) > 60:
-            return None
-        expected = hmac.new(secret.encode("utf-8"), f"{ts_raw}.{payload_b64}".encode("ascii"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(sig, expected):
-            return None
-        try:
-            padded = payload_b64 + "=" * (-len(payload_b64) % 4)
-            obj = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
-        except Exception:
-            return None
-        if not isinstance(obj, dict):
-            return None
-        if expected_kind is not None and obj.get("kind") != expected_kind:
-            return None
-        if method is not None or path is not None or body is not None:
-            has_bind = ("_m" in obj) or ("_p" in obj) or ("_bh" in obj)
-            strict = os.environ.get("INTERNAL_PROXY_ALLOW_LEGACY_V1", "").strip() != "1"
-            if has_bind or strict:
-                if not isinstance(obj.get("_m"), str) or not isinstance(obj.get("_p"), str) or not isinstance(obj.get("_bh"), str):
-                    return None
-                if method is not None and obj["_m"] != method.upper():
-                    return None
-                if path is not None and obj["_p"] != (path.split("?", 1)[0] or "/"):
-                    return None
-                if body is not None:
-                    exp_bh = hashlib.sha256(body).hexdigest()
-                    if not hmac.compare_digest(obj["_bh"].lower(), exp_bh):
-                        return None
-        return obj
-
-    def _scope_headers_map(self, scope) -> dict[str, str]:
-        return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in (scope.get("headers") or [])}
-
     async def phone_ws(self, ws: WebSocket) -> None:
-        ws_path = getattr(getattr(ws, "url", None), "path", None)
-        if not ws_path:
-            ws_scope = getattr(ws, "scope", None)
-            ws_path = ws_scope.get("path", "") if isinstance(ws_scope, dict) else ""
-        proxied = self._verify_internal_proxy(
-            {k.lower(): v for k, v in ws.headers.items()},
-            expected_kind="phone",
-            method="GET",
-            path=str(ws_path or ""),
-            body=b"",
-        )
-        if proxied is not None:
-            uid = str(proxied.get("user_id") or "")
-            dev_id = str(proxied.get("device_id") or "")
-            dev_name = str(proxied.get("device_name") or "Android Phone")
-            max_dev = max(1, int(proxied.get("max_devices") or 1))
-            if not uid or not dev_id:
-                await ws.close(code=4401)
-                return
-        else:
-            hdr = ws.headers.get("authorization", "")
-            raw_tok = hdr[7:].strip() if hdr.lower().startswith("bearer ") else ""
-            dev_row = self.auth.authenticate_device_token(raw_tok, require_active=False)
-            if dev_row is None:
-                await ws.close(code=4401)
-                return
-            if not dev_row.get("is_active", False):
-                await ws.close(code=4403)
-                return
-            uid = dev_row["user_id"]
-            dev_id = dev_row["device_id"]
-            dev_name = dev_row["device_name"]
-            summary = self.auth.account_summary(uid, current_device_id=dev_id)
-            max_dev = summary["max_devices"]
+        hdr = ws.headers.get("authorization", "")
+        raw_tok = hdr[7:].strip() if hdr.lower().startswith("bearer ") else ""
+        dev_row = self.auth.authenticate_device_token(raw_tok, require_active=False)
+        if dev_row is None:
+            await ws.close(code=4401)
+            return
+        if not dev_row.get("is_active", False):
+            await ws.close(code=4403)
+            return
+        uid = dev_row["user_id"]
+        dev_id = dev_row["device_id"]
+        dev_name = dev_row["device_name"]
+        summary = self.auth.account_summary(uid, current_device_id=dev_id)
+        max_dev = summary["max_devices"]
         existing_rt = self.users.get(uid)
         if existing_rt is not None and dev_id not in existing_rt.devices and len(existing_rt.devices) >= max_dev:
             await ws.close(code=4403)
@@ -708,55 +592,35 @@ class MultiRelayServer:
         AES-256-GCM envelopes (`e2ee_req`, `e2ee_res`, `e2ee_event`) without inspecting or
         possessing the decryption key.
         """
-        ws_path = getattr(getattr(ws, "url", None), "path", None)
-        if not ws_path:
-            ws_scope = getattr(ws, "scope", None)
-            ws_path = ws_scope.get("path", "") if isinstance(ws_scope, dict) else ""
-        proxied = self._verify_internal_proxy(
-            {k.lower(): v for k, v in ws.headers.items()},
-            expected_kind="e2ee",
-            method="GET",
-            path=str(ws_path or ""),
-            body=b"",
-        )
-        expires_at = 0
-        if proxied is not None:
-            uid = str(proxied.get("user_id") or "")
-            caller = str(proxied.get("caller") or "local-e2ee-proxy")
-            expires_at = int(proxied.get("expires_at") or 0)
-            if not uid:
-                await self._reject_ws_unauth(ws)
+        hdr = ws.headers.get("authorization", "")
+        resolved = self.auth.resolve_mcp_bearer(hdr, self._phone_hashes_by_user()) if hdr else None
+        expected_slug = ws.path_params.get("slug") if hasattr(ws, "path_params") else None
+        if resolved is None:
+            # BE-23: every authentication failure gets the same 401. Answering "503 phone_offline" for an
+            # unverified pmcp_-shaped bearer told anyone whether a slug exists and whether its owner's
+            # phone is online right now, without holding any credential.
+            await self._reject_ws_unauth(ws)
+            return
+        if expected_slug is not None:
+            if not hmac.compare_digest(resolved["mcp_slug"], str(expected_slug)):
+                await ws.close(code=4403)
+                return
+            link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
+            if link_exp > 0 and link_exp <= int(time.time()):
+                await ws.close(code=4403)
                 return
         else:
-            hdr = ws.headers.get("authorization", "")
-            resolved = self.auth.resolve_mcp_bearer(hdr, self._phone_hashes_by_user()) if hdr else None
-            expected_slug = ws.path_params.get("slug") if hasattr(ws, "path_params") else None
-            if resolved is None:
-                # BE-23: every authentication failure gets the same 401. Answering "503 phone_offline" for an
-                # unverified pmcp_-shaped bearer told anyone whether a slug exists and whether its owner's
-                # phone is online right now, without holding any credential.
-                await self._reject_ws_unauth(ws)
+            if not str(resolved.get("caller") or "").startswith("oauth:"):
+                await ws.close(code=4403)
                 return
-            if expected_slug is not None:
-                if not hmac.compare_digest(resolved["mcp_slug"], str(expected_slug)):
-                    await ws.close(code=4403)
-                    return
-                link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
-                if link_exp > 0 and link_exp <= int(time.time()):
-                    await ws.close(code=4403)
-                    return
-            else:
-                if not str(resolved.get("caller") or "").startswith("oauth:"):
-                    await ws.close(code=4403)
-                    return
 
-            uid = resolved["user_id"]
-            caller = str(resolved.get("caller") or "local-e2ee-proxy")
-            cand_exps = [
-                int(x) for x in (resolved.get("expires_at"), resolved.get("mcp_slug_expires_at"))
-                if x and int(x) > 0
-            ]
-            expires_at = min(cand_exps) if cand_exps else 0
+        uid = resolved["user_id"]
+        caller = str(resolved.get("caller") or "local-e2ee-proxy")
+        cand_exps = [
+            int(x) for x in (resolved.get("expires_at"), resolved.get("mcp_slug_expires_at"))
+            if x and int(x) > 0
+        ]
+        expires_at = min(cand_exps) if cand_exps else 0
         if expires_at > 0 and time.time() >= expires_at:
             await self._reject_ws_unauth(ws)
             return
@@ -1889,12 +1753,6 @@ class MultiRelayServer:
                 if ctype and ctype != "application/json":
                     return await self._json(send, 415, {"error": "unsupported_media_type"}, scope)
             return await self._handle_account_routes(scope, receive, send)
-
-        # 2b. Google Play RTDN Webhook (Pub/Sub Push)
-
-        # 2c. Internal Signed Worker-to-GCP Control Endpoints (/internal/*)
-        if path.startswith("/internal/"):
-            return await self._handle_internal_proxy_routes(scope, receive, send)
 
         # 3. Android App Auto-Pairing, Settings Device Rename, Passkey Confirmation & Subscription APIs
         if path.startswith("/api/app/"):
@@ -3356,159 +3214,35 @@ class MultiRelayServer:
 
     # ---------- Multi-Tenant MCP Request Handler ----------
 
-    async def _handle_internal_proxy_routes(self, scope, receive, send) -> None:
-        if len(os.environ.get("INTERNAL_PROXY_SECRET", "").strip()) < 32:
-            return await self._json(send, 404, {"error": "not_found"}, scope)
-        path, method = scope["path"], scope["method"]
-        hmap = self._scope_headers_map(scope)
-        if path == "/internal/kick" and method == "POST":
-            raw_b = await self._read_raw(receive, limit=32768)
-            p = self._verify_internal_proxy(hmap, expected_kind="kick", method=method, path=path, body=raw_b or b"") if raw_b is not None else None
-            if p is None:
-                return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
-            uid = str(p.get("user_id") or "")
-            dev_id = str(p.get("device_id") or "") or None
-            if uid:
-                self.kick_user(uid, device_id=dev_id)
-            return await self._json(send, 200, {"ok": True}, scope)
-
-        if path == "/internal/rename" and method == "POST":
-            raw_b = await self._read_raw(receive, limit=32768)
-            p = self._verify_internal_proxy(hmap, expected_kind="rename", method=method, path=path, body=raw_b or b"") if raw_b is not None else None
-            if p is None:
-                return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
-            uid = str(p.get("user_id") or "")
-            dev_id = str(p.get("device_id") or "")
-            new_name = clean_device_name(str(p.get("device_name") or ""))
-            rt = self.users.get(uid)
-            if rt and dev_id in rt.devices:
-                rt.devices[dev_id].device_name = new_name
-                self._schedule_e2ee_devices_broadcast(uid)
-            return await self._json(send, 200, {"ok": True}, scope)
-
-        if path == "/internal/online" and method == "GET":
-            p = self._verify_internal_proxy(hmap, expected_kind="online", method=method, path=path, body=b"")
-            if p is None:
-                return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
-            uid = str(p.get("user_id") or "")
-            rt = self.users.get(uid)
-            devs = self._e2ee_device_list(rt) if rt else []
-            return await self._json(send, 200, {"online": bool(devs), "devices": devs}, scope)
-
-        if path == "/internal/approve-client" and method == "POST":
-            raw_b = await self._read_raw(receive, limit=32768)
-            p = self._verify_internal_proxy(hmap, expected_kind="approve_client", method=method, path=path, body=raw_b or b"") if raw_b is not None else None
-            if p is None:
-                return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
-            uid = str(p.get("user_id") or "")
-            req_id = str(p.get("req_id") or "")
-            callback_url = str(p.get("callback_url") or "")
-            cb_ok = False
-            try:
-                cu = urlsplit(callback_url)
-                cb_origin = f"{cu.scheme}://{cu.netloc}".lower()
-                cb_ok = (
-                    cu.scheme == "https"
-                    and cu.path == "/internal/oauth/approval-result"
-                    and cb_origin in {"https://palmrelay.org", "https://beta.palmrelay.org", self.base_url}
-                )
-            except Exception:
-                cb_ok = False
-            if not uid or not req_id or not cb_ok:
-                return await self._json(send, 400, {"error": "invalid_payload"}, scope)
-            rt = self.users.get(uid)
-            if not (rt and self._e2ee_device_list(rt)):
-                return await self._json(send, 409, {"error": "phone_offline"}, scope)
-            # Answer at once: the owner may take up to 150s, longer than the Worker may wait. The result is
-            # delivered to the Worker's signed callback instead.
-            args = {
-                "name": str(p.get("name") or "AI"),
-                "redirect_host": str(p.get("redirect_host") or ""),
-                "code": str(p.get("code") or ""),
-                "grant_id": str(p.get("grant_id") or ""),
-            }
-            t = asyncio.get_running_loop().create_task(self._run_client_approval(uid, req_id, callback_url, args))
-            self._tasks.add(t)
-            t.add_done_callback(self._tasks.discard)
-            return await self._json(send, 202, {"ok": True, "started": True}, scope)
-
-        return await self._json(send, 404, {"error": "not_found"}, scope)
-
     async def _handle_mcp_http(self, scope, receive, send, expected_slug: str | None) -> None:
         if not self._rate_ok(scope, "mcp_http", limit=180, window=60.0):
             return await self._json(send, 429, {"error": "too_many_requests"}, scope, [(b"retry-after", b"60")])
 
-        hdr_map = self._scope_headers_map(scope)
-        replayed_body: bytes | None = None
-        if hdr_map.get("x-pr-proxy-sig"):
-            # R2-H2: Read full bounded body before verifying method + path + SHA-256 body hash on proxied /mcp calls.
-            if scope.get("type") == "http":
-                clen_raw = self._header(scope, b"content-length")
-                if clen_raw.isdigit() and int(clen_raw) > 28_000_000:
-                    return await self._json(send, 413, {"error": "payload_too_large"}, scope)
-                chunks: list[bytes] = []
-                total_len = 0
-                while True:
-                    msg = await receive()
-                    if msg.get("type") != "http.request":
-                        break
-                    chunk = msg.get("body", b"")
-                    total_len += len(chunk)
-                    if total_len > 28_000_000:
-                        return await self._json(send, 413, {"error": "payload_too_large"}, scope)
-                    if chunk:
-                        chunks.append(chunk)
-                    if not msg.get("more_body", False):
-                        break
-                replayed_body = b"".join(chunks)
-            proxied = self._verify_internal_proxy(
-                hdr_map,
-                expected_kind="mcp",
-                method=str(scope.get("method") or "POST"),
-                path=str(scope.get("path") or "/mcp"),
-                body=replayed_body if replayed_body is not None else b"",
-            )
-            if proxied is None:
-                return await self._json(send, 403, {"error": "invalid_proxy_signature"}, scope)
-        else:
-            proxied = None
-        if proxied is not None:
-            resolved = {
-                "user_id": str(proxied.get("user_id") or ""),
-                "caller": str(proxied.get("caller") or "worker-proxy"),
-                "mcp_slug": str(proxied.get("mcp_slug") or ""),
-                "mcp_slug_expires_at": 0,
-            }
-            if not resolved["user_id"]:
-                return await self._json(send, 403, {"error": "invalid_proxy_payload"}, scope)
-            if expected_slug is not None and resolved["mcp_slug"] and not hmac.compare_digest(resolved["mcp_slug"], expected_slug):
-                return await self._json(send, 403, {"error": "forbidden_cross_tenant_mcp"}, scope)
-        else:
-            auth_hdrs = [v for k, v in (scope.get("headers") or []) if k.lower() == b"authorization"]
-            resolved = (
-                self.auth.resolve_mcp_bearer(auth_hdrs[0].decode("latin-1"), self._phone_hashes_by_user())
-                if len(auth_hdrs) == 1 else None
-            )
-            if resolved is None:
-                if not self._rate_ok(scope, "mcp_auth_fail", limit=15, window=60.0):
-                    return await self._json(send, 429, {"error": "too_many_requests"}, scope, [(b"retry-after", b"60")])
-                challenge = f'Bearer realm="palmrelay", resource_metadata="{self.base_url}/.well-known/oauth-protected-resource"'
-                return await self._json(send, 401, {"error": "unauthorized"}, scope,
-                                        extra=[(b"www-authenticate", challenge.encode("ascii"))])
+        auth_hdrs = [v for k, v in (scope.get("headers") or []) if k.lower() == b"authorization"]
+        resolved = (
+            self.auth.resolve_mcp_bearer(auth_hdrs[0].decode("latin-1"), self._phone_hashes_by_user())
+            if len(auth_hdrs) == 1 else None
+        )
+        if resolved is None:
+            if not self._rate_ok(scope, "mcp_auth_fail", limit=15, window=60.0):
+                return await self._json(send, 429, {"error": "too_many_requests"}, scope, [(b"retry-after", b"60")])
+            challenge = f'Bearer realm="palmrelay", resource_metadata="{self.base_url}/.well-known/oauth-protected-resource"'
+            return await self._json(send, 401, {"error": "unauthorized"}, scope,
+                                    extra=[(b"www-authenticate", challenge.encode("ascii"))])
 
-            # Anti-IDOR tenant check & link expiry check on `/u/<mcp_slug>/mcp` and shared `/mcp`
-            if expected_slug is not None:
-                if not hmac.compare_digest(resolved["mcp_slug"], expected_slug):
-                    return await self._json(send, 403, {"error": "forbidden_cross_tenant_mcp"}, scope)
-                link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
-                if link_exp > 0 and link_exp <= int(time.time()):
-                    return await self._json(send, 403, {"error": "mcp_link_expired"}, scope)
-            else:
-                if not str(resolved.get("caller") or "").startswith("oauth:"):
-                    return await self._json(send, 403, {"error": "slug_required"}, scope)
-                link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
-                if link_exp > 0 and link_exp <= int(time.time()):
-                    return await self._json(send, 403, {"error": "mcp_link_expired"}, scope)
+        # Anti-IDOR tenant check & link expiry check on `/u/<mcp_slug>/mcp` and shared `/mcp`
+        if expected_slug is not None:
+            if not hmac.compare_digest(resolved["mcp_slug"], expected_slug):
+                return await self._json(send, 403, {"error": "forbidden_cross_tenant_mcp"}, scope)
+            link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
+            if link_exp > 0 and link_exp <= int(time.time()):
+                return await self._json(send, 403, {"error": "mcp_link_expired"}, scope)
+        else:
+            if not str(resolved.get("caller") or "").startswith("oauth:"):
+                return await self._json(send, 403, {"error": "slug_required"}, scope)
+            link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
+            if link_exp > 0 and link_exp <= int(time.time()):
+                return await self._json(send, 403, {"error": "mcp_link_expired"}, scope)
 
         # Enforce HTTP payload size cap matching the phone WebSocket limit (28 MB), including chunked bodies
         if scope.get("type") == "http":
@@ -3525,15 +3259,6 @@ class MultiRelayServer:
         target_app = self._inner if expected_slug is not None else self._inner_directory
         ctx_tok = self._ctx_user.set(resolved)
         orig_receive = receive
-        if replayed_body is not None:
-            sent_replay = False
-            async def _replay_receive():
-                nonlocal sent_replay
-                if not sent_replay:
-                    sent_replay = True
-                    return {"type": "http.request", "body": replayed_body, "more_body": False}
-                return await orig_receive()
-            orig_receive = _replay_receive
         body_too_large = False
         received_bytes = 0
 

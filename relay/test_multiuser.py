@@ -11,8 +11,8 @@ Verifies:
    - Enforces "用 passkey 觸碰代替按允許": disabled/rejected before binding a key, works after binding,
      and automatically resets to OFF when the last passkey is deleted!
 4. Login notification email sent on every login (web, social+MFA, Android app auto-pair), immune to CRLF injection.
-5. Device quota: free account allows 1 phone (2nd phone rejected 403); Google Play NT$150/month subscription
-   allows up to 4 phones (5th rejected 403; cross-user receipt replay rejected; expired subscription reverts to 1).
+5. Device quota: an account allows FREE_MAX_DEVICES phones (default 1; the next phone logs in on standby), whatever
+   its plan column says.
 6. Auto-pairing & multi-tenant MCP isolation + MCP-side defenses:
    - User A's token reaches User A's named phones and is blocked (403) on User B's `/u/<slug_B>/mcp`.
    - MCP server blocks SSRF (`169.254.169.254`, `127.0.0.1`), USSD (`*21*...#`), scrubs `<|im_start|>` LLM tokens
@@ -34,10 +34,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from billing import (
-    DEFAULT_PRODUCT_ID, LITE_PRODUCT_ID, PRO_PRODUCT_ID,
-    VerifiedSubscription, effective_max_devices, parse_subscriptionsv2_response,
-)
+from billing import effective_max_devices
 from mailer import Mailer
 from multi_auth import MultiUserAuth, totp_at
 from multi_relay import MultiRelayServer
@@ -194,24 +191,6 @@ class FakeSocialClient:
         return {"provider": provider, **self.mock_user}
 
 
-class FakeBillingVerifier:
-    def __init__(self):
-        self.valid_tokens: dict[str, int] = {}
-
-    async def verify(self, purchase_token: str) -> VerifiedSubscription:
-        from billing import hash_purchase_token
-        h = hash_purchase_token(purchase_token)
-        exp = self.valid_tokens.get(purchase_token)
-        if not exp:
-            raise ValueError("Google Play rejected purchase token")
-        return VerifiedSubscription(
-            active=(exp > int(time.time())),
-            product_id=DEFAULT_PRODUCT_ID,
-            expires_at=exp,
-            purchase_token_sha256=h,
-        )
-
-
 async def asgi_req(app, method: str, path: str, query: str = "", json_body=None, raw_body: bytes | None = None,
                    headers: list[tuple[str, str]] = (), ip: str = "203.0.113.10"):
     sent = []
@@ -257,11 +236,10 @@ async def test_auth_social_passkey_and_quota():
         db_path = os.path.join(tmp, "test_multi.sqlite3")
         mailer = Mailer(public_host=host)
         webauthn = HardwareWebAuthn(rp_id=host, trusted_roots_pem=ca_pem)
-        billing = FakeBillingVerifier()
         social = FakeSocialClient()
         auth = MultiUserAuth(
             db_path=db_path, relay_secret="R" * 48, public_host=host,
-            mailer=mailer, webauthn=webauthn, billing_verifier=billing, social_client=social,
+            mailer=mailer, webauthn=webauthn, social_client=social,
         )
         srv = MultiRelayServer(auth=auth, public_host=host)
 
@@ -1085,38 +1063,10 @@ async def test_cloudflare_email_bridge():
 
 
 async def test_billing_addons_lite_and_free_override():
-    import datetime
     now = int(time.time())
-    future_iso = datetime.datetime.fromtimestamp(now + 86400 * 30, tz=datetime.timezone.utc).isoformat()
-    # 1. Plus (4 phones) and Pro (10 phones) fixed tiers
-    v_plus = parse_subscriptionsv2_response({
-        "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
-        "lineItems": [
-            {"productId": DEFAULT_PRODUCT_ID, "expiryTime": future_iso, "offerDetails": {"basePlanId": "monthly"}},
-        ],
-    }, "a" * 64, now=now)
-    assert v_plus.active and v_plus.plan == "plus"
-    # Self-hosted relay: a paid plan (even a valid Play record) never raises the phone limit.
-    assert effective_max_devices("plus", v_plus.expires_at, now=now) == 1
-
-    v_pro = parse_subscriptionsv2_response({
-        "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
-        "lineItems": [
-            {"productId": PRO_PRODUCT_ID, "expiryTime": future_iso, "offerDetails": {"basePlanId": "yearly"}},
-        ],
-    }, "c" * 64, now=now)
-    assert v_pro.active and v_pro.plan == "pro" and v_pro.base_plan_id == "yearly"
-    assert effective_max_devices("pro", v_pro.expires_at, now=now) == 1
-
-    # 2. Lite voluntary sponsor subscription (NT$10/mo or NT$100/yr)
-    v_lite = parse_subscriptionsv2_response({
-        "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
-        "lineItems": [
-            {"productId": LITE_PRODUCT_ID, "expiryTime": future_iso, "offerDetails": {"basePlanId": "yearly"}},
-        ],
-    }, "b" * 64, now=now)
-    assert v_lite.active and v_lite.lite_active and v_lite.plan == "lite" and v_lite.base_plan_id == "yearly"
-    assert effective_max_devices("free", 0, now=now) == 1
+    # Self-hosted relay: whatever the plan column says, the phone limit is FREE_MAX_DEVICES.
+    for plan in ("free", "plus", "pro"):
+        assert effective_max_devices(plan, now + 86400 * 30, now=now) == 1
 
     # 3. Self-hosted relay FREE_MAX_DEVICES override
     os.environ["FREE_MAX_DEVICES"] = "10"
@@ -1128,15 +1078,6 @@ async def test_billing_addons_lite_and_free_override():
 
 
 async def test_run3_security_hardening():
-    from billing import hash_purchase_token
-    for bad_tok in ("../../../../secret/token", "abcdefghijklmnop?x=1", "abcdefghijklmnop#frag", "abc..defghijklmnop"):
-        try:
-            hash_purchase_token(bad_tok)
-            raise AssertionError(f"should reject {bad_tok}")
-        except ValueError:
-            pass
-    assert len(hash_purchase_token("gpa.3311-2222-3333-44445")) == 64
-
     host = "phone.example.test"
     with tempfile.TemporaryDirectory() as tmp:
         db_path = os.path.join(tmp, "run3.sqlite3")
@@ -1423,7 +1364,7 @@ async def test_run3_security_hardening():
         dir_tools = await srv.mcp_directory.list_tools()
         full_names = {t.name for t in full_tools}
         dir_names = {t.name for t in dir_tools}
-        assert len(full_tools) >= 70 and len(dir_tools) >= 45, (len(full_tools), len(dir_tools))
+        assert len(full_tools) == 69 and len(dir_tools) == 54, (len(full_tools), len(dir_tools))
         for t in (*full_tools, *dir_tools):
             assert t.annotations is not None and t.annotations.title, f"missing ToolAnnotations.title on {t.name}"
             wire = t.annotations.model_dump(by_alias=True, exclude_none=True)  # field names as sent to clients

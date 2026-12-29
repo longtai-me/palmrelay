@@ -191,7 +191,7 @@ relay.example.com {
 
 ```bash
 cd relay && .venv/bin/pip install -r requirements.txt websockets
-for t in test_e2ee test_oauth test_security_run2 test_multiuser; do .venv/bin/python $t.py; done
+for t in test_e2ee test_security_run2 test_multiuser; do .venv/bin/python $t.py; done
 ```
 
 </details>

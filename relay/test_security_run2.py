@@ -9,7 +9,7 @@ Run:
   python relay/test_security_run2.py
   TEST_ALLOWED_ORIGIN="https://claude.ai" python relay/test_security_run2.py
 """
-import asyncio, base64, hashlib, hmac, json, os, sys, time
+import asyncio, base64, hashlib, json, os, sys
 from urllib.parse import urlencode
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -94,78 +94,75 @@ async def check_f01_redirect_spoofing_and_schemes(failures: list[str]):
             failures.append(f"F-01: redirect_ok rejected valid URI: {good!r}")
 
 
-async def check_f06_oauth_refresh_ttl_and_hpp_and_basic_failclosed(failures: list[str]):
-    import oauth
-    o = oauth.OAuth(TEST_CONFIG["RELAY_SECRET"], TEST_CONFIG["PUBLIC_HOST"],
-                    lambda info: asyncio.sleep(0, result="allowed"), lambda: True)
-    st, _, b = await _asgi_call(o.handle, "POST", "/register", body=json.dumps({
-        "client_name": "SecTest",
-        "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
-        "token_endpoint_auth_method": "none",
-    }).encode())
-    assert st == 201
-    cid = json.loads(b)["client_id"]
-    _, ch = _pkce()
+async def check_f06_f08_on_the_relay(failures: list[str]):
+    """F-06a/b and F-08a/b/c against the relay's own OAuth endpoints (the ones a deployment serves)."""
+    import tempfile
+    from multi_auth import MultiUserAuth
+    from multi_relay import MultiRelayServer
 
-    # 1. Duplicate query parameters (HTTP Parameter Pollution) must be rejected (400)
-    dup_q = (f"response_type=code&client_id={cid}&client_id=forged"
-             f"&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback"
-             f"&code_challenge={ch}&code_challenge_method=S256")
-    st_hpp, _, _ = await _asgi_call(o.handle, "GET", "/authorize", query=dup_q)
-    if st_hpp == 200:
-        failures.append("F-06a: /authorize accepted duplicate client_id parameter (HTTP Parameter Pollution)")
+    with tempfile.TemporaryDirectory() as tmp:
+        auth = MultiUserAuth(db_path=os.path.join(tmp, "f06.sqlite3"), relay_secret=TEST_CONFIG["RELAY_SECRET"],
+                             public_host=TEST_CONFIG["PUBLIC_HOST"])
+        srv = MultiRelayServer(auth=auth, public_host=TEST_CONFIG["PUBLIC_HOST"])
+        try:
+            st, _, b = await _asgi_call(srv, "POST", "/register", body=json.dumps({
+                "client_name": "SecTest",
+                "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+                "token_endpoint_auth_method": "none",
+            }).encode(), headers=[("content-type", "application/json")], client_ip="198.51.100.40")
+            if st != 201:
+                failures.append(f"F-06: /register on the relay returned {st}")
+                return
+            cid = json.loads(b)["client_id"]
+            _, ch = _pkce()
 
-    # 2. Malformed Basic Authorization header must fail-closed (401), not fall back to form client_id
-    st_basic, _, _ = await _asgi_call(
-        o.handle, "POST", "/token",
-        body=urlencode({"grant_type": "refresh_token", "client_id": cid, "refresh_token": "pmr_x"}).encode(),
-        headers=[("authorization", "Basic !!!not_base64!!!")],
-    )
-    if st_basic != 401:
-        failures.append(f"F-06b: /token with malformed Basic auth header returned {st_basic} instead of 401 fail-closed")
+            # 1. Duplicate query parameters (HTTP Parameter Pollution) must be rejected
+            dup_q = (f"response_type=code&client_id={cid}&client_id=forged"
+                     f"&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback"
+                     f"&code_challenge={ch}&code_challenge_method=S256")
+            st_hpp, _, _ = await _asgi_call(srv, "GET", "/authorize", query=dup_q, client_ip="198.51.100.41")
+            if st_hpp != 400:
+                failures.append(f"F-06a: /authorize with a duplicate client_id returned {st_hpp} instead of 400")
 
-    # 3. Refresh token must embed expiration and expire after REFRESH_TTL
-    grant = "0123456789abcdef"
-    o.set_grants([grant])
-    o.generation[grant] = 0
-    rt = o._refresh(grant, 0, cid)
-    real_time = oauth.time.time
-    try:
-        oauth.time.time = lambda: real_time() + 86400 * 365  # 1 year later
-        st_exp, _, _ = await _asgi_call(
-            o.handle, "POST", "/token",
-            body=urlencode({"grant_type": "refresh_token", "client_id": cid, "refresh_token": rt}).encode(),
-        )
-        if st_exp == 200:
-            failures.append("F-06c: refresh token has no expiration (accepted 1 year later)")
-    finally:
-        oauth.time.time = real_time
+            # 2. Malformed Basic Authorization header must fail closed (401), not fall back to form client_id
+            st_basic, _, _ = await _asgi_call(
+                srv, "POST", "/token",
+                body=urlencode({"grant_type": "refresh_token", "client_id": cid, "refresh_token": "pmr_x"}).encode(),
+                headers=[("authorization", "Basic !!!not_base64!!!"),
+                         ("content-type", "application/x-www-form-urlencoded")],
+                client_ip="198.51.100.42",
+            )
+            if st_basic != 401:
+                failures.append(f"F-06b: /token with malformed Basic auth header returned {st_basic} instead of 401")
 
+            # 3. Untrusted Origin or Origin: null must not be allowed on /token
+            for bad_origin in (TEST_CONFIG["UNTRUSTED_ORIGIN"], "null"):
+                _, hdrs, _ = await _asgi_call(
+                    srv, "OPTIONS", "/token",
+                    headers=[("origin", bad_origin), ("access-control-request-method", "POST")],
+                    client_ip="198.51.100.43",
+                )
+                acao = hdrs.get("access-control-allow-origin", "")
+                if acao == "*" or acao == bad_origin:
+                    failures.append(f"F-08a: /token CORS allowed untrusted origin {bad_origin!r} -> ACAO={acao!r}")
 
-async def check_f08_cors_and_headers_and_methods(failures: list[str]):
-    import oauth
-    o = oauth.OAuth(TEST_CONFIG["RELAY_SECRET"], TEST_CONFIG["PUBLIC_HOST"],
-                    lambda info: asyncio.sleep(0, result="allowed"), lambda: True)
-    # 1. Untrusted Origin or Origin: null must NOT be allowed on /register or /token
-    for bad_origin in (TEST_CONFIG["UNTRUSTED_ORIGIN"], "null"):
-        st, hdrs, _ = await _asgi_call(
-            o.handle, "OPTIONS", "/token",
-            headers=[("origin", bad_origin), ("access-control-request-method", "POST")],
-        )
-        acao = hdrs.get("access-control-allow-origin", "")
-        if acao == "*" or acao == bad_origin:
-            failures.append(f"F-08a: /token CORS allowed untrusted origin {bad_origin!r} -> ACAO={acao!r}")
+            # 4. Disallowed HTTP method on the metadata document must return 405
+            st_m, _, _ = await _asgi_call(srv, "DELETE", "/.well-known/oauth-authorization-server",
+                                          client_ip="198.51.100.44")
+            if st_m != 405:
+                failures.append(f"F-08b: DELETE /.well-known/oauth-authorization-server returned {st_m} instead of 405")
 
-    # 2. Disallowed HTTP method on /.well-known/oauth-authorization-server must return 405
-    st_m, hdrs_m, _ = await _asgi_call(o.handle, "DELETE", "/.well-known/oauth-authorization-server")
-    if st_m != 405:
-        failures.append(f"F-08b: DELETE /.well-known/oauth-authorization-server returned {st_m} instead of 405")
-
-    # 3. Security headers on OAuth responses
-    _, hdrs_meta, _ = await _asgi_call(o.handle, "GET", "/.well-known/oauth-authorization-server")
-    for required in ("x-content-type-options", "x-frame-options", "strict-transport-security", "cross-origin-resource-policy"):
-        if required not in hdrs_meta:
-            failures.append(f"F-08c: missing security header {required!r} on OAuth response")
+            # 5. Security headers on OAuth responses
+            st_meta, hdrs_meta, _ = await _asgi_call(srv, "GET", "/.well-known/oauth-authorization-server",
+                                                     client_ip="198.51.100.45")
+            if st_meta != 200:
+                failures.append(f"F-08c: metadata document returned {st_meta}")
+            for required in ("x-content-type-options", "x-frame-options", "strict-transport-security",
+                             "cross-origin-resource-policy"):
+                if required not in hdrs_meta:
+                    failures.append(f"F-08c: missing security header {required!r} on OAuth response")
+        finally:
+            auth.close()
 
 
 async def check_f07_and_f13_relay_hardening(failures: list[str]):
@@ -218,6 +215,27 @@ async def check_f07_and_f13_relay_hardening(failures: list[str]):
             if not got_429:
                 failures.append(f"F-07b: /mcp allowed {TEST_CONFIG['RATE_LIMIT_TRIES']} consecutive 401 auth failures with no 429 rate limit")
 
+            # 3b. The old shard interface is gone: /internal/* is not found, and proxy headers grant nothing
+            # With the secret set the old interface would have answered 403 here, not 404.
+            old_secret = os.environ.get("INTERNAL_PROXY_SECRET")
+            os.environ["INTERNAL_PROXY_SECRET"] = "S" * 40
+            try:
+                st_int, _, _ = await _asgi_call(srv, "POST", "/internal/kick", body=b"{}", client_ip="198.51.100.31")
+            finally:
+                if old_secret is None:
+                    os.environ.pop("INTERNAL_PROXY_SECRET", None)
+                else:
+                    os.environ["INTERNAL_PROXY_SECRET"] = old_secret
+            if st_int != 404:
+                failures.append(f"internal: POST /internal/kick returned {st_int} instead of 404")
+            st_px, _, _ = await _asgi_call(
+                srv, "POST", "/mcp", body=b"{}",
+                headers=[("x-pr-proxy-ts", "1"), ("x-pr-proxy-payload", "e30"), ("x-pr-proxy-sig", "0" * 64)],
+                client_ip="198.51.100.32",
+            )
+            if st_px != 401:
+                failures.append(f"internal: /mcp with forged proxy headers returned {st_px} instead of 401")
+
             # 4. Web portal GET / must enforce strict nonce-only CSP without unsafe-inline
             st_web, hdrs_web, _ = await _asgi_call(srv, "GET", "/", client_ip="198.51.100.30")
             csp = hdrs_web.get("content-security-policy", "")
@@ -227,78 +245,10 @@ async def check_f07_and_f13_relay_hardening(failures: list[str]):
             auth.close()
 
 
-async def check_run3_l6_async_client_approval(failures: list[str]):
-    """Run3 L6: /internal/approve-client answers at once and reports the phone's answer by signed callback."""
-    import base64, hashlib, json, tempfile
-    from multi_auth import MultiUserAuth
-    from multi_relay import MultiRelayServer
-
-    secret = "S" * 40
-    old = os.environ.get("INTERNAL_PROXY_SECRET")
-    os.environ["INTERNAL_PROXY_SECRET"] = secret
-
-    def signed(payload: dict, *, method: str = "POST", path: str = "/internal/approve-client",
-               body: bytes = b"{}", bind: bool = True) -> list[tuple[str, str]]:
-        p = dict(payload)
-        if bind:
-            p["_m"] = method.upper()
-            p["_p"] = path
-            p["_bh"] = hashlib.sha256(body).hexdigest()
-        ts = str(int(time.time()))
-        b64 = base64.urlsafe_b64encode(json.dumps(p).encode()).decode().rstrip("=")
-        sig = hmac.new(secret.encode(), f"{ts}.{b64}".encode(), hashlib.sha256).hexdigest()
-        return [("x-pr-proxy-ts", ts), ("x-pr-proxy-payload", b64), ("x-pr-proxy-sig", sig),
-                ("content-type", "application/json")]
-
-    try:
-        with tempfile.TemporaryDirectory() as tmp:
-            auth = MultiUserAuth(db_path=os.path.join(tmp, "l6.sqlite3"), relay_secret=TEST_CONFIG["RELAY_SECRET"],
-                                 public_host=TEST_CONFIG["PUBLIC_HOST"])
-            srv = MultiRelayServer(auth=auth, public_host=TEST_CONFIG["PUBLIC_HOST"])
-            try:
-                base = {"kind": "approve_client", "user_id": "usr_l6", "req_id": "rid-l6", "name": "X",
-                        "redirect_host": "claude.ai", "code": "1234", "grant_id": "g"}
-                st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
-                                            headers=signed({**base, "kind": "approval_result"}))
-                if st != 403:
-                    failures.append(f"L6a: wrong-kind signature accepted (status={st})")
-                # BE-05: Unbound legacy v1 signature or tampered body MUST be rejected (403)
-                st_ub, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
-                                               headers=signed({**base, "callback_url": f"https://{TEST_CONFIG['PUBLIC_HOST']}/internal/oauth/approval-result"}, bind=False))
-                if st_ub != 403:
-                    failures.append(f"L6d: unbound v1 proxy signature accepted (status={st_ub})")
-                st_tb, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b'{"tampered":true}',
-                                               headers=signed({**base, "callback_url": f"https://{TEST_CONFIG['PUBLIC_HOST']}/internal/oauth/approval-result"}, body=b"{}"))
-                if st_tb != 403:
-                    failures.append(f"L6e: tampered request body accepted under proxy HMAC (status={st_tb})")
-                st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
-                                            headers=signed({**base, "callback_url": "http://evil.example/cb"}))
-                if st != 400:
-                    failures.append(f"L6b: non-https callback accepted (status={st})")
-                st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
-                                            headers=signed({**base, "callback_url": "https://w.example/internal/oauth/approval-result"}))
-                if st != 400:
-                    failures.append(f"L6b2: untrusted-origin https callback accepted (status={st})")
-                t0 = time.monotonic()
-                st, _, _ = await _asgi_call(srv, "POST", "/internal/approve-client", body=b"{}",
-                                            headers=signed({**base, "callback_url": f"https://{TEST_CONFIG['PUBLIC_HOST']}/internal/oauth/approval-result"}))
-                if st != 409 or time.monotonic() - t0 > 2:
-                    failures.append(f"L6c: offline phone must be refused at once with 409 (status={st})")
-            finally:
-                auth.close()
-    finally:
-        if old is None:
-            os.environ.pop("INTERNAL_PROXY_SECRET", None)
-        else:
-            os.environ["INTERNAL_PROXY_SECRET"] = old
-
-
 async def main():
     failures: list[str] = []
-    await check_run3_l6_async_client_approval(failures)
     await check_f01_redirect_spoofing_and_schemes(failures)
-    await check_f06_oauth_refresh_ttl_and_hpp_and_basic_failclosed(failures)
-    await check_f08_cors_and_headers_and_methods(failures)
+    await check_f06_f08_on_the_relay(failures)
     await check_f07_and_f13_relay_hardening(failures)
     if failures:
         print(f"RED ({len(failures)} security assertion(s) failed):")

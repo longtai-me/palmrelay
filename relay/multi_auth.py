@@ -6,14 +6,7 @@ from urllib.parse import urlencode
 import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from billing import (
-    DEFAULT_PRODUCT_ID, PRO_PRODUCT_ID, PRO_PRICE_TWD, PRO_YEARLY_PRICE_TWD,
-    RTDN_IMMEDIATE_REVOKE_TYPES,
-    RTDN_REVERIFY_TYPES, LITE_MONTHLY_PRICE_TWD, LITE_PRODUCT_ID,
-    LITE_YEARLY_PRICE_TWD, SUBSCRIPTION_PRICE_TWD,
-    SUBSCRIPTION_YEARLY_PRICE_TWD, GooglePlaySubscriptionVerifier,
-    effective_max_ai_grants, effective_max_devices, get_device_switch_cooldown_seconds, hash_purchase_token,
-)
+from billing import effective_max_ai_grants, effective_max_devices, get_device_switch_cooldown_seconds
 from mailer import Mailer, clean_header, normalize_email
 from webauthn_hw import HardwareWebAuthn
 
@@ -253,7 +246,6 @@ class MultiUserAuth:
     def __init__(self, db_path: str, relay_secret: str, public_host: str,
                  mailer: Mailer | None = None,
                  webauthn: HardwareWebAuthn | None = None,
-                 billing_verifier=None,
                  social_client: SocialIdPClient | None = None,
                  on_user_revoked=None):
         if len(relay_secret) < 32:
@@ -267,7 +259,6 @@ class MultiUserAuth:
         self._oauth_key = _derive_key(relay_secret, f"mcp-oauth-v2:{self.public_host}")
         self.mailer = mailer or Mailer.from_env(self.public_host)
         self.webauthn = webauthn or HardwareWebAuthn(self.public_host)
-        self.billing = billing_verifier or GooglePlaySubscriptionVerifier()
         self.social = social_client or SocialIdPClient()
         self.on_user_revoked = on_user_revoked
         self._lock = threading.RLock()
@@ -1902,160 +1893,6 @@ class MultiUserAuth:
             self._verify_user_passkey_locked(user_id, assertion, purpose=purpose, context_id=context_id)
             self._audit(user_id, f"passkey_touch:{purpose}", ip, context_id[:40])
 
-    # ---------- Legacy Google Play Subscriptions (unused on self-hosted relays) ----------
-
-    async def verify_and_apply_subscription(self, user_id: str, purchase_token: str, ip: str = "") -> dict:
-        verified = await self.billing.verify(purchase_token)
-        if not verified.active:
-            raise ValueError("Google Play 訂閱未啟用或已到期")
-        now = int(time.time())
-        with self._lock:
-            self._conn.execute("BEGIN IMMEDIATE")
-            try:
-                if verified.product_id == LITE_PRODUCT_ID:
-                    clash = self._conn.execute(
-                        "SELECT id FROM users WHERE lite_token_sha256 = ? AND id != ?",
-                        (verified.purchase_token_sha256, user_id),
-                    ).fetchone()
-                    if clash is not None:
-                        self._conn.execute("ROLLBACK")
-                        raise ValueError("此 Google Play Lite 訂閱收據已綁定於其他帳號")
-                    self._conn.execute(
-                        """UPDATE users SET lite_expires_at = ?,
-                           lite_token_sha256 = ?, updated_at = ? WHERE id = ?""",
-                        (verified.expires_at, verified.purchase_token_sha256, now, user_id),
-                    )
-                    self._conn.execute("COMMIT")
-                    self._audit(user_id, "lite_subscription_upgraded", ip, f"exp={verified.expires_at}")
-                else:
-                    clash = self._conn.execute(
-                        "SELECT id FROM users WHERE purchase_token_sha256 = ? AND id != ?",
-                        (verified.purchase_token_sha256, user_id),
-                    ).fetchone()
-                    if clash is not None:
-                        self._conn.execute("ROLLBACK")
-                        raise ValueError("此 Google Play 訂閱收據已綁定於其他帳號")
-                    new_plan = "pro" if verified.product_id == PRO_PRODUCT_ID or verified.plan == "pro" else "plus"
-                    self._conn.execute(
-                        """UPDATE users SET plan = ?, subscription_expires_at = ?,
-                           extra_devices = 0, purchase_token_sha256 = ?, updated_at = ? WHERE id = ?""",
-                        (new_plan, verified.expires_at,
-                         verified.purchase_token_sha256, now, user_id),
-                    )
-                    self._conn.execute("COMMIT")
-                    self._audit(
-                        user_id, "subscription_upgraded", ip,
-                        f"plan={new_plan}:exp={verified.expires_at}",
-                    )
-            except Exception:
-                if self._conn.in_transaction:
-                    self._conn.execute("ROLLBACK")
-                raise
-        return self.account_summary(user_id)
-
-    async def apply_rtdn_notification(self, notif: dict, ip: str = "") -> dict:
-        """Applies a Google Play RTDN subscription notification (handles refunds, revocations, expirations, renewals)."""
-        if not isinstance(notif, dict) or notif.get("kind") != "subscription":
-            return {"status": "ignored"}
-        expected_pkg = getattr(self.billing, "package_name", "org.palmrelay")
-        if expected_pkg and notif.get("package_name") != expected_pkg:
-            raise ValueError("package_name mismatch")
-        ptok = str(notif.get("purchase_token") or "").strip()
-        ntype = int(notif.get("notification_type") or 0)
-        tok_hash = hash_purchase_token(ptok)
-        now = int(time.time())
-
-        with self._lock:
-            u_plus = self._conn.execute(
-                "SELECT id FROM users WHERE purchase_token_sha256 = ?", (tok_hash,)
-            ).fetchone()
-            u_lite = self._conn.execute(
-                "SELECT id FROM users WHERE lite_token_sha256 = ?", (tok_hash,)
-            ).fetchone()
-        if u_plus is None and u_lite is None:
-            return {"status": "unmatched"}
-
-        uid = u_plus["id"] if u_plus is not None else u_lite["id"]
-        is_lite = u_plus is None and u_lite is not None
-        deactivated: list[str] = []
-
-        if ntype in RTDN_IMMEDIATE_REVOKE_TYPES:
-            with self._lock:
-                self._conn.execute("BEGIN IMMEDIATE")
-                try:
-                    if is_lite:
-                        self._conn.execute(
-                            "UPDATE users SET lite_expires_at = 0, updated_at = ? WHERE id = ?",
-                            (now, uid),
-                        )
-                    else:
-                        self._conn.execute(
-                            "UPDATE users SET plan = 'free', subscription_expires_at = 0, extra_devices = 0, updated_at = ? WHERE id = ?",
-                            (now, uid),
-                        )
-                        max_free = effective_max_devices("free", 0, 0, now)
-                        keep_ids = self._effective_active_ids_locked(uid, max_free)
-                        active_rows = self._conn.execute(
-                            "SELECT device_id FROM devices WHERE user_id = ? AND is_active = 1", (uid,)
-                        ).fetchall()
-                        for r in active_rows:
-                            if r["device_id"] not in keep_ids:
-                                self._conn.execute(
-                                    "UPDATE devices SET is_active = 0 WHERE user_id = ? AND device_id = ?",
-                                    (uid, r["device_id"]),
-                                )
-                                deactivated.append(r["device_id"])
-                    self._conn.execute("COMMIT")
-                except Exception:
-                    if self._conn.in_transaction:
-                        self._conn.execute("ROLLBACK")
-                    raise
-                self._audit(uid, "rtdn_revoked", ip, f"type={ntype}:lite={int(is_lite)}")
-            return {"status": "revoked", "user_id": uid, "deactivated_devices": deactivated}
-
-        if ntype in RTDN_REVERIFY_TYPES:
-            verified = await self.billing.verify(ptok)
-            with self._lock:
-                self._conn.execute("BEGIN IMMEDIATE")
-                try:
-                    if is_lite or verified.product_id == LITE_PRODUCT_ID:
-                        exp = verified.expires_at if verified.active else 0
-                        self._conn.execute(
-                            "UPDATE users SET lite_expires_at = ?, updated_at = ? WHERE id = ?",
-                            (exp, now, uid),
-                        )
-                    elif verified.active:
-                        new_plan = "pro" if verified.product_id == PRO_PRODUCT_ID or verified.plan == "pro" else "plus"
-                        self._conn.execute(
-                            "UPDATE users SET plan = ?, subscription_expires_at = ?, extra_devices = 0, updated_at = ? WHERE id = ?",
-                            (new_plan, verified.expires_at, now, uid),
-                        )
-                    else:
-                        self._conn.execute(
-                            "UPDATE users SET plan = 'free', subscription_expires_at = 0, extra_devices = 0, updated_at = ? WHERE id = ?",
-                            (now, uid),
-                        )
-                        max_free = effective_max_devices("free", 0, 0, now)
-                        keep_ids = self._effective_active_ids_locked(uid, max_free)
-                        for r in self._conn.execute(
-                            "SELECT device_id FROM devices WHERE user_id = ? AND is_active = 1", (uid,)
-                        ).fetchall():
-                            if r["device_id"] not in keep_ids:
-                                self._conn.execute(
-                                    "UPDATE devices SET is_active = 0 WHERE user_id = ? AND device_id = ?",
-                                    (uid, r["device_id"]),
-                                )
-                                deactivated.append(r["device_id"])
-                    self._conn.execute("COMMIT")
-                except Exception:
-                    if self._conn.in_transaction:
-                        self._conn.execute("ROLLBACK")
-                    raise
-                self._audit(uid, "rtdn_synced", ip, f"type={ntype}:active={int(verified.active)}")
-            return {"status": "synced", "user_id": uid, "active": verified.active, "deactivated_devices": deactivated}
-
-        return {"status": "ignored", "notification_type": ntype}
-
     # ---------- Per-User MCP Client Tokens & OAuth Grants ----------
 
     def _user_plan_limits_locked(self, user_id: str, now: int) -> tuple[bool, int, int]:
@@ -2408,17 +2245,8 @@ class MultiUserAuth:
                 "user_id": u["id"],
                 "email": u["email"],
                 "plan": active_plan,
-                "subscription_product_id": DEFAULT_PRODUCT_ID,
-                "subscription_price_twd": SUBSCRIPTION_PRICE_TWD,
-                "subscription_yearly_price_twd": SUBSCRIPTION_YEARLY_PRICE_TWD,
                 "subscription_expires_at": int(u["subscription_expires_at"]),
-                "pro_product_id": PRO_PRODUCT_ID,
-                "pro_price_twd": PRO_PRICE_TWD,
-                "pro_yearly_price_twd": PRO_YEARLY_PRICE_TWD,
                 "extra_devices": 0,
-                "lite_product_id": LITE_PRODUCT_ID,
-                "lite_monthly_price_twd": LITE_MONTHLY_PRICE_TWD,
-                "lite_yearly_price_twd": LITE_YEARLY_PRICE_TWD,
                 "lite_active": lite_active,
                 "lite_expires_at": lite_exp,
                 "max_devices": max_dev,

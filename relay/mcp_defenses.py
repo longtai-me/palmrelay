@@ -77,7 +77,7 @@ def _ann(
 DIRECTORY_EXCLUDED_TOOLS: frozenset[str] = frozenset({
     "shell", "shell_status", "install_apk", "reboot", "toggle",
     "batch_actions", "save_script", "list_scripts", "delete_script",
-    "run_script", "schedule_script", "list_schedules", "cancel_schedule",
+    "run_script",
     "download_url", "put_file", "record_screen", "stop_recording",
     "network_connections",
 })
@@ -109,7 +109,6 @@ TOOL_ANNOTATIONS: dict[str, ToolAnnotations] = {
     "shell_status": _ann("Get Wireless ADB Status", read_only=True, idempotent=True),
     "get_action_log": _ann("Get Recent Action Log", read_only=True, idempotent=True),
     "list_scripts": _ann("List Saved Scripts", read_only=True, idempotent=True),
-    "list_schedules": _ann("List Scheduled Scripts", read_only=True, idempotent=True),
     "virtual_screen_status": _ann("Get Virtual Screen Status", read_only=True, idempotent=True),
     "virtual_screen_read_screen": _ann("Read Virtual Screen UI", read_only=True, idempotent=True),
     "virtual_screen_screenshot": _ann("Capture Virtual Screen Image", read_only=True, idempotent=True),
@@ -170,13 +169,11 @@ TOOL_ANNOTATIONS: dict[str, ToolAnnotations] = {
     "save_script": _ann("Save Automation Script"),
     "delete_script": _ann("Delete Automation Script", destructive=True),
     "run_script": _ann("Run Automation Script", destructive=True),
-    "schedule_script": _ann("Schedule Automation Script"),
-    "cancel_schedule": _ann("Cancel Scheduled Script", destructive=True),
 }
 
 HIGH_RISK_TOOLS = {
     "shell", "install_apk", "send_sms", "call_phone",
-    "reply_notification", "run_script", "schedule_script", "reboot",
+    "reply_notification", "run_script", "reboot",
 }
 
 
@@ -996,7 +993,7 @@ def register_extended_phone_tools(
         """Read recent on-phone redacted AI action audit log."""
         return await call_phone("get_action_log", {"limit": max(1, min(int(limit), 300))}, device=device)
 
-    # ---- Scripts & Schedules ----
+    # ---- Scripts ----
 
     @_tool
     async def save_script(name: str, steps: list[dict], note: str = "", device: str | None = None) -> dict:
@@ -1023,26 +1020,6 @@ def register_extended_phone_tools(
             device=device,
             timeout=180,
         )
-
-    @_tool
-    async def schedule_script(script: str, at: int, every_minutes: int = 0,
-                              id: str = "", device: str | None = None) -> dict:
-        """Schedule a saved script at Unix epoch ms `at` (optional repeat `every_minutes`)."""
-        return await call_phone(
-            "schedule_script",
-            {"script": script, "at": at, "every_minutes": max(0, int(every_minutes)), "id": id},
-            device=device,
-        )
-
-    @_tool
-    async def list_schedules(device: str | None = None) -> dict:
-        """List scheduled scripts."""
-        return await call_phone("list_schedules", device=device)
-
-    @_tool
-    async def cancel_schedule(id: str, device: str | None = None) -> dict:
-        """Cancel a scheduled script by ID."""
-        return await call_phone("cancel_schedule", {"id": id}, device=device)
 
     # ---- Plus-Only Background Virtual Display ----
 

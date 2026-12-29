@@ -81,7 +81,7 @@
           <li><a href="#calendar-alarm">行事曆（讀取與新增）、鬧鐘與計時器（4）</a></li>
           <li><a href="#ui-control">點擊、打字、滑動與開啟 App（17）</a></li>
           <li><a href="#virtual-screen">背景虛擬螢幕（Plus／Pro）（10）</a></li>
-          <li><a href="#device-ctrl">音量、亮度、手電筒與腳本排程（11）</a></li>
+          <li><a href="#device-ctrl">音量、亮度、手電筒與腳本（11）</a></li>
           <li><a href="#reply-msg">代為回覆通知訊息（1）</a></li>
           <li><a href="#sms-call-send">傳送簡訊與撥打電話（2）</a></li>
           <li><a href="#system">系統與 Shell（Shell 指令、安裝 APK、無線開關、重開機）（6）</a></li>
@@ -99,7 +99,7 @@
           <li><strong>權限由手機決定</strong>：下列 12 個群組各自可設為「不允許」、「事先詢問」或「一律允許」，新安裝時全部是「不允許」。群組設為「事先詢問」時，多數工具呼叫會在手機上跳出確認；只查詢狀態的 <code>get_phone_status</code>、<code>virtual_screen_status</code> 與 <code>shell_status</code> 不詢問，<code>list_devices</code> 由中繼直接回答；傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問。</li>
           <li><strong>永遠需要確認</strong>：<code>shell</code> 與 <code>install_apk</code> 不論群組怎麼設定，每次都必須在手機上按確認。</li>
           <li><strong>兩種連線網址</strong>：共用網址 <code>https://palmrelay.org/mcp</code> 提供 63 項工具；個人專屬網址 <code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code> 提供全部 78 項。只在個人網址提供的 15 項在備註欄標為「僅個人網址」。</li>
-          <li><strong>名稱與舊版相容</strong>：有 15 項工具改用動詞開頭的名稱（例如 <code>screenshot</code> 改為 <code>take_screenshot</code>），舊名稱仍可呼叫。另有 6 項不再列在清單中但仍可呼叫：<code>click_text</code> 與 <code>click_node</code>（已由 <code>click</code> 涵蓋）、<code>open_and_wait</code>（改用 <code>open_url</code> 加 <code>wait_for</code>），以及三項腳本排程工具。自架中繼的個人網址列出 72 項工具，共用網址列出 54 項（不含 shell、安裝 App、腳本等 18 項），只用也只接受原本的名稱（例如 <code>screenshot</code>）；<code>click_text</code>、<code>click_node</code> 與 <code>open_and_wait</code> 仍在它的清單中，三項排程工具只在個人網址。它沒有 <code>open_with_content</code>、<code>close_app</code> 與 10 項 <code>virtual_screen_*</code>；<code>click</code> 只接受元素編號，要依文字或 ID 點擊請用 <code>click_text</code>、<code>click_node</code>；<code>batch_actions</code>、<code>run_script</code> 與排程的腳本雖然列在個人網址，但需要背景虛擬螢幕，App 不會替自架中繼執行。</li>
+          <li><strong>名稱與舊版相容</strong>：有 15 項工具改用動詞開頭的名稱（例如 <code>screenshot</code> 改為 <code>take_screenshot</code>），舊名稱仍可呼叫。另有 3 項不再列在清單中但仍可呼叫：<code>click_text</code> 與 <code>click_node</code>（已由 <code>click</code> 涵蓋），以及 <code>open_and_wait</code>（改用 <code>open_url</code> 加 <code>wait_for</code>）。自架中繼的個人網址列出 69 項工具，共用網址列出 54 項（不含 shell、安裝 App、腳本等 15 項），只用也只接受原本的名稱（例如 <code>screenshot</code>）；<code>click_text</code>、<code>click_node</code> 與 <code>open_and_wait</code> 仍在它的清單中。它沒有 <code>open_with_content</code>、<code>close_app</code> 與 10 項 <code>virtual_screen_*</code>；<code>click</code> 只接受元素編號，要依文字或 ID 點擊請用 <code>click_text</code>、<code>click_node</code>；<code>batch_actions</code> 與 <code>run_script</code> 雖然列在個人網址，但需要背景虛擬螢幕，App 不會替自架中繼執行。</li>
           <li><strong>方案限制</strong>：標為「Plus／Pro」的工具需要對應方案。自架中繼沒有官方的用量與通知紀錄限制，但不提供背景虛擬螢幕與其他 Plus／Pro 功能。</li>
           <li><strong>驗證碼遮蔽</strong>：讀取通知、簡訊、畫面與剪貼簿的結果預設會遮蔽一次性驗證碼，你可以在 App 裡關閉。</li>
           <li><strong>受保護的畫面</strong>：受保護 App（銀行、錢包、驗證器等）在前景或手機鎖定時，讀取與操作畫面的工具會被拒絕。以遮蔽方式顯示的密碼欄，內容不會回傳給 AI，AI 也不能對它輸入。</li>
@@ -266,7 +266,7 @@
       </section>
 
       <section id="device-ctrl">
-        <h2>音量、亮度、手電筒與腳本排程（11）</h2>
+        <h2>音量、亮度、手電筒與腳本（11）</h2>
         <div class="docs-table-wrap">
           <table>
             <thead><tr><th scope="col">工具</th><th scope="col">用途</th><th scope="col">備註</th></tr></thead>

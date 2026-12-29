@@ -2,7 +2,7 @@
 
 > This is an English translation of the [Chinese privacy policy](./PRIVACY_POLICY.md). If the two differ, the Chinese version prevails.
 
-**Last updated**: December 28, 2026
+**Last updated**: December 29, 2026
 **Applies to**: the PalmRelay Android app (package `org.palmrelay`), the official shared relay at `https://palmrelay.org`, and its web console.
 
 We take your privacy seriously. This policy explains what data we collect when you use PalmRelay, why we collect it, how we protect it, and the rights you have over your personal data.
@@ -50,7 +50,7 @@ The official PalmRelay shared relay forwards data in real time and stores no con
 
 ## 3. How sensitive permissions are used
 
-The app uses the following permissions only after you turn them on in Android settings, and only when an AI you have explicitly authorized calls a tool:
+Unless a row says otherwise, the app uses the following permissions only after you turn them on in Android settings, and only when an AI you have explicitly authorized calls a tool:
 
 | Android permission / service | Purpose | Where the data goes |
 |---|---|---|
@@ -59,6 +59,7 @@ The app uses the following permissions only after you turn them on in Android se
 | **Notification history (stored on your phone)** | Notifications from allowlisted apps are encrypted with Android Keystore and saved in the app's private storage on your phone, so the AI can still read them after they are cleared. Notifications from protected apps and apps not on the allowlist are never saved. | Kept only on your phone: not uploaded to the relay and excluded from backups; sent in real time to the AI you authorized only when it reads them. Retention on the official relay depends on your plan (see the website pricing page and in-app Subscription management); self-hosted relays have no plan restrictions. You can turn it off and delete it at any time. |
 | **Display over other apps (`SYSTEM_ALERT_WINDOW`)** | Optional: used only if you enable "Auto-popup confirmation" in settings so the background relay service can open the on-phone confirmation screen directly when an AI requests a sensitive action (otherwise shown as a notification). | Local confirmation UI only; never sent to the official relay. |
 | **Built-in keyboard (`PalmRelayIme` / `BIND_INPUT_METHOD`)** | Optional: when enabled in Android settings, commits AI-requested text (including CJK/Unicode) cleanly into focused non-password fields in apps where accessibility `setText` is unsupported. Never logs your typing and refuses password fields and protected apps. | Runs locally only when an AI invokes text entry; never records or uploads keystrokes. |
+| **Voice input (the microphone button on the "Direct AI" screen)** | Optional: only when you tap the microphone button, the phone's own speech recognition screen opens and turns what you say into text in the input box. | PalmRelay does not ask for the microphone permission, does not record audio itself, and does not store or send your voice audio. The audio is handled by the speech recognition service on your phone (on most devices this is provided by Google); whether it is uploaded to that provider's servers depends on that service and its settings and is governed by its privacy policy. The recognized text only fills the input box and is sent, only after you confirm it, to the third-party LLM service you chose (see Section 4). |
 | **Digital assistant entry point (`ACTION_ASSIST`)** | Optional: only when you explicitly set PalmRelay as the device's default digital assistant, a long press of Power or the assistant gesture opens the "Direct AI" screen. | Opens a local screen only; no background audio listening and no data sent to the official relay. While PalmRelay is the default assistant, Android also grants it permission to read and send SMS, read the call log and display over other apps. When you pick another assistant, Android takes back what it granted this way; permissions you had already turned on yourself stay on. What the AI may use is still decided by the in-app permission settings. |
 | **Screen capture (MediaProjection)** | Used only for screen recording: each time an AI asks to record, you must agree by tapping on the phone. Screenshots are taken through the accessibility service and do not need screen sharing. | Sent in real time only to the AI you authorized; the relay does not store it. |
 | **App installation & updates** | Used for in-app update verification and installation (including optional user-enabled automatic updates via `UPDATE_PACKAGES_WITHOUT_USER_ACTION` to avoid repeated system prompts), and for installing APKs when you explicitly allow the "System" permission group. | Verified and installed locally on your device; no phone content is uploaded to the relay. |
