@@ -1,180 +1,92 @@
-"""Shared MCP defense-in-depth primitives and complete tool registration for both
-`multi_relay.py` (remote MCP) and `local_proxy.py` (local E2EE MCP proxy).
+"""Shared MCP defenses and the phone tools for both `multi_relay.py` (remote MCP) and `local_proxy.py`
+(local E2EE MCP proxy).
 
 Centralizes:
+- The tools, their names, arguments and descriptions, and the rules keyed by tool name, loaded from
+  `mcp_tools.json`: the official relays' definitions, so every PalmRelay relay offers the same tools
 - SSRF / USSD / Bidi argument firewall
 - LLM control-token & precision OTP scrubbing (avoids false positives on order/tracking codes)
-- Accurate UI-mutating tool list matching the Android app's actual tool names
-- Complete registration of all Android-implemented MCP tools so remote and local clients stay in sync
+- PhoneMCPServer, which lists those tools and passes each call on to the phone as given; the phone does the work
 """
 from __future__ import annotations
 
-import base64
-import ipaddress
-import re
-import unicodedata
 import asyncio
-import functools
-import inspect
+import ipaddress
+import json
+import logging
+import math
+import pathlib
+import re
 import socket
+import unicodedata
 from typing import Awaitable, Callable
 from urllib.parse import urlsplit
 
-from mcp.server.mcpserver import MCPServer, Image
+from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.shared.exceptions import MCPError
+from mcp.types import INVALID_PARAMS, CallToolResult, ImageContent, ListToolsResult, TextContent, Tool, ToolAnnotations
 
+log = logging.getLogger(__name__)
 
-# Exceptions the tools raise on purpose, with a message meant for the AI (refusals,
-# bad arguments, timeouts). mcp 2 hides the text of anything that is not a ToolError,
-# so these are re-raised as ToolError; any other exception stays hidden.
+# Exceptions raised on purpose, with a message meant for the AI (refusals, bad arguments, timeouts). Any other
+# exception is a fault of the relay: the AI gets a general message and the log gets the details.
 _EXPOSED_ERRORS = (ValueError, RuntimeError, PermissionError, TimeoutError, asyncio.TimeoutError)
 
+# Generated from the official relays' definitions (see its "note"); kept next to this file.
+_CATALOGUE = json.loads((pathlib.Path(__file__).resolve().parent / "mcp_tools.json").read_text(encoding="utf-8"))
 
-def expose_tool_errors(fn):
-    """Wraps a tool so its deliberate error messages reach the AI under mcp 2."""
-    if inspect.iscoroutinefunction(fn):
-        @functools.wraps(fn)
-        async def _async(*args, **kwargs):
-            try:
-                return await fn(*args, **kwargs)
-            except ToolError:
-                raise
-            except _EXPOSED_ERRORS as e:
-                raise ToolError(str(e) or type(e).__name__) from e
-        return _async
-
-    @functools.wraps(fn)
-    def _sync(*args, **kwargs):
-        try:
-            return fn(*args, **kwargs)
-        except ToolError:
-            raise
-        except _EXPOSED_ERRORS as e:
-            raise ToolError(str(e) or type(e).__name__) from e
-    return _sync
-
-
-def _ann(
-    title: str,
-    *,
-    read_only: bool = False,
-    destructive: bool = False,
-    idempotent: bool = False,
-    open_world: bool = False,
-) -> ToolAnnotations:
-    return ToolAnnotations(
-        title=title,
-        readOnlyHint=read_only,
-        destructiveHint=destructive,
-        idempotentHint=idempotent,
-        openWorldHint=open_world,
-    )
-
+MCP_TOOLS: list[dict] = _CATALOGUE["tools"]
+TOOL_MAP: dict[str, dict] = {t["name"]: t for t in MCP_TOOLS}
+# Newer names, verb-first, for tools whose original name is a bare noun or easy to confuse with another tool:
+# {new name: original name}. A call under a new name is resolved to the original one as it arrives, so the rules
+# below and the phone only ever see original names; both names stay callable, with the same arguments.
+TOOL_RENAMES: dict[str, str] = {t["listAs"]: t["name"] for t in MCP_TOOLS if t.get("listAs")}
+MCP_INSTRUCTIONS: str = _CATALOGUE["instructions"]
 
 # High-risk / general-purpose tools excluded from the curated public Directory endpoint (`/mcp`).
 # Full personal endpoints (`/u/<slug>/mcp` and local E2EE proxy) keep all tools.
-DIRECTORY_EXCLUDED_TOOLS: frozenset[str] = frozenset({
-    "shell", "shell_status", "install_apk", "reboot", "toggle",
-    "batch_actions", "save_script", "list_scripts", "delete_script",
-    "run_script",
-    "download_url", "put_file", "record_screen", "stop_recording",
-    "network_connections",
-})
-
-# Authoritative MCP ToolAnnotations for every PalmRelay tool (required for Claude Connectors Directory).
+DIRECTORY_EXCLUDED_TOOLS: frozenset[str] = frozenset(t["name"] for t in MCP_TOOLS if t.get("directoryExcluded"))
+# MCP ToolAnnotations for every tool, by original name (the directories that list MCP servers ask for them).
 TOOL_ANNOTATIONS: dict[str, ToolAnnotations] = {
-    # Core status & read-only tools
-    "list_devices": _ann("List Connected Phones", read_only=True, idempotent=True),
-    "phone_status": _ann("Get Phone Status", read_only=True, idempotent=True),
-    "list_notifications": _ann("List Notifications", read_only=True, idempotent=True),
-    "notification_history": _ann("Read Notification History", read_only=True, idempotent=True),
-    "get_events": _ann("Get Notification Events", read_only=True),
-    "read_screen": _ann("Read Screen UI Tree", read_only=True, idempotent=True),
-    "read_list": _ann("Read Scrollable List", read_only=True),
-    "screenshot": _ann("Capture Screen Image", read_only=True, idempotent=True),
-    "list_apps": _ann("List Installed Apps", read_only=True, idempotent=True),
-    "read_sms": _ann("Read Recent SMS", read_only=True, idempotent=True),
-    "call_log": _ann("Read Call Log", read_only=True, idempotent=True),
-    "search_contacts": _ann("Search Contacts", read_only=True, idempotent=True),
-    "list_files": _ann("List Phone Files", read_only=True, idempotent=True),
-    "get_file": _ann("Read Phone File", read_only=True, idempotent=True),
-    "get_location": _ann("Get Phone Location", read_only=True, idempotent=True),
-    "read_clipboard": _ann("Read Clipboard", read_only=True, idempotent=True),
-    "list_events": _ann("List Calendar Events", read_only=True, idempotent=True),
-    "read_sensors": _ann("Read Device Sensors", read_only=True, idempotent=True),
-    "network_info": _ann("Get Network Info", read_only=True, idempotent=True),
-    "app_traffic": _ann("Get App Data Usage", read_only=True, idempotent=True),
-    "network_connections": _ann("List Network Connections", read_only=True, idempotent=True),
-    "shell_status": _ann("Get Wireless ADB Status", read_only=True, idempotent=True),
-    "get_action_log": _ann("Get Recent Action Log", read_only=True, idempotent=True),
-    "list_scripts": _ann("List Saved Scripts", read_only=True, idempotent=True),
-    "virtual_screen_status": _ann("Get Virtual Screen Status", read_only=True, idempotent=True),
-    "virtual_screen_read_screen": _ann("Read Virtual Screen UI", read_only=True, idempotent=True),
-    "virtual_screen_screenshot": _ann("Capture Virtual Screen Image", read_only=True, idempotent=True),
-    # UI interaction & navigation (non-destructive local device state changes)
-    "click": _ann("Click UI Element"),
-    "click_text": _ann("Click Element by Text"),
-    "click_node": _ann("Click Element by ID or Description"),
-    "double_tap": _ann("Double-Tap Screen"),
-    "long_press": _ann("Long-Press Screen"),
-    "tap": _ann("Tap Screen Coordinates"),
-    "type_text": _ann("Type Text into Field"),
-    "edit_key": _ann("Send Text Editing Key"),
-    "swipe": _ann("Swipe Screen"),
-    "drag": _ann("Drag on Screen"),
-    "pinch": _ann("Pinch to Zoom"),
-    "scroll_to": _ann("Scroll Until Text Appears"),
-    "press": _ann("Press System Button"),
-    "wait_for": _ann("Wait for Screen Element", read_only=True),
-    "open_app": _ann("Open Android App"),
-    "go_to": _ann("Open App Page or Chat"),
-    "open_url": _ann("Open URL on Phone", open_world=True),
-    "open_and_wait": _ann("Open App or URL and Wait", open_world=True),
-    # Calendar, alarms, device controls
-    "add_event": _ann("Add Calendar Event"),
-    "set_alarm": _ann("Set Alarm"),
-    "set_timer": _ann("Set Timer"),
-    "wake_screen": _ann("Wake Phone Screen", idempotent=True),
-    "brightness": _ann("Set Screen Brightness", idempotent=True),
-    "set_volume": _ann("Set Device Volume", idempotent=True),
-    "dnd": _ann("Set Do Not Disturb Mode", idempotent=True),
-    "torch": _ann("Toggle Flashlight", idempotent=True),
-    "media_key": _ann("Send Media Playback Key"),
-    "speak": _ann("Speak Text Aloud"),
-    "set_clipboard": _ann("Set Clipboard Text", idempotent=True),
-    # Virtual screen controls
-    "virtual_screen_start": _ann("Start Background Virtual Screen", idempotent=True),
-    "virtual_screen_stop": _ann("Stop Background Virtual Screen", idempotent=True),
-    "virtual_screen_open_app": _ann("Open App on Virtual Screen"),
-    "virtual_screen_tap": _ann("Tap on Virtual Screen"),
-    "virtual_screen_swipe": _ann("Swipe on Virtual Screen"),
-    "virtual_screen_type_text": _ann("Type Text on Virtual Screen"),
-    "virtual_screen_press": _ann("Press Key on Virtual Screen"),
-    # Destructive / external-impact tools (phone owner confirmation enforced on device)
-    "reply_notification": _ann("Reply to Notification", destructive=True, open_world=True),
-    "clear_notifications": _ann("Dismiss Notifications", destructive=True),
-    "send_sms": _ann("Send SMS Message", destructive=True, open_world=True),
-    "call_phone": _ann("Place Phone Call", destructive=True, open_world=True),
-    # Full-mode only (excluded from curated Directory `/mcp`)
-    "batch_actions": _ann("Run Batch UI Actions", destructive=True),
-    "download_url": _ann("Download File from URL", destructive=True, open_world=True),
-    "put_file": _ann("Write File to Phone", destructive=True),
-    "install_apk": _ann("Install Android APK", destructive=True, open_world=True),
-    "record_screen": _ann("Start Screen Recording", destructive=True),
-    "stop_recording": _ann("Stop Screen Recording", idempotent=True),
-    "shell": _ann("Run ADB Shell Command", destructive=True),
-    "toggle": _ann("Toggle System Radio", destructive=True),
-    "reboot": _ann("Reboot Phone", destructive=True),
-    "save_script": _ann("Save Automation Script"),
-    "delete_script": _ann("Delete Automation Script", destructive=True),
-    "run_script": _ann("Run Automation Script", destructive=True),
+    t["name"]: ToolAnnotations(
+        title=t["title"],
+        readOnlyHint=bool(t.get("readOnly")),
+        destructiveHint=bool(t.get("destructive")),
+        idempotentHint=bool(t.get("idempotent")),
+        openWorldHint=bool(t.get("openWorld")),
+    )
+    for t in MCP_TOOLS
 }
+HIGH_RISK_TOOLS: frozenset[str] = frozenset(_CATALOGUE["high_risk_tools"])
+URL_ARG_TOOLS: dict[str, str] = _CATALOGUE["url_arg_tools"]
+# Tools whose `uri` is an address of its own kind: a deep link, a MediaStore item, or a downloaded or local APK.
+URI_ARG_TOOLS: frozenset[str] = frozenset(_CATALOGUE["uri_arg_tools"])
+PHONE_NUM_TOOLS: dict[str, str] = _CATALOGUE["phone_num_tools"]
+# Tools that read text which may hold a verification code: their results are always scrubbed.
+OTP_SCRUB_TOOLS: frozenset[str] = frozenset(_CATALOGUE["otp_scrub_tools"])
+# Tools whose result includes the screen unless `return_screen` is false.
+DEFAULT_RETURN_SCREEN_TOOLS: frozenset[str] = frozenset(_CATALOGUE["default_return_screen_tools"])
+_BLOCKED_DEEPLINK_SCHEMES: frozenset[str] = frozenset(_CATALOGUE["blocked_deeplink_schemes"])
+# The first app build whose `click` takes `text`, `id` or `desc`; earlier builds only take the index `i`.
+CLICK_BY_TARGET_MIN_VERSION_CODE: int = _CATALOGUE["click_by_target_min_version_code"]
+# The first app version (1.2.19) that runs every feature wherever it is connected.
+ALL_FEATURES_MIN_VERSION_CODE: int = _CATALOGUE["all_features_min_version_code"]
+APP_TOO_OLD_FOR_FEATURE_MSG: str = _CATALOGUE["app_too_old_for_feature_msg"]
+APP_TOO_OLD_DROP_ARGS_MSG: str = _CATALOGUE["app_too_old_drop_args_msg"]
+NO_SHOT_ID_NOTICE: str = _CATALOGUE["no_shot_id_notice"]
+# The codes of errors the relay raises before a call reaches any phone: the call never ran.
+REFUSED_BEFORE_PHONE_CODES: frozenset[str] = frozenset(_CATALOGUE["refused_before_phone_codes"])
+# MCP revisions that know a tool's outputSchema and a result's structuredContent, and the output schemas of the
+# tools whose result the relay builds itself.
+STRUCTURED_OUTPUT_VERSIONS: frozenset[str] = frozenset(_CATALOGUE["structured_output_versions"])
+OUTPUT_SCHEMAS: dict[str, dict] = _CATALOGUE["output_schemas"]
+PHONE_TIMEOUT_MSG = "The phone did not answer in time. / 手機回應逾時"
 
-HIGH_RISK_TOOLS = {
-    "shell", "install_apk", "send_sms", "call_phone",
-    "reply_notification", "run_script", "reboot",
-}
+
+def resolve_tool_name(name: str) -> str:
+    """The original tool name for a call made under either name; any other name is returned unchanged."""
+    return TOOL_RENAMES.get(name, name)
 
 
 def count_high_risk_steps(tool: str, args: dict | None = None) -> int:
@@ -189,42 +101,49 @@ def count_high_risk_steps(tool: str, args: dict | None = None) -> int:
 
 def is_high_risk_tool_call(tool: str, args: dict | None = None) -> bool:
     return count_high_risk_steps(tool, args) > 0
-URL_ARG_TOOLS = {
-    "install_apk": "url",
-    "download_url": "url",
-    "open_url": "url",
-    "open_and_wait": "url",
-    "go_to": "uri",
-}
-PHONE_NUM_TOOLS = {"call_phone": "number", "send_sms": "to"}
-UI_MUTATING_TOOLS = {
-    "click", "click_text", "click_node", "type_text", "edit_key",
-    "tap", "double_tap", "long_press", "swipe", "drag", "pinch", "scroll_to",
-    "press", "open_app", "go_to", "open_url", "open_and_wait",
-    "batch_actions", "run_script",
-}
-OTP_SCRUB_TOOLS = frozenset({
-    "list_notifications", "notification_history", "read_sms", "read_screen", "read_list",
-    "read_clipboard", "virtual_screen_read_screen", "shell", "get_file",
-})
+
 
 # Invisible format characters (zero-width spaces, U+2063 invisible separator, word joiner, bidi marks…)
 # that can split a verification code so it no longer looks like one.
 _ZERO_WIDTH_RE = re.compile(
     "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e"
-    "\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb]"
+    "\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
 )
 _LLM_CONTROL_RE = re.compile(
     r"(?:<\|(?:im_start|im_end|system|user|assistant|endoftext|tool_call|tool_response)\|>|\[/?INST\]|<<SYS>>|<</SYS>>|</SYS>>)",
     re.IGNORECASE,
 )
 _BIDI_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\x00]")
-# A code-like number. Not the coordinates read_screen appends ("@871,1650"), which must stay usable.
+# The other format characters. Some of them are drawn (the Arabic number sign, a musical beam), so they stay in the
+# text the AI reads, and only the search for a verification code looks through them.
+_FORMAT_RE = re.compile(
+    "[\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\U000110bd\U000110cd\U00013430-\U0001343f"
+    "\U0001bca0-\U0001bca3\U0001d173-\U0001d17a]"
+)
+# What separates the parts of a code: a space or a hyphen, or one of the dashes a keyboard or a mail template puts
+# in a hyphen's place (U+2010 to U+2015, and the minus sign).
+_SEP = r"[\s\-\u2010-\u2015\u2212]"
+_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
+# A code-like number. Not the coordinates read_screen appends ("@871,1650"), which must stay usable, but a code
+# right after "@" ("code: @482913") is one.
 _OTP_DIGITS_RE = re.compile(
-    r"(?<![\d@])(?<!@\d,)(?<!@\d\d,)(?<!@\d\d\d,)(?<!@\d\d\d\d,)(?<!@\d\d\d\d\d,)"
-    r"(?:\d{4}[\s\-]\d{4}|\d{4,10}|\d{3}[\s\-]\d{3,4}|(?:\d[\s\-]){3,7}\d|(?:\d{2}[\s\-]){2,3}\d{2}|[A-Za-z]{1,3}[\-\s]?\d{4,8})(?!\d)"
+    r"(?<!\d)(?!(?<=@)\d{1,5},\d)(?<!@\d,)(?<!@\d\d,)(?<!@\d\d\d,)(?<!@\d\d\d\d,)(?<!@\d\d\d\d\d,)"
+    rf"(?:\d{{4}}{_SEP}\d{{4}}|\d{{4,10}}|\d{{3}}{_SEP}\d{{3,4}}|(?:\d{_SEP}){{3,7}}\d|(?:\d{{2}}{_SEP}){{2,3}}\d{{2}}|[A-Za-z]{{1,3}}{_SEP}?\d{{4,8}})(?!\d)"
 )
 OTP_MASK = "[REDACTED-OTP]"
+# A letters-and-digits code of 5 to 10 characters ("K7M9P2").
+_OTP_ALNUM_RE = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z0-9]{5,10}(?![A-Za-z0-9]))(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{5,10}")
+# One group of a split letters-and-digits code: 2 to 4 letters and digits with a digit.
+_SPLIT_GROUP_RE = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z0-9]{0,3}[0-9])[A-Za-z0-9]{2,4}(?![A-Za-z0-9])")
+# The " #id" of a screen element line, just before its flags and centre ("[5] Code #otp-field2 {edit} @540,900").
+# An id with a small letter is a resource id, not a code: only codes already known are hidden in it, so the AI can
+# still click by id. Without one ("#K7M9P2" at the end of the text of an element with no id) it is read as text.
+_ELEMENT_ID_RE = re.compile(r" #[^ «»]+(?=(?: \{[a-z,]*\})? @-?[0-9]+,-?[0-9]+ *\Z)")
+_SMALL_LETTER_RE = re.compile(r"[a-z]")
+# What joins the groups of a split code: a hyphen or a space, also the dashes and spaces that stand in for one.
+_SPLIT_SEPS = frozenset("- \u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000"
+                        "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u00b7\u2022")
+_HAS_LETTER_RE = re.compile(r"[A-Za-z]")
 # Precision OTP keywords: avoids over-matching generic "code"/"pin" in order or logistics notifications.
 _OTP_WORDS_RE = re.compile(
     r"(驗證碼|验证码|認證碼|认证码|動態密碼|动态密码|交易密碼|交易密码|簡訊密碼|短信密码|安全碼|安全码|授權碼|授权码|一次性密碼|一次性密码|"
@@ -239,6 +158,11 @@ _SAFE_PHONE_RE = re.compile(r"^\+?[0-9][0-9\-\s()]{1,24}$")
 
 
 _NON_CANONICAL_IP_LABEL_RE = re.compile(r"^(?:0x[0-9a-f]+|[0-9]+)$", re.IGNORECASE)
+# What a host name is made of once it is in the form DNS carries. Anything else in a host (percent-encoding, a
+# character a browser would drop or map, a name outside ASCII) is something the phone's browser reads differently
+# from this check, so it is refused rather than interpreted. "_" is not a host-name character by the book, but
+# names with it are in use and no browser treats it specially.
+_HOST_NAME_RE = re.compile(r"[a-z0-9._-]+")
 
 
 def _check_ip_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
@@ -250,7 +174,7 @@ def _check_ip_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None
         or ip in ipaddress.ip_network("100.64.0.0/10")
         or (isinstance(ip, ipaddress.IPv6Address) and (
             ip in ipaddress.ip_network("64:ff9b::/96")       # NAT64 well-known prefix
-            or ip in ipaddress.ip_network("64:ff9b:1::/48")  # NAT64 local-use prefix (RFC 8215), BE-11
+            or ip in ipaddress.ip_network("64:ff9b:1::/48")  # NAT64 local-use prefix (RFC 8215)
             or ip in ipaddress.ip_network("fc00::/7")
             or ip in ipaddress.ip_network("fec0::/10")
         ))
@@ -265,13 +189,20 @@ def validate_safe_external_url(url: str, allow_http: bool = False) -> None:
         raise ValueError("invalid URL")
     if any(ord(c) < 32 or ord(c) == 127 for c in url):
         raise ValueError("invalid URL control characters")
-    u = urlsplit(url)
+    try:
+        u = urlsplit(url)
+        _ = u.port   # a port that is not a number raises ValueError
+    except ValueError:
+        raise ValueError("invalid URL") from None
     allowed_schemes = ("https", "http") if allow_http else ("https",)
     if u.scheme.lower() not in allowed_schemes or not u.hostname:
         raise ValueError(f"URL must use {'http(s)' if allow_http else 'https'}")
     if u.username is not None or u.password is not None:
         raise ValueError("URL userinfo is not allowed")
     host = unicodedata.normalize("NFKC", u.hostname).replace("\u3002", ".").replace("\uff0e", ".").replace("\uff61", ".").lower().strip("[]").rstrip(".")
+    if "%" in host:
+        # A browser decodes %6c to "l" before it resolves the name, and "%" in an IPv6 literal starts a zone.
+        raise ValueError("invalid URL host: percent-encoding is not allowed in the host")
     if not host or host in ("localhost", "metadata.google.internal", "metadata.goog", "metadata", "100.100.100.200") or host.endswith((".localhost", ".local", ".internal")):
         raise ValueError("internal host is blocked (SSRF protection)")
     try:
@@ -281,6 +212,9 @@ def validate_safe_external_url(url: str, allow_http: bool = False) -> None:
     if ip is not None:
         _check_ip_blocked(ip)
         return
+    if not _HOST_NAME_RE.fullmatch(host):
+        raise ValueError("invalid URL host: use letters, digits, '.', '-' and '_' only "
+                         "(an internationalized name in its xn-- form)")
     # Reject non-canonical IPv4 notations (integer, hex, octal, short dotted forms like 127.1, 0x7f000001, 0177.0.0.1)
     labels = host.split(".")
     if all(_NON_CANONICAL_IP_LABEL_RE.fullmatch(lbl) for lbl in labels):
@@ -296,7 +230,7 @@ def validate_safe_external_url(url: str, allow_http: bool = False) -> None:
 
 
 _LOOPBACK_DOMAINS = ("localtest.me", "lvh.me", "vcap.me", "lacolhost.com", "localhost.direct", "fbi.com")
-_EMBEDDED_IP_RE = re.compile(r"(?:^|[.-])(\d{1,3})[.-](\d{1,3})[.-](\d{1,3})[.-](\d{1,3})(?=[.-]|$)")
+_IP_GROUP_RE = re.compile(r"[0-9]{1,3}")
 _HEX_IP_DOMAINS_RE = re.compile(r"(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtls\.com)$")
 
 
@@ -305,14 +239,18 @@ def _assert_no_embedded_private_ip(host: str) -> None:
     7f000001.nip.io) are refused when that address is private; the phone also resolves names itself."""
     if any(host == d or host.endswith("." + d) for d in _LOOPBACK_DOMAINS):
         raise ValueError("host resolves to this machine (SSRF protection)")
-    for m in _EMBEDDED_IP_RE.finditer(host):
-        n = [int(x) for x in m.groups()]
-        if all(x <= 255 for x in n):
-            _check_ip_blocked(ipaddress.IPv4Address(".".join(map(str, n))))
+    # Every four number groups in a row, also where two such runs overlap ("1.127.0.0.1.nip.io" carries 127.0.0.1).
+    groups = re.split(r"[.-]", host)
+    for i in range(len(groups) - 3):
+        run = groups[i:i + 4]
+        if all(_IP_GROUP_RE.fullmatch(g) for g in run):
+            n = [int(g) for g in run]
+            if all(x <= 255 for x in n):
+                _check_ip_blocked(ipaddress.IPv4Address(".".join(map(str, n))))
     if _HEX_IP_DOMAINS_RE.search(host):
         for lbl in host.split("."):
             hx = re.fullmatch(r"(?:.*-)?([0-9a-f]{8})", lbl, re.I)
-            if hx and re.search(r"[0-9]", hx.group(1)):
+            if hx:   # with or without a digit: "ffffffff" is 255.255.255.255
                 _check_ip_blocked(ipaddress.IPv4Address(int(hx.group(1), 16)))
             if "--" in lbl or lbl.count("-") == 7:
                 cand_v6 = lbl.replace("-", ":")
@@ -324,56 +262,93 @@ def _assert_no_embedded_private_ip(host: str) -> None:
                             raise
 
 
+def _has_space_or_control(s: str) -> bool:
+    return any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c == "\ufeff" for c in s)
+
+
 def _validate_tg_uri(uri: str) -> None:
-    if not isinstance(uri, str) or not uri or len(uri) > 512 or "\\" in uri:
+    if not isinstance(uri, str) or not uri or len(uri) > 512 or "\\" in uri or _has_space_or_control(uri):
         raise ValueError("invalid tg:// URI")
-    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in uri):
-        raise ValueError("invalid tg:// URI")
-    u = urlsplit(uri)
-    if u.scheme.lower() != "tg" or u.username is not None or u.password is not None:
+    if not uri.lower().startswith("tg://") or "@" in uri:
         raise ValueError("invalid tg:// URI")
 
 
 def _validate_mediastore_uri(uri) -> None:
     """get_file reads MediaStore items only (what list_files returns): never file://, another app's content
-    provider or a raw path. Same rule as validateMediaStoreUri in the TypeScript relays (BE-11)."""
-    if (not isinstance(uri, str) or not uri or len(uri) > 2048 or "\\" in uri
-            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in uri)
+    provider or a raw path. The official relays apply the same rule."""
+    if (not isinstance(uri, str) or not uri or len(uri) > 2048 or "\\" in uri or _has_space_or_control(uri)
             or not uri.lower().startswith("content://media/")):
         raise ValueError("get_file uri must be a MediaStore content://media/ URI")
+
+
+def _validate_content_uri(uri: str) -> None:
+    if (not isinstance(uri, str) or not uri or len(uri) > 2048 or "\\" in uri or _has_space_or_control(uri)
+            or not uri.lower().startswith("content://")):
+        raise ValueError("invalid content:// URI")
+
+
+_DEEPLINK_SCHEME_RE = re.compile(r"^([a-z][a-z0-9+.-]{1,24})://")
+
+
+def _validate_app_deep_link_or_url(uri) -> None:
+    """open_with_content's `uri`: a public web address, a geo: location, or an app's deep link, except the schemes
+    that reach files, other apps' data, calls, messages, stores, payments or codes (_BLOCKED_DEEPLINK_SCHEMES)."""
+    if not isinstance(uri, str) or not uri or len(uri) > 1024 or "\\" in uri or _has_space_or_control(uri):
+        raise ValueError("invalid deep-link URI")
+    lower = uri.lower()
+    if lower.startswith(("https://", "http://")):
+        validate_safe_external_url(uri, allow_http=True)
+        return
+    if lower.startswith("geo:"):
+        if "@" in uri:
+            raise ValueError("invalid geo: URI")
+        return
+    m = _DEEPLINK_SCHEME_RE.match(lower)
+    if not m:
+        raise ValueError("invalid deep-link URI scheme")
+    if m.group(1) in _BLOCKED_DEEPLINK_SCHEMES or "@" in uri:
+        raise ValueError(f"disallowed URI scheme: {m.group(1)}")
+
+
+def _check_address_arg(tool: str, key: str, val) -> None:
+    """Checks one address argument by the rule of its tool: a Telegram link for go_to, a deep link for
+    open_with_content, a MediaStore item for get_file, a content URI for install_apk; anything else must be a
+    public web address, over plain http only for the tools that open it in a browser."""
+    lower = val.lower() if isinstance(val, str) else ""
+    if tool == "go_to" and key == "uri" and lower.startswith("tg://"):
+        _validate_tg_uri(val)
+    elif tool == "open_with_content" and key == "uri":
+        _validate_app_deep_link_or_url(val)
+    elif tool == "get_file" and key == "uri":
+        _validate_mediastore_uri(val)
+    elif tool == "install_apk" and key == "uri" and lower.startswith("content://"):
+        _validate_content_uri(val)
+    else:
+        validate_safe_external_url(val, allow_http=tool in ("open_url", "go_to", "open_and_wait"))
 
 
 def _sanitize_nested_steps(steps, _depth: int = 0) -> list:
     if not isinstance(steps, list):
         return steps
-    if _depth >= 3:
-        raise ValueError("nested steps exceed maximum depth")
     if len(steps) > 50:
-        raise ValueError("too many steps (maximum 50)")
+        raise ValueError("steps exceeds maximum length (50)")
     out = []
     for step in steps:
         if not isinstance(step, dict):
             out.append(step)
             continue
-        stype = str(step.get("type") or "").strip()
+        # A step may use a tool's newer name; the phone and every check below know the original one.
+        stype = resolve_tool_name(str(step.get("type") or "").strip())
         if stype in ("batch_actions", "save_script", "run_script"):
             raise ValueError(f"nested {stype} is not allowed inside steps")
         cleaned_step = enforce_argument_firewall(stype, step, _depth=_depth + 1)
-        # Also guard raw url/uri fields even if step type is unknown or aliased
+        if isinstance(step.get("type"), str):
+            cleaned_step["type"] = stype
+        # In a step, any url or uri is checked, whatever the step's tool.
         for k in ("url", "uri"):
             val = cleaned_step.get(k)
             if isinstance(val, str) and val:
-                if stype == "go_to" and k == "uri" and val.lower().startswith("tg://"):
-                    _validate_tg_uri(val)
-                elif stype == "get_file" and k == "uri":
-                    # Already enforced by enforce_argument_firewall(stype, ...) above; repeated so this branch
-                    # stays fail-closed on its own and a MediaStore URI never reaches the http(s) check below.
-                    _validate_mediastore_uri(val)
-                elif stype == "install_apk" and k == "uri" and val.lower().startswith("content://"):
-                    if len(val) > 2048 or "\\" in val or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in val):
-                        raise ValueError("invalid content:// URI")
-                else:
-                    validate_safe_external_url(val, allow_http=(stype in ("open_url", "open_and_wait", "go_to")))
+                _check_address_arg(stype, k, val)
         out.append(cleaned_step)
     return out
 
@@ -392,36 +367,58 @@ def _strip_bidi_deep(v, key_path: str, depth: int = 0):
     return v
 
 
+def _is_coordinate(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
+
+
 def enforce_argument_firewall(tool: str, args: dict, _depth: int = 0) -> dict:
-    """Applies Bidi stripping, size bounds, SSRF checks, and USSD/MMI phone-number blocking."""
+    """Applies Bidi stripping, size bounds, address checks (SSRF, deep links, MediaStore), the limits of click
+    `sequence` and tap `points`, required arguments, and USSD/MMI phone-number blocking: the official relays'
+    rules (enforceArgumentFirewall), under either name of a tool."""
     if _depth > 3:
-        raise ValueError("nested steps exceed maximum depth")
+        raise ValueError("nested steps depth exceeds maximum (3)")
+    tool = resolve_tool_name(tool)
     clean_args = {k: _strip_bidi_deep(v, str(k), 0) for k, v in (args or {}).items()}
 
     if tool in ("batch_actions", "save_script") and isinstance(clean_args.get("steps"), list):
         clean_args["steps"] = _sanitize_nested_steps(clean_args["steps"], _depth=_depth)
 
-    if tool in URL_ARG_TOOLS:
-        url_key = URL_ARG_TOOLS[tool]
-        u_val = clean_args.get(url_key)
-        if u_val:
-            if tool == "go_to" and str(u_val).lower().startswith("tg://"):
-                _validate_tg_uri(str(u_val))
-            else:
-                validate_safe_external_url(u_val, allow_http=(tool in ("open_url", "open_and_wait", "go_to")))
-
-    if tool == "install_apk":
-        apk_uri = clean_args.get("uri")
-        if isinstance(apk_uri, str) and apk_uri:
-            if apk_uri.lower().startswith("content://"):
-                if len(apk_uri) > 2048 or "\\" in apk_uri or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in apk_uri):
-                    raise ValueError("invalid content:// URI")
-            else:
-                validate_safe_external_url(apk_uri, allow_http=False)
-
+    # At the top level, only the address arguments each tool has: its URL_ARG_TOOLS key, and the uri of three tools.
+    url_key = URL_ARG_TOOLS.get(tool)
+    if url_key and clean_args.get(url_key):
+        _check_address_arg(tool, url_key, clean_args[url_key])
+    if tool in URI_ARG_TOOLS and clean_args.get("uri"):
+        _check_address_arg(tool, "uri", clean_args["uri"])
     if tool == "get_file":
-        # BE-11: checked here for the top-level tool and, through _sanitize_nested_steps, for batch steps.
+        # A missing uri is refused here too, at the top level and, through _sanitize_nested_steps, in batch steps.
         _validate_mediastore_uri(clean_args.get("uri"))
+
+    if tool == "click" and isinstance(clean_args.get("sequence"), list):
+        if not 1 <= len(clean_args["sequence"]) <= 15:
+            raise ValueError("click sequence must have 1 to 15 items")
+        targets = []
+        for idx, item in enumerate(clean_args["sequence"]):
+            if not isinstance(item, dict):
+                raise ValueError(f"click sequence[{idx}] must be an object")
+            targets.append(enforce_argument_firewall("click", item, _depth=_depth + 1))
+        clean_args["sequence"] = targets
+    if tool == "tap":
+        points = clean_args.get("points")
+        if isinstance(points, list):
+            if not 1 <= len(points) <= 15:
+                raise ValueError("tap points must have 1 to 15 items")
+            for idx, pt in enumerate(points):
+                if not (isinstance(pt, dict) and _is_coordinate(pt.get("x")) and _is_coordinate(pt.get("y"))):
+                    raise ValueError(f"tap points[{idx}] must be an object with finite non-negative x and y")
+        elif _depth == 0 and not (_is_coordinate(clean_args.get("x")) and _is_coordinate(clean_args.get("y"))):
+            raise ValueError("missing or invalid argument: x, y (finite non-negative, or points) / 缺少或無效參數：x, y（或 points）")
+
+    if _depth == 0:
+        # Say which argument is missing, instead of letting a later check fail with an unrelated message.
+        for k in (TOOL_MAP.get(tool) or {}).get("inputSchema", {}).get("required", []):
+            v = (args or {}).get(k)
+            if v is None or (isinstance(v, str) and v == ""):
+                raise ValueError(f"missing required argument: {k} / 缺少必要參數：{k}")
 
     if tool in PHONE_NUM_TOOLS:
         num_key = PHONE_NUM_TOOLS[tool]
@@ -451,10 +448,10 @@ def _extract_dict_text(d: dict) -> str:
     return " ".join(parts)
 
 
-# Digits folded to ASCII before _OTP_DIGITS_RE runs (BE-26), the same set as cleanInvisible in the TypeScript
-# relays: fullwidth and mathematical (bold, double-struck, sans-serif, monospace) digits, whose NFKC form is 0-9,
-# plus Arabic-Indic and Extended Arabic-Indic (Persian) digits. The code keys below are ASCII-only, so without
-# this a code written in those digits was not matched against the lines around it.
+# Digits folded to ASCII before _OTP_DIGITS_RE runs, the same set as on the official relays: fullwidth and
+# mathematical (bold, double-struck, sans-serif, monospace) digits, whose NFKC form is 0-9, plus Arabic-Indic and
+# Extended Arabic-Indic (Persian) digits. The code keys below are ASCII-only, so without this a code written in
+# those digits was not matched against the lines around it.
 # Deliberately not all of NFKC and not every script: the cleaned text is what the AI reads, and the phone
 # matches click-by-text literally, so nothing is rewritten here beyond what hides a verification code.
 _FOLD_DIGIT_RE = re.compile("[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19\U0001d7ce-\U0001d7ff]")
@@ -471,12 +468,24 @@ def _clean_invisible(s: str) -> str:
     return _FOLD_DIGIT_RE.sub(_fold_digit, s)
 
 
-_SPLIT_4X4_RE = re.compile(r"^(\d{4})[\s\-](\d{4})$")
+def _for_code_search(s: str) -> str:
+    """The text as the search for a verification code reads it: also without the format characters that stay in it."""
+    s = _clean_invisible(s)
+    return s if s.isascii() else _FORMAT_RE.sub("", s)
+
+
+_SPLIT_4X4_RE = re.compile(rf"^(\d{{4}}){_SEP}(\d{{4}})$")
+_CODE_PREFIX_RE = re.compile(rf"^[A-Za-z]{{1,3}}{_SEP}?(?=\d)")
+_OTHER_DIGIT_RE = re.compile(r"(?![0-9])\d")
 
 
 def _otp_key(s: str) -> str:
-    """A code without separators and without a letter prefix ("G-123456" and "is 123456" are both "123456")."""
-    s = re.sub(r"^[A-Za-z]{1,3}[\-\s]?(?=\d)", "", s)
+    """A code without separators and without a letter prefix ("G-123456" and "is 123456" are both "123456"), its
+    digits as 0-9 whatever script they are written in: `\\d` matches every script's digits, and a key that dropped
+    them would be empty, the same for every such number."""
+    s = _CODE_PREFIX_RE.sub("", s)
+    if not s.isascii():
+        s = _OTHER_DIGIT_RE.sub(_fold_digit, s)
     return re.sub(r"[^0-9A-Za-z]", "", s).lower()
 
 
@@ -484,31 +493,93 @@ def _add_otp_key(raw: str, codes: set) -> None:
     codes.add(_otp_key(raw))
     sp = _SPLIT_4X4_RE.match(raw)
     if sp:
-        codes.add(sp.group(1))
-        codes.add(sp.group(2))
+        codes.add(_otp_key(sp.group(1)))
+        codes.add(_otp_key(sp.group(2)))
 
 
 def _mask_match(m: str) -> str:
     """Masks the digits and keeps a letter prefix, so "code is 123456" reads "code is [REDACTED-OTP]"."""
-    p = re.match(r"^[A-Za-z]{1,3}[\-\s]?(?=\d)", m)
+    p = _CODE_PREFIX_RE.match(m)
     return (p.group(0) if p else "") + OTP_MASK
 
 
+def _split_runs(s: str) -> list:
+    """Where letters-and-digits codes split by a hyphen or a space sit ("4K9-P2M", "AB34-CD56", "9F 2A 8C"): 2 to 4
+    groups one hyphen or space apart, with a letter and 6 to 10 characters in all. Groups that follow each other make
+    a run, and every 2 to 4 groups in a row of a run that make such a code are listed, so a code is found wherever it
+    sits in a run ("2026-12-30 AB34-CD56"). Each run that holds a code comes as ((start, end), [(start, end), ...]).
+    The groups are found one by one, not by a repeated regex group, so a long run costs linear time."""
+    out: list = []
+    run: list = []
+
+    def flush() -> None:
+        codes = []
+        for i in range(len(run)):
+            chars = run[i][1] - run[i][0]
+            for end in range(i + 1, min(len(run), i + 4)):
+                chars += run[end][1] - run[end][0]
+                if 6 <= chars <= 10 and _HAS_LETTER_RE.search(s, run[i][0], run[end][1]):
+                    codes.append((run[i][0], run[end][1]))
+        if codes:
+            out.append(((run[0][0], run[-1][1]), codes))
+        run.clear()
+
+    for m in _SPLIT_GROUP_RE.finditer(s):
+        start = m.start()
+        if run and not (start == run[-1][1] + 1 and s[run[-1][1]] in _SPLIT_SEPS):
+            flush()
+        run.append((start, m.end()))
+    flush()
+    return out
+
+
+def _id_start(line: str) -> int:
+    """Where the " #id" of a screen element line starts, or the line's length when it has none (or one without a small
+    letter)."""
+    m = _ELEMENT_ID_RE.search(line)
+    return m.start() if m and _SMALL_LETTER_RE.search(m.group(0)) else len(line)
+
+
+def _add_alnum_keys(s: str, codes: set) -> None:
+    """Adds the keys of the letters-and-digits codes in a text, split or not, up to the id of a screen element."""
+    part = s[:_id_start(s)]
+    for a in _OTP_ALNUM_RE.finditer(part):
+        codes.add(_otp_key(a.group(0)))
+    for _span, run_codes in _split_runs(part):
+        for x, y in run_codes:
+            codes.add(_otp_key(part[x:y]))
+
+
 def _has_otp_word(s: str) -> bool:
-    return bool(_OTP_WORDS_RE.search(unicodedata.normalize("NFKC", s)))
+    return bool(_OTP_WORDS_RE.search(_DASH_RE.sub("-", unicodedata.normalize("NFKC", s))))
 
 
-def _line_code(line: str) -> str | None:
-    """The code when a screen line holds little else ("[3] 482 913 @540,1200"), otherwise None."""
-    bare = re.sub(r"^\s*\[\d+\]\s*", "", line)
+def _line_codes(line: str) -> list:
+    """The code when a screen line holds little else ("[3] 482 913 @540,1200", "K7M9P2"), otherwise none. For a split
+    letters-and-digits code, every code its groups make: which of them is the real one cannot be told."""
+    # One space after the index: an element with no text reads "[2]  #digit1 {edit} @100,900", and its id is not a code,
+    # but its description, without the quotes, is its text ("[2]  «482913» @540,900").
+    bare = re.sub(r"^\s+«", "«", re.sub(r"^\s*\[\d+\] ?", "", line))
     bare = re.sub(r"\s@\d+,\d+.*$", "", bare)
     bare = re.sub(r"\s[#{«].*$", "", bare).strip()
+    bare = re.sub(r"^«([^«»]*)»\Z", r"\1", bare)
+    non_space = len(re.sub(r"\s", "", bare))
     m = _OTP_DIGITS_RE.search(bare)
-    if not m:
-        return None
-    code = re.sub(r"[\s\-]", "", m.group(0))
-    # 4 to 8 characters and most of the line: a code, not a phone number or an order total.
-    return _otp_key(code) if len(code) <= 8 and len(code) * 4 >= len(re.sub(r"\s", "", bare)) * 3 else None
+    if m:
+        code = re.sub(_SEP, "", m.group(0))
+        # 4 to 8 characters and most of the line: a code, not a phone number or an order total.
+        if len(code) <= 8 and len(code) * 4 >= non_space * 3:
+            return [_otp_key(code)]
+
+    def fills(v: str) -> bool:
+        return len(re.sub(r"[^A-Za-z0-9]", "", v)) * 4 >= non_space * 3
+
+    runs = _split_runs(bare)
+    if runs:
+        (a, b), run_codes = runs[0]
+        return [_otp_key(bare[x:y]) for x, y in run_codes] if fills(bare[a:b]) else []
+    alnum = _OTP_ALNUM_RE.search(bare)
+    return [_otp_key(alnum.group(0))] if alnum and fills(alnum.group(0)) else []
 
 
 def _collect_otp_codes(obj, codes: set, depth: int = 0) -> None:
@@ -516,17 +587,16 @@ def _collect_otp_codes(obj, codes: set, depth: int = 0) -> None:
     if depth > 20:
         return
     if isinstance(obj, str):
-        lines = _clean_invisible(obj).split("\n")
+        lines = _for_code_search(obj).split("\n")
         for i, line in enumerate(lines):
             if not _has_otp_word(line):
                 continue
             for m in _OTP_DIGITS_RE.finditer(line):
                 _add_otp_key(m.group(0), codes)
+            _add_alnum_keys(line, codes)
             for j in range(max(0, i - 2), min(len(lines), i + 3)):
                 if j != i:
-                    c = _line_code(lines[j])
-                    if c:
-                        codes.add(c)
+                    codes.update(_line_codes(lines[j]))
     elif isinstance(obj, list):
         if obj and all(isinstance(v, str) for v in obj):
             _collect_otp_codes("\n".join(obj), codes, depth + 1)
@@ -538,7 +608,7 @@ def _collect_otp_codes(obj, codes: set, depth: int = 0) -> None:
                     is_msg_rec = any(
                         k in v for k in ("title", "sender", "address", "app", "package", "from", "body", "subject", "header")
                     )
-                    txt = "" if is_msg_rec else _clean_invisible(_extract_dict_text(v)).strip()
+                    txt = "" if is_msg_rec else _for_code_search(_extract_dict_text(v)).strip()
                     node_texts.append(txt)
                     if txt:
                         any_node_obj = True
@@ -551,19 +621,38 @@ def _collect_otp_codes(obj, codes: set, depth: int = 0) -> None:
                         continue
                     for j in range(max(0, i - 2), min(len(node_texts), i + 3)):
                         if j != i and node_texts[j]:
-                            c = _line_code(node_texts[j])
-                            if c:
-                                codes.add(c)
+                            codes.update(_line_codes(node_texts[j]))
     elif isinstance(obj, dict):
-        if _has_otp_word(_clean_invisible(_extract_dict_text(obj))):
+        if _has_otp_word(_for_code_search(_extract_dict_text(obj))):
             for k in _OTP_INSPECT_KEYS + ("header", "subject"):
                 v = obj.get(k)
                 parts = [v] if isinstance(v, str) else [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
                 for p in parts:
-                    for m in _OTP_DIGITS_RE.finditer(_clean_invisible(p)):
+                    t = _for_code_search(p)
+                    for m in _OTP_DIGITS_RE.finditer(t):
                         _add_otp_key(m.group(0), codes)
+                    _add_alnum_keys(t, codes)
         for v in obj.values():
             _collect_otp_codes(v, codes, depth + 1)
+
+
+def _mask_split_codes(line: str, own: bool, codes: set) -> str:
+    """Hides the split letters-and-digits codes of a line (all of them, or only the known ones), overlapping ones as one."""
+    spans = sorted(c for _span, run_codes in _split_runs(line) for c in run_codes if own or _otp_key(line[c[0]:c[1]]) in codes)
+    if not spans:
+        return line
+    out = []
+    at = 0
+    o_start, o_end = spans[0]
+    for a, b in spans[1:]:
+        if a < o_end:
+            o_end = max(o_end, b)
+        else:
+            out.append(line[at:o_start] + OTP_MASK)
+            at = o_end
+            o_start, o_end = a, b
+    out.append(line[at:o_start] + OTP_MASK + line[o_end:])
+    return "".join(out)
 
 
 def _mask_otp(s: str, codes: set) -> str:
@@ -573,16 +662,33 @@ def _mask_otp(s: str, codes: set) -> str:
             return _mask_match(raw)
         sp = _SPLIT_4X4_RE.match(raw)
         if sp:
-            k1 = sp.group(1) in codes
-            k2 = sp.group(2) in codes
+            k1 = _otp_key(sp.group(1)) in codes
+            k2 = _otp_key(sp.group(2)) in codes
             if k1 or k2:
                 return f"{OTP_MASK if k1 else sp.group(1)}{raw[4]}{OTP_MASK if k2 else sp.group(2)}"
         return raw
 
     out = []
-    for line in s.split("\n"):
+    for shown in s.split("\n"):
+        # A code is looked for with the remaining format characters taken out, and a line in which nothing was
+        # hidden goes back as it was.
+        line = bare = shown if shown.isascii() else _FORMAT_RE.sub("", shown)
         own = _has_otp_word(line)
-        out.append(_OTP_DIGITS_RE.sub(lambda m, _own=own: _repl(m, _own), line))
+        if not own and not codes:
+            out.append(shown)
+            continue
+        # Split letters-and-digits codes first: otherwise the digit groups of "4K 92 81" would be masked on their own.
+        # In the id of a screen element, only known codes.
+        cut = _id_start(line)
+        line = _mask_split_codes(line[:cut], own, codes) + _mask_split_codes(line[cut:], False, codes)
+        line = _OTP_DIGITS_RE.sub(lambda m, _own=own: _repl(m, _own), line)
+
+        def alnum(part: str, every: bool) -> str:
+            return _OTP_ALNUM_RE.sub(lambda m: OTP_MASK if every or _otp_key(m.group(0)) in codes else m.group(0), part)
+
+        cut = _id_start(line)
+        line = alnum(line[:cut], own) + alnum(line[cut:], False)
+        out.append(shown if line == bare else line)
     return "\n".join(out)
 
 
@@ -616,480 +722,217 @@ def sanitize_untrusted_data(obj, scrub_otp: bool = False):
 
 
 def needs_otp_scrub(tool: str, args: dict, result) -> bool:
-    """Same rule as the TypeScript relays: reading tools, multi-step calls, and anything carrying screen text."""
+    """Same rule as the official relays: reading tools, multi-step calls, any call whose result includes the screen
+    (asked for, or by default), and anything carrying screen text."""
     if tool in OTP_SCRUB_TOOLS or tool in ("batch_actions", "run_script", "click_text", "read_list"):
         return True
-    if isinstance(args, dict) and (args.get("return_screen") or args.get("screen_text")):
+    args = args if isinstance(args, dict) else {}
+    if args.get("return_screen") or args.get("screen_text"):
+        return True
+    if tool in DEFAULT_RETURN_SCREEN_TOOLS and args.get("return_screen") is not False:
         return True
     return isinstance(result, dict) and any(
         k in result for k in ("screen", "screen_text", "current_screen", "steps", "nodes", "candidates", "lines", "added", "changed", "removed")
     )
 
 
-def shot_result(r: dict, crop: str | list | None = None) -> list:
-    """A screenshot as its image, followed by the sizes that turn a point on the image into a tap on the screen."""
-    b64 = r.get("base64") if isinstance(r, dict) else None
-    if not b64:
-        why = (r.get("error") or r.get("status") or "") if isinstance(r, dict) else ""
-        raise RuntimeError("The phone returned no image" + (f": {why}" if why else "") + " / 手機沒有回傳圖片" + (f"：{why}" if why else ""))
-    out: list = [Image(data=base64.b64decode(b64), format="jpeg")]
+def _number(v) -> float:
+    """A number as JavaScript's Number(v) || 0 reads it, for the values a tool call can carry."""
     try:
-        w, h, ow, oh = (int(r.get(k) or 0) for k in ("width", "height", "orig_width", "orig_height"))
+        n = float(v)
     except (TypeError, ValueError):
+        return 0.0
+    return n if math.isfinite(n) else 0.0
+
+
+def _error_text(message) -> str:
+    """An error as the AI may read it: control tokens and verification codes removed, at most 1000 characters."""
+    safe = sanitize_untrusted_data(str(message), scrub_otp=True)
+    return (safe if isinstance(safe, str) else str(safe))[:1000]
+
+
+def format_phone_tool_reply(reply: dict, device_name: str) -> tuple[dict, bool]:
+    """The phone's answer to a tool call, read the same way on every relay: a refusal raises its message; a list
+    comes back as {"items": [...]}, so an empty one still reads as "nothing found", and a plain value as
+    {"result": ...}; `_device` names the phone that ran the call, so an AI driving several phones knows which one it
+    used. Also returns whether the owner chose to show verification codes to the AI."""
+    if not reply.get("ok") or reply.get("error"):
+        msg = str(reply.get("error") or "phone_tool_failed")
+        # The phone's own words must never read as the relay's "never reached the phone".
+        code = re.match(r"\[([A-Z][A-Z0-9_]*)\]", msg)
+        raise RuntimeError(_error_text(f"phone: {msg}" if code and code.group(1) in REFUSED_BEFORE_PHONE_CODES else msg))
+    raw = reply.get("result")
+    result = {"items": raw} if isinstance(raw, list) else dict(raw) if isinstance(raw, dict) else {"result": raw}
+    # Only the reply's own flag says the owner shows codes to the AI: one inside the result is the result's data.
+    result.pop("_otp_visible", None)
+    if device_name:
+        result["_device"] = device_name
+    return result, reply.get("otp_visible") is True
+
+
+def is_image_result(tool: str, result) -> bool:
+    """A screenshot or an image file, which goes to the AI as the image itself."""
+    return (tool in ("screenshot", "virtual_screen_screenshot", "get_file") and isinstance(result, dict)
+            and isinstance(result.get("base64"), str) and isinstance(result.get("mime"), str)
+            and result["mime"].startswith("image/"))
+
+
+def clean_phone_result(tool: str, args: dict, result: dict, otp_visible: bool = False) -> dict:
+    """Removes control tokens from a phone result and, where it may hold one, verification codes (unless the owner
+    chose to show them). An image is left as it is, since masking a run of digits in its data would break it; the
+    fields that come with it are always scrubbed, as on the official relays."""
+    if is_image_result(tool, result):
+        meta = sanitize_untrusted_data({k: v for k, v in result.items() if k != "base64"}, scrub_otp=not otp_visible)
+        return {**meta, "base64": result["base64"]}
+    return sanitize_untrusted_data(result, scrub_otp=not otp_visible and needs_otp_scrub(tool, args, result))
+
+
+def adapt_tool_for_app_version(tool: str, args: dict, app_version_code) -> str:
+    """The name under which to send a call to the connected app build. Builds before
+    CLICK_BY_TARGET_MIN_VERSION_CODE click by text or by id/description only through `click_text` and `click_node`,
+    which take the same arguments. Those builds do not report their version, so an unknown version (0) counts as
+    old; current builds still accept both tools. The target order (text, then id/desc, then `i`) is the app's own."""
+    if tool != "click" or _number(app_version_code) >= CLICK_BY_TARGET_MIN_VERSION_CODE:
+        return tool
+    if isinstance(args.get("sequence"), list) and args["sequence"]:
+        return tool
+    if isinstance(args.get("text"), str) and args["text"]:
+        return "click_text"
+    if any(isinstance(args.get(k), str) and args[k] for k in ("id", "desc")):
+        return "click_node"
+    return tool
+
+
+def assert_app_runs_feature(tool: str, args: dict, app_version_code) -> None:
+    """Refuses, before anything is counted, a call that an app before 1.2.19 refuses on a self-hosted relay itself
+    (the official relays' rule for their Lite plan, which such an app applies here): the virtual screen, batches and
+    scripts, and the arguments that put several actions or a compact screenshot into one call."""
+    if _number(app_version_code) >= ALL_FEATURES_MIN_VERSION_CODE:
+        return
+
+    def given(v) -> bool:
+        return v is not None and str(v).strip() != ""
+
+    display = args.get("display")
+    if ((tool.startswith("virtual_screen_") and tool != "virtual_screen_status")
+            or tool in ("batch_actions", "run_script")
+            or (tool == "open_with_content" and ("" if display is None else str(display)).lower() == "virtual")):
+        raise RuntimeError(APP_TOO_OLD_FOR_FEATURE_MSG)
+    if (given(args.get("shot_id")) or given(args.get("submit_text"))
+            or any(isinstance(args.get(k), list) and len(args[k]) > 0 for k in ("sequence", "points"))):
+        raise RuntimeError(APP_TOO_OLD_DROP_ARGS_MSG)
+
+
+def args_for_phone(tool: str, args: dict) -> dict:
+    """The arguments under names every app build reads: older builds read an SMS sender only as `from`, and
+    put_file's data only as `base64`; current builds read both names."""
+    if tool == "read_sms" and args.get("sender") is not None and "from" not in args:
+        return {**args, "from": args["sender"]}
+    if tool == "put_file" and "base64_data" in args and "base64" not in args:
+        out = dict(args)
+        out["base64"] = out.pop("base64_data")
         return out
-    if w <= 0 or ow <= 0:
-        return out
-    note = f"Image {w}x{h}px of a {ow}x{oh}px screen area."
-    if w != ow:
-        note += f" To tap a point seen in the image, multiply its x and y by {ow / w:.4g}"
-        note += " and then add the crop's x1 and y1." if crop else "."
-    elif crop:
-        note += " To tap a point seen in the image, add the crop's x1 and y1 to its x and y."
-    out.append(note)
-    return out
-
-
-def register_extended_phone_tools(
-    mcp: MCPServer,
-    call_phone: Callable[..., Awaitable],
-    directory_mode: bool = False,
-) -> None:
-    """Registers extended Android tools, the virtual screen tools included, on an MCPServer instance.
-
-    Shared by both `multi_relay.py` and `local_proxy.py`. When `directory_mode=True` (used by
-    the fixed public `/mcp` endpoint for Claude Connectors Directory), high-risk / general-purpose
-    tools in `DIRECTORY_EXCLUDED_TOOLS` are omitted and every registered tool includes explicit
-    MCP `ToolAnnotations`.
-    """
-
-    def _tool(fn):
-        name = fn.__name__
-        if directory_mode and name in DIRECTORY_EXCLUDED_TOOLS:
-            return fn
-        ann = TOOL_ANNOTATIONS.get(name)
-        return mcp.tool(name=name, annotations=ann)(expose_tool_errors(fn))
-
-    # ---- Extended UI & Gestures ----
-
-    @_tool
-    async def click_text(text: str, exact: bool = False, index: int | None = None,
-                         regex: bool = False, return_screen: bool = True,
-                         device: str | None = None) -> dict:
-        """Click an element matching visible text."""
-        a = {"text": text, "exact": exact, "regex": regex, "return_screen": return_screen}
-        if index is not None:
-            a["index"] = index
-        return await call_phone("click_text", a, device=device)
-
-    @_tool
-    async def click_node(id: str | None = None, desc: str | None = None,
-                         index: int | None = None, return_screen: bool = True,
-                         device: str | None = None) -> dict:
-        """Click an element by Android view resource id or content description."""
-        a = {k: v for k, v in {"id": id, "desc": desc, "index": index, "return_screen": return_screen}.items() if v is not None}
-        return await call_phone("click_node", a, device=device)
-
-    @_tool
-    async def double_tap(x: float | None = None, y: float | None = None,
-                         i: int | None = None, screen_id: int | None = None, return_screen: bool = True,
-                         device: str | None = None) -> dict:
-        """Double-tap screen coordinates (x, y) or element index i (with the screen_id it came from)."""
-        a = {k: v for k, v in {"x": x, "y": y, "i": i, "screen_id": screen_id, "return_screen": return_screen}.items() if v is not None}
-        return await call_phone("double_tap", a, device=device)
-
-    @_tool
-    async def long_press(x: float | None = None, y: float | None = None,
-                         i: int | None = None, screen_id: int | None = None, ms: int = 800, return_screen: bool = True,
-                         device: str | None = None) -> dict:
-        """Long-press coordinates (x, y) or element index i (with the screen_id it came from)."""
-        a = {k: v for k, v in {"x": x, "y": y, "i": i, "screen_id": screen_id, "ms": ms, "return_screen": return_screen}.items() if v is not None}
-        return await call_phone("long_press", a, device=device)
-
-    @_tool
-    async def swipe(x1: float, y1: float, x2: float, y2: float, ms: int = 300,
-                    return_screen: bool = True, device: str | None = None) -> dict:
-        """Swipe from (x1, y1) to (x2, y2)."""
-        return await call_phone(
-            "swipe",
-            {"x1": x1, "y1": y1, "x2": x2, "y2": y2, "ms": max(50, min(int(ms), 5000)), "return_screen": return_screen},
-            device=device,
-        )
-
-    @_tool
-    async def drag(x1: float, y1: float, x2: float, y2: float, hold_ms: int = 600,
-                   ms: int = 500, return_screen: bool = True, device: str | None = None) -> dict:
-        """Hold and drag from (x1, y1) to (x2, y2)."""
-        return await call_phone(
-            "drag",
-            {"x1": x1, "y1": y1, "x2": x2, "y2": y2, "hold_ms": hold_ms, "ms": ms, "return_screen": return_screen},
-            device=device,
-        )
-
-    @_tool
-    async def pinch(x: float, y: float, start_gap: float = 200.0, end_gap: float = 600.0,
-                    ms: int = 400, return_screen: bool = True, device: str | None = None) -> dict:
-        """Pinch-zoom centered at (x, y)."""
-        return await call_phone(
-            "pinch",
-            {"x": x, "y": y, "start_gap": start_gap, "end_gap": end_gap, "ms": ms, "return_screen": return_screen},
-            device=device,
-        )
-
-    @_tool
-    async def scroll_to(text: str, direction: str = "down", max_scrolls: int = 10,
-                        device: str | None = None) -> dict:
-        """Scroll up or down until text appears on screen."""
-        return await call_phone(
-            "scroll_to",
-            {"text": text, "direction": direction, "max_scrolls": max(1, min(int(max_scrolls), 30))},
-            device=device,
-        )
-
-    @_tool
-    async def press(button: str, return_screen: bool = True, device: str | None = None) -> dict:
-        """Press a system navigation button (back, home, recents, notifications, quick_settings, lock)."""
-        return await call_phone("press", {"button": button, "return_screen": return_screen}, device=device)
-
-    @_tool
-    async def edit_key(key: str, return_screen: bool = True, device: str | None = None) -> dict:
-        """Send an editing key (backspace, enter, select_all, copy, paste, cut, clear) to the focused input."""
-        return await call_phone("edit_key", {"key": key, "return_screen": return_screen}, device=device)
-
-    @_tool
-    async def read_list(max_scrolls: int = 15, device: str | None = None) -> dict:
-        """Scroll through a list view and collect all visible text items."""
-        return await call_phone("read_list", {"max_scrolls": max(1, min(int(max_scrolls), 30))}, device=device, timeout=60)
-
-    @_tool
-    async def wait_for(text: str | None = None, package: str | None = None,
-                       timeout_ms: int = 10000, gone: bool = False, regex: bool = False,
-                       device: str | None = None) -> dict:
-        """Wait until text or an app package appears (or disappears when gone=True)."""
-        a = {k: v for k, v in {
-            "text": text, "package": package,
-            "timeout_ms": max(500, min(int(timeout_ms), 30000)),
-            "gone": gone, "regex": regex,
-        }.items() if v is not None}
-        return await call_phone("wait_for", a, device=device, timeout=45)
-
-    @_tool
-    async def batch_actions(steps: list[dict], stop_on_error: bool = True,
-                            screenshot: bool = False, screen_text: bool = True,
-                            max_width: int = 540, device: str | None = None) -> dict:
-        """Run multiple UI steps sequentially in one round-trip.
-        Returns updated screen text by default (set screenshot=True only when an image is needed)."""
-        return await call_phone(
-            "batch_actions",
-            {
-                "steps": steps,
-                "stop_on_error": stop_on_error,
-                "screenshot": bool(screenshot),
-                "screen_text": bool(screen_text),
-                "max_width": max(240, min(int(max_width), 1080)),
-            },
-            device=device,
-            timeout=120,
-        )
-
-    @_tool
-    async def list_apps(device: str | None = None) -> dict:
-        """List launchable installed apps on the phone (name & package)."""
-        return await call_phone("list_apps", device=device)
-
-    @_tool
-    async def open_url(url: str, device: str | None = None) -> dict:
-        """Open a safe external http(s) URL in the phone's browser."""
-        return await call_phone("open_url", {"url": url}, device=device)
-
-    @_tool
-    async def open_and_wait(url: str | None = None, package: str | None = None,
-                            timeout_ms: int = 8000, device: str | None = None) -> dict:
-        """Open a URL or app package and wait for it to load."""
-        a = {k: v for k, v in {"url": url, "package": package, "timeout_ms": timeout_ms}.items() if v is not None}
-        return await call_phone("open_and_wait", a, device=device, timeout=45)
-
-    # ---- Files, Media, Contacts, Location, Clipboard ----
-
-    @_tool
-    async def list_files(kind: str = "photos", limit: int = 20, device: str | None = None) -> dict:
-        """List recent files on the phone (kind: photos, screenshots, downloads, videos, audio, documents)."""
-        return await call_phone("list_files", {"kind": kind, "limit": max(1, min(int(limit), 200))}, device=device)
-
-    @_tool
-    async def get_file(uri: str, max_bytes: int = 5_000_000, max_width: int = 1600,
-                       device: str | None = None):
-        """Read a file from the phone by URI returned from list_files.
-        Image files are returned directly as MCP Image content."""
-        r = await call_phone(
-            "get_file",
-            {"uri": uri, "max_bytes": max(1, min(int(max_bytes), 10_000_000)), "max_width": max(240, min(int(max_width), 2400))},
-            device=device,
-        )
-        if isinstance(r, dict) and r.get("base64"):
-            mime = str(r.get("mime") or r.get("original_mime") or "").lower()
-            if mime.startswith("image/"):
-                fmt = "png" if "png" in mime else ("webp" if "webp" in mime else "jpeg")
-                return Image(data=base64.b64decode(r["base64"]), format=fmt)
-        return r
-
-    @_tool
-    async def put_file(name: str, base64_data: str, mime: str = "application/octet-stream",
-                       device: str | None = None) -> dict:
-        """Save a base64-encoded file into the phone's Download/PalmRelay folder."""
-        return await call_phone(
-            "put_file",
-            {"name": name, "base64": base64_data, "mime": mime},
-            device=device,
-        )
-
-    @_tool
-    async def get_location(device: str | None = None) -> dict:
-        """Get the phone's current GPS/network location."""
-        return await call_phone("get_location", device=device)
-
-    @_tool
-    async def search_contacts(query: str, limit: int = 10, device: str | None = None) -> dict:
-        """Search contacts by name or part of a name."""
-        return await call_phone("search_contacts", {"query": query, "limit": max(1, min(int(limit), 50))}, device=device)
-
-    @_tool
-    async def call_log(limit: int = 20, device: str | None = None) -> dict:
-        """Read recent call log entries."""
-        return await call_phone("call_log", {"limit": max(1, min(int(limit), 200))}, device=device)
-
-    @_tool
-    async def read_clipboard(device: str | None = None) -> dict:
-        """Read current clipboard text (refused while locked or on protected apps)."""
-        return await call_phone("read_clipboard", device=device)
-
-    @_tool
-    async def set_clipboard(text: str, device: str | None = None) -> dict:
-        """Write text to the phone clipboard."""
-        return await call_phone("set_clipboard", {"text": text}, device=device)
-
-    @_tool
-    async def clear_notifications(key: str | None = None, device: str | None = None) -> dict:
-        """Dismiss one notification by key, or all dismissible notifications if omitted."""
-        a = {"key": key} if key is not None else {}
-        return await call_phone("clear_notifications", a, device=device)
-
-    # ---- Calendar, Alarms, Timers, System Controls & Sensors ----
-
-    @_tool
-    async def list_events(days: int = 7, query: str = "", device: str | None = None) -> dict:
-        """List upcoming calendar events."""
-        return await call_phone("list_events", {"days": max(1, min(int(days), 365)), "query": query}, device=device)
-
-    @_tool
-    async def add_event(title: str, start: int, end: int, all_day: bool = False,
-                        location: str = "", note: str = "", device: str | None = None) -> dict:
-        """Add a calendar event (start/end are Unix epoch milliseconds)."""
-        return await call_phone(
-            "add_event",
-            {"title": title, "start": start, "end": end, "all_day": all_day, "location": location, "note": note},
-            device=device,
-        )
-
-    @_tool
-    async def set_alarm(hour: int, minute: int, label: str = "", device: str | None = None) -> dict:
-        """Set an alarm on the phone."""
-        return await call_phone("set_alarm", {"hour": hour, "minute": minute, "label": label}, device=device)
-
-    @_tool
-    async def set_timer(seconds: int, label: str = "", device: str | None = None) -> dict:
-        """Set a countdown timer on the phone."""
-        return await call_phone("set_timer", {"seconds": seconds, "label": label}, device=device)
-
-    @_tool
-    async def wake_screen(device: str | None = None) -> dict:
-        """Wake the phone display."""
-        return await call_phone("wake_screen", device=device)
-
-    @_tool
-    async def brightness(percent: int, device: str | None = None) -> dict:
-        """Adjust screen brightness (0-100)."""
-        return await call_phone("brightness", {"percent": max(0, min(int(percent), 100))}, device=device)
-
-    @_tool
-    async def set_volume(stream: str = "music", percent: int = 50, device: str | None = None) -> dict:
-        """Set volume for a stream (music, ring, alarm, notification, call)."""
-        return await call_phone("set_volume", {"stream": stream, "percent": max(0, min(int(percent), 100))}, device=device)
-
-    @_tool
-    async def dnd(mode: str, device: str | None = None) -> dict:
-        """Set Do Not Disturb mode (off, priority, alarms, silent / total_silence)."""
-        return await call_phone("dnd", {"mode": mode}, device=device)
-
-    @_tool
-    async def torch(on: bool = True, device: str | None = None) -> dict:
-        """Turn the flashlight on or off."""
-        return await call_phone("torch", {"on": on}, device=device)
-
-    @_tool
-    async def media_key(key: str, device: str | None = None) -> dict:
-        """Send a media key (play_pause, play, pause, next, previous, stop)."""
-        return await call_phone("media_key", {"key": key}, device=device)
-
-    @_tool
-    async def speak(text: str, lang: str | None = None, device: str | None = None) -> dict:
-        """Say `text` aloud through the phone's speaker (text-to-speech), in the phone's language unless `lang`
-        (e.g. "en", "zh-TW") is given."""
-        args = {"text": text}
-        if lang:
-            args["lang"] = lang
-        return await call_phone("speak", args, device=device)
-
-    @_tool
-    async def read_sensors(sensors: list[str] | None = None, device: str | None = None) -> dict:
-        """Read phone sensors (e.g. steps / step_counter, light, accelerometer, gyroscope, proximity, pressure, magnetic, gravity, rotation)."""
-        return await call_phone("read_sensors", {"sensors": sensors or []}, device=device)
-
-    @_tool
-    async def network_info(device: str | None = None) -> dict:
-        """Inspect active Wi-Fi/cellular network info."""
-        return await call_phone("network_info", device=device)
-
-    @_tool
-    async def app_traffic(hours: int = 24, limit: int = 15, device: str | None = None) -> dict:
-        """Inspect per-app network traffic usage."""
-        return await call_phone("app_traffic", {"hours": max(1, min(int(hours), 720)), "limit": max(1, min(int(limit), 50))}, device=device)
-
-    @_tool
-    async def network_connections(device: str | None = None) -> dict:
-        """Inspect active TCP sockets via built-in ADB shell."""
-        return await call_phone("network_connections", device=device)
-
-    @_tool
-    async def record_screen(seconds: int = 30, device: str | None = None) -> dict:
-        """Start screen recording (aborts & deletes immediately if locked, entering a protected app, or while a password or PIN field or a verification code is on screen; do not retry until it is gone)."""
-        return await call_phone("record_screen", {"seconds": max(1, min(int(seconds), 180))}, device=device)
-
-    @_tool
-    async def stop_recording(device: str | None = None) -> dict:
-        """Stop an active screen recording."""
-        return await call_phone("stop_recording", device=device)
-
-    @_tool
-    async def shell_status(device: str | None = None) -> dict:
-        """Check pairing and connection status of the built-in wireless ADB shell."""
-        return await call_phone("shell_status", device=device)
-
-    @_tool
-    async def toggle(what: str, on: bool, device: str | None = None) -> dict:
-        """Toggle a system radio via built-in ADB shell (wifi, bluetooth, mobile_data, airplane)."""
-        return await call_phone("toggle", {"what": what, "on": on}, device=device)
-
-    @_tool
-    async def reboot(device: str | None = None) -> dict:
-        """Reboot the phone (requires confirmation/system permission)."""
-        return await call_phone("reboot", device=device)
-
-    @_tool
-    async def get_action_log(limit: int = 30, device: str | None = None) -> dict:
-        """Read recent on-phone redacted AI action audit log."""
-        return await call_phone("get_action_log", {"limit": max(1, min(int(limit), 300))}, device=device)
-
-    # ---- Scripts ----
-
-    @_tool
-    async def save_script(name: str, steps: list[dict], note: str = "", device: str | None = None) -> dict:
-        """Save a reusable automation script on the phone."""
-        return await call_phone("save_script", {"name": name, "steps": steps, "note": note}, device=device)
-
-    @_tool
-    async def list_scripts(device: str | None = None) -> dict:
-        """List saved automation scripts on the phone."""
-        return await call_phone("list_scripts", device=device)
-
-    @_tool
-    async def delete_script(name: str, device: str | None = None) -> dict:
-        """Delete a saved automation script."""
-        return await call_phone("delete_script", {"name": name}, device=device)
-
-    @_tool
-    async def run_script(name: str, screenshot: bool = False, max_width: int = 540,
-                         device: str | None = None) -> dict:
-        """Run a saved automation script (requires owner confirmation on phone)."""
-        return await call_phone(
-            "run_script",
-            {"name": name, "screenshot": bool(screenshot), "max_width": max(240, min(int(max_width), 1080))},
-            device=device,
-            timeout=180,
-        )
-
-    # ---- Background Virtual Display ----
-
-    @_tool
-    async def virtual_screen_start(width: int = 720, height: int = 1280, dpi: int = 240,
-                                   device: str | None = None) -> dict:
-        """[Beta] Start an isolated background virtual display on the phone (requires built-in wireless ADB shell, and the PalmRelay app 1.2.19 or later)."""
-        return await call_phone(
-            "virtual_screen_start",
-            {
-                "width": max(480, min(int(width), 1440)),
-                "height": max(640, min(int(height), 2560)),
-                "dpi": max(160, min(int(dpi), 480)),
-            },
-            device=device,
-        )
-
-    @_tool
-    async def virtual_screen_stop(device: str | None = None) -> dict:
-        """[Beta] Stop and remove the active virtual display."""
-        return await call_phone("virtual_screen_stop", device=device)
-
-    @_tool
-    async def virtual_screen_status(device: str | None = None) -> dict:
-        """[Beta] Check whether a background virtual display is currently active."""
-        return await call_phone("virtual_screen_status", device=device)
-
-    @_tool
-    async def virtual_screen_open_app(app: str | None = None, package: str | None = None,
-                                      device: str | None = None) -> dict:
-        """[Beta] Launch an app onto the background virtual display without disturbing the main screen."""
-        name = app or package
-        if not name:
-            raise ValueError("give app or package")
-        return await call_phone("virtual_screen_open_app", {"name": name}, device=device)
-
-    @_tool
-    async def virtual_screen_read_screen(max_nodes: int = 300, clickable_only: bool = False,
-                                         format: str = "lines", device: str | None = None) -> dict:
-        """[Beta] Read UI elements on the active virtual display as structured text."""
-        return await call_phone(
-            "virtual_screen_read_screen",
-            {"max_nodes": max(10, min(max_nodes, 1000)), "clickable_only": clickable_only, "format": format},
-            device=device,
-        )
-
-    @_tool
-    async def virtual_screen_screenshot(max_width: int = 540, device: str | None = None):
-        """[Beta] Capture a JPEG screenshot of the active virtual display. The image may be narrower than the display: the text after it gives both sizes and the factor to multiply a point by before virtual_screen_tap."""
-        clamped_w = max(240, min(int(max_width), 1080))
-        r = await call_phone("virtual_screen_screenshot", {"max_width": clamped_w}, device=device)
-        return shot_result(r)
-
-    @_tool
-    async def virtual_screen_tap(x: float, y: float, device: str | None = None) -> dict:
-        """[Beta] Tap coordinates (x, y) on the active virtual display."""
-        return await call_phone("virtual_screen_tap", {"x": x, "y": y}, device=device)
-
-    @_tool
-    async def virtual_screen_swipe(x1: float, y1: float, x2: float, y2: float,
-                                   ms: int = 300, device: str | None = None) -> dict:
-        """[Beta] Swipe from (x1, y1) to (x2, y2) on the active virtual display."""
-        return await call_phone(
-            "virtual_screen_swipe",
-            {"x1": x1, "y1": y1, "x2": x2, "y2": y2, "ms": max(50, min(int(ms), 5000))},
-            device=device,
-        )
-
-    @_tool
-    async def virtual_screen_type_text(text: str, device: str | None = None) -> dict:
-        """[Beta] Type text into the focused input on the active virtual display (password fields refused)."""
-        return await call_phone("virtual_screen_type_text", {"text": text}, device=device)
-
-    @_tool
-    async def virtual_screen_press(key: str, device: str | None = None) -> dict:
-        """[Beta] Press a navigation/editing key (back, home, enter, del, tab, recents) on the virtual display."""
-        return await call_phone("virtual_screen_press", {"key": key}, device=device)
+    return args
+
+
+# Calls that may take longer than the usual 150 s: installing an app, a shell command and a script. A relay may
+# wait less long (the official relays answer an encrypted call within 180 s).
+_CALL_TIMEOUTS = {"install_apk": 600.0, "shell": 180.0, "run_script": 180.0}
+
+
+def _json_text(obj, compact: bool = False) -> TextContent:
+    if compact:
+        return TextContent(type="text", text=json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
+    return TextContent(type="text", text=json.dumps(obj, ensure_ascii=False, indent=2))
+
+
+def _protocol_version(context) -> str | None:
+    """The MCP revision of the request a tool call came in, or None when it is called without one."""
+    try:
+        return context.request_context.protocol_version
+    except (AttributeError, ValueError):
+        return None
+
+
+class PhoneMCPServer(MCPServer):
+    """An MCP server offering the phone tools exactly as the official relays do: the same names (a newer name and the
+    original both work), descriptions, arguments and annotations. A call is passed on to the phone with its arguments
+    as given, after the argument firewall; the phone app does the work.
+
+    `call_phone(tool, args, device=, timeout=)` sends one call and returns the cleaned result (a dict);
+    `list_devices()` returns the phones; `get_events(since_seq, wait_seconds)` returns new notification events.
+    With `directory_mode`, the tools in DIRECTORY_EXCLUDED_TOOLS are neither listed nor callable."""
+
+    def __init__(self, name: str, *, instructions: str, call_phone: Callable[..., Awaitable[dict]],
+                 list_devices: Callable[[], Awaitable[list]], get_events: Callable[[int, float], Awaitable[dict]],
+                 directory_mode: bool = False):
+        super().__init__(name, instructions=instructions)
+        self._call_phone = call_phone
+        self._list_devices = list_devices
+        self._get_events = get_events
+        self._directory_mode = directory_mode
+
+    def _offers(self, tool: dict | None) -> bool:
+        return tool is not None and not (self._directory_mode and tool.get("directoryExcluded"))
+
+    async def list_tools(self, protocol_version: str | None = None) -> list[Tool]:
+        """The tools; on an MCP revision that knows structured output, with the output schemas the relay has."""
+        structured = protocol_version in STRUCTURED_OUTPUT_VERSIONS
+        return [
+            Tool(name=t.get("listAs") or t["name"], description=t["description"], input_schema=t["inputSchema"],
+                 annotations=TOOL_ANNOTATIONS[t["name"]],
+                 **({"output_schema": OUTPUT_SCHEMAS[t["name"]]} if structured and t["name"] in OUTPUT_SCHEMAS else {}))
+            for t in MCP_TOOLS if self._offers(t) and not t.get("hidden")
+        ]
+
+    async def _handle_list_tools(self, ctx, params) -> ListToolsResult:
+        # The SDK's own handler asks list_tools() without the request: this one passes on the request's MCP revision.
+        return ListToolsResult(tools=await self.list_tools(ctx.protocol_version))
+
+    async def call_tool(self, name: str, arguments: dict, context=None) -> CallToolResult:
+        tool = resolve_tool_name(name)
+        if not self._offers(TOOL_MAP.get(tool)):
+            raise MCPError(INVALID_PARAMS, f"Unknown tool: {name}")
+        args = arguments if isinstance(arguments, dict) else {}
+        try:
+            if tool == "list_devices":
+                # The relay builds this result itself, so a client on a revision that knows structured output gets
+                # the same object as structuredContent too.
+                listed = {"devices": await self._list_devices()}
+                structured = {"structured_content": listed} if _protocol_version(context) in STRUCTURED_OUTPUT_VERSIONS else {}
+                return CallToolResult(content=[_json_text(listed)], **structured)
+            return CallToolResult(content=await self._run(tool, args))
+        except ToolError:
+            raise
+        except (TimeoutError, asyncio.TimeoutError) as e:
+            raise ToolError(_error_text(str(e) or PHONE_TIMEOUT_MSG)) from e
+        except _EXPOSED_ERRORS as e:
+            raise ToolError(_error_text(str(e) or type(e).__name__)) from e
+        except Exception as e:
+            log.exception("Tool %r raised an unexpected exception", tool)
+            raise ToolError("The tool failed. / 工具執行失敗") from e
+
+    async def _run(self, tool: str, args: dict) -> list:
+        if tool == "get_events":
+            since = int(_number(args.get("since_seq")))
+            wait = min(max(0.0, _number(args.get("wait_seconds"))), 30.0)
+            return [_json_text(await self._get_events(since, wait))]
+        device = args.get("device") if isinstance(args.get("device"), str) else None
+        call_args = {k: v for k, v in args.items() if k != "device"}
+        shot = tool in ("screenshot", "virtual_screen_screenshot")
+        # The relay states the default, since the phone folds blank bands only when asked.
+        if shot and call_args.get("compact") is None:
+            call_args["compact"] = True
+        result = await self._call_phone(tool, call_args, device=device, timeout=_CALL_TIMEOUTS.get(tool, 150.0))
+        # Asked for the compact image and the phone sent a plain one: say so, since the tools tell the AI to tap by
+        # image position.
+        if (shot and call_args.get("compact") is True and isinstance(result.get("base64"), str)
+                and not (isinstance(result.get("shot_id"), str) and result["shot_id"])):
+            result["_notice"] = NO_SHOT_ID_NOTICE
+        if is_image_result(tool, result):
+            meta = {k: v for k, v in result.items() if k != "base64"}
+            content: list = [ImageContent(type="image", data=result["base64"], mime_type=result["mime"])]
+            if meta:
+                content.append(_json_text(meta, compact=True))
+            return content
+        return [_json_text(result)]

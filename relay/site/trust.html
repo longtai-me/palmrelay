@@ -28,7 +28,7 @@
   <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
   <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay 信任與隱私資訊","description":"PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。","inLanguage":"zh-Hant","url":"https://palmrelay.org/trust","dateModified":"2026-12-28","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"PalmRelay 信任與隱私資訊","description":"PalmRelay 公開的信任資訊：方案與價格、每個 Android 權限拿來做什麼、資料經過哪裡與保存多久、如何驗證 APK 簽章、更新紀錄與聯絡方式。","inLanguage":"zh-Hant","url":"https://palmrelay.org/trust","dateModified":"2026-12-31","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/","email":"support@palmrelay.org","sameAs":["https://github.com/longtai-me/palmrelay"]}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"信任與隱私","item":"https://palmrelay.org/trust"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
@@ -91,7 +91,7 @@
         <ul>
           <li><strong>誰在做</strong>：PalmRelay 是台灣的獨立開發專案，與 Anthropic、OpenAI、Google 等 AI 服務沒有從屬關係。中繼程式（<code>relay/</code>）以 Apache 2.0 授權開源，<a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">原始碼在 GitHub</a>；Android 應用程式以編譯好的簽章 APK 發行。</li>
           <li><strong>AI 能做什麼由手機決定</strong>：多組細粒度權限群組新安裝時全部是「不允許」，傳簡訊、打電話、回覆訊息在「事先詢問」時要你在手機上按允許（傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問）；shell 指令與安裝 App 則每一筆都必須在手機上確認。</li>
-          <li><strong>中繼不儲存手機內容</strong>：截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位只即時轉給你授權的 AI，官方中繼不留副本。</li>
+          <li><strong>中繼不儲存手機內容</strong>：截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位只即時轉給你授權的 AI，官方中繼不把明文寫入資料庫或磁碟；只有最近的通知事件會短暫暫存（明文只在記憶體，E2EE 密文信封見<a href="#data">資料流向與保存</a>）。</li>
           <li><strong>App 只在 GitHub Releases 發佈</strong>：每個版本都可以用 SHA-256 與簽章憑證指紋自行驗證。</li>
         </ul>
       </section>
@@ -115,15 +115,15 @@
               <tr><th scope="row">位置</th><td>AI 詢問目前位置時回報定位。</td><td>Android 權限視窗</td></tr>
               <tr><th scope="row">日曆、鬧鐘</th><td>查詢與新增行程、設定鬧鐘與計時器。</td><td>Android 權限視窗／系統設定</td></tr>
               <tr><th scope="row">相片、影片、音訊</th><td>AI 要求讀取手機上的媒體檔案時使用。</td><td>Android 權限視窗</td></tr>
-              <tr><th scope="row">使用情形存取、活動辨識</th><td>回報目前與最近使用的 App、步數等感測器資料。</td><td>系統設定／Android 權限視窗</td></tr>
+              <tr><th scope="row">使用情形存取、活動辨識</th><td>回報各 App 的網路流量統計（使用情形存取），以及步數等感測器資料（活動辨識）。</td><td>系統設定／Android 權限視窗</td></tr>
               <tr><th scope="row">修改系統設定</th><td>調整亮度等系統設定。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">螢幕擷取（MediaProjection）</th><td>只用於螢幕錄影，每次錄影都會跳出 Android 的分享畫面視窗由你同意。</td><td>每次都問</td></tr>
               <tr><th scope="row">安裝與更新 App</th><td>AI 安裝 APK（「系統」群組，預設不允許），以及 App 內建檢查更新時安裝新版 APK（含使用者主動啟用自動更新時透過 <code>UPDATE_PACKAGES_WITHOUT_USER_ACTION</code> 減少重複系統確認）。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">寫入安全設定</th><td>內建 Shell 用來開關無線偵錯。只有在你親自完成無線偵錯配對後，才會透過該 Shell 取得。</td><td>你手動配對後自動取得</td></tr>
               <tr><th scope="row">Wi-Fi 狀態與多播（Multicast）</th><td>內建無線偵錯配對與連線時透過本機 mDNS 尋找手機自身的 ADB 連接埠。</td><td>自動</td></tr>
-              <tr><th scope="row">顯示在其他應用程式上層</th><td>選用功能：僅在你開啟「自動彈出確認畫面」時，讓背景中繼服務直接彈出確認視窗（未開啟則改由通知列提示）。</td><td>你在系統設定手動開啟</td></tr>
+              <tr><th scope="row">顯示在其他應用程式上層</th><td>選用功能：僅在你開啟「自動彈出確認視窗」時，讓背景中繼服務直接彈出確認視窗（未開啟則改由通知列提示）。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">內建輸入法（PalmRelay 鍵盤）</th><td>選用功能：在 AI 呼叫文字輸入工具時直接寫入中／日／韓文至聚焦的非密碼欄位；絕不記錄日常鍵盤輸入，並拒絕密碼欄與受保護 App。</td><td>你在系統設定手動開啟</td></tr>
-              <tr><th scope="row">語音輸入（直連 AI 的麥克風按鈕）</th><td>選用功能：點選麥克風按鈕時，開啟手機系統的語音辨識畫面，把你說的話轉成文字填入輸入框。PalmRelay 不要求麥克風權限，不自行錄音，也不保存或傳送你說話的聲音；聲音由手機上的系統語音辨識服務處理（多數裝置為 Google 提供），是否上傳由該服務及其設定決定，並受其隱私權政策規範。辨識出的文字只填入輸入框，由你確認後才會送出。</td><td>不需要權限；每次由你點選按鈕</td></tr>
+              <tr><th scope="row">語音輸入（直連 AI 的麥克風按鈕）</th><td>選用功能，兩種方式擇一。預設：點選麥克風按鈕時，開啟手機系統的語音辨識畫面，把你說的話轉成文字填入輸入框；PalmRelay 不自行錄音，聲音由手機上的系統語音辨識服務處理（多數裝置為 Google 提供），是否上傳由該服務及其設定決定，並受其隱私權政策規範；辨識出的文字由你確認後才會送出。1.2.20 起，若你在直連 AI 設定選擇 Gemini 並勾選「讓 Gemini 直接聽我的語音」：PalmRelay 只在你點選麥克風按鈕後錄音，說完即停止（最長 30 秒）；錄音只放在手機記憶體，以你自備的金鑰直接送到 Gemini 轉成文字，不經中繼，送出或丟棄後即刪除；轉出的文字不經你確認就會送出，以語音下的指令，回覆會唸出來，可能包含手機上的訊息或驗證碼。</td><td>預設不需要權限；Gemini 語音需要麥克風（選用，第一次使用時詢問）；每次由你點選按鈕</td></tr>
               <tr><th scope="row">數位助理捷徑</th><td>選用功能：若你將 PalmRelay 設為預設數位助理，可透過長按電源／手勢開啟「直連 AI」畫面；不進行背景語音監聽。設為預設數位助理期間，Android 會同時授予讀取與傳送簡訊、讀取通話紀錄，以及顯示在其他應用程式上層的權限；改選其他助理時，會收回因此授予的權限，你原本自行開啟的不受影響。AI 能否使用仍由 App 內的權限設定決定。</td><td>你在系統設定手動開啟</td></tr>
               <tr><th scope="row">NFC 與 USB 主機</th><td>選用功能：只在你開啟「用 Passkey 觸碰代替按允許」並綁定硬體金鑰後使用，讓你把 FIDO2 安全金鑰靠上手機（NFC）或插上 USB-C，來核准 AI 要求的敏感動作。NFC 只在有待確認的請求時才接收感應，處理完即停用；這段期間靠上的其他卡片會先由 PalmRelay 接收，不是 FIDO 金鑰就忽略。USB 只尋找具有 FIDO 安全金鑰介面特徵的裝置，而且要你授權後才連線。1.2.15 起可選擇觸碰的批准方式：「嚴格」一律在確認頁上批准；「建議」（預設）只有一般請求可直接觸碰批准；「寬鬆」連傳簡訊、Shell、安裝 App 等高風險請求也可直接觸碰批准。不論哪一種，已經開過確認頁，或（1.2.16 起）曾與其他工具請求同時等待、或提出時已有請求（包含 AI 登入授權）在等的請求，只能在確認頁上批准。金鑰沒有螢幕，觸碰不代表你看過請求內容，請依自己的風險承受度選擇。</td><td>NFC 自動；USB 由你在 App 按授權後，Android 逐一裝置詢問</td></tr>
               <tr><th scope="row">隱藏覆蓋視窗</th><td>確認畫面不讓其他 App 疊在上面，防止誘騙點擊。</td><td>自動</td></tr>
@@ -140,11 +140,12 @@
           <table>
             <thead><tr><th scope="col">資料</th><th scope="col">存在哪裡</th><th scope="col">保存期間</th></tr></thead>
             <tbody>
-              <tr><th scope="row">截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位、剪貼簿</th><td>不儲存明文。標準遠端 MCP 模式下經 TLS 即時轉發給你授權的 AI（中繼僅於記憶體暫存少量事件並過濾驗證碼與控制標記，不寫入資料庫）；啟用本機 E2EE 盲中繼後中繼只看得到無法解密的密文（為支援短暫斷線補收，Durable Object 會暫存最多 60 筆／512 KB 加密事件密文信封，於暫停、停用或刪帳號時清除）。</td><td>明文不保存；E2EE 密文信封僅短暫緩衝</td></tr>
-              <tr><th scope="row">帳號（Email、密碼雜湊、選用的 TOTP 與 Passkey）</th><td>官方中繼資料庫。密碼以 Argon2id（m=19456 KiB、t=2、p=1）加鹽雜湊，自架的開源中繼用 scrypt；權杖只存 SHA-256 雜湊。硬體 Passkey 預設信任精選 FIDO Alliance MDS3 主流硬體金鑰根／中繼憑證（含 YubiKey 5.7+、Google Titan、Feitian、Nitrokey 等；自架中繼亦可自訂清單）。</td><td>直到你刪除帳號（刪除後得保留不可逆之 Email 單向雜湊以防重複領取贈送／濫用）</td></tr>
-              <tr><th scope="row">每日工具呼叫次數、傳輸量與維運遙測</th><td>官方中繼與監控堆疊，用來計算 24 小時滾動額度與容量監測。</td><td>每個 24 小時視窗結束後清除個人用量；不含帳號與個人內容之聚合統計與節點健康指標最長保留 90 天</td></tr>
+              <tr><th scope="row">截圖、畫面文字、通知、簡訊、通話紀錄、通訊錄、定位、剪貼簿</th><td>明文不寫入資料庫或磁碟。標準遠端 MCP 模式下經 TLS 即時轉發給你授權的 AI；只有通知事件例外：「通知讀取與清除」群組設為「一律允許」且未開啟「僅允許端對端加密」時，中繼會在記憶體暫存每個帳號最近最多 60 筆／512 KB 的通知事件（過濾驗證碼與控制標記），供 AI 等候新通知。啟用本機 E2EE 盲中繼後中繼只看得到無法解密的密文（為支援短暫斷線補收，會暫存最多 60 筆／512 KB 加密事件密文信封與裝置 ID、名稱，存於 Durable Object 儲存空間或中繼節點的記憶體）。兩種暫存都在手機暫停、該群組不再設為「一律允許」、帳號已無手機連線，或中繼中斷該帳號全部手機連線（例如變更／重設密碼、方案變更、刪除帳號）時清除；記憶體中的通知事件在開啟「僅允許端對端加密」或中繼程式重新啟動時也會清除。撤銷任一或全部 AI 授權、權杖或 MCP 連結（含換發新連結、為權杖或連結設定到期日）時，兩種暫存都會整個清除，仍獲授權的 AI 只收得到之後的新事件；移除單一手機、將它切換為待機或重新配對時，清除該手機的部分。</td><td>明文只在記憶體，不寫入儲存空間；E2EE 密文信封僅短暫緩衝</td></tr>
+              <tr><th scope="row">帳號（Email、密碼雜湊、選用的 TOTP 與 Passkey）</th><td>官方中繼資料庫。密碼以 Argon2id（m=19456 KiB、t=2、p=1）加鹽雜湊，自架的開源中繼用 scrypt；權杖只存 SHA-256 雜湊。硬體 Passkey 預設信任精選 FIDO Alliance MDS3 主流硬體金鑰根／中繼憑證（含 YubiKey 5.7+、Google Titan、Feitian、Nitrokey 等；自架中繼亦可自訂清單）。</td><td>直到你刪除帳號（刪除後得保留 Email 之單向雜湊（假名化資料）以防重複領取贈送／濫用）</td></tr>
+              <tr><th scope="row">每日工具呼叫次數、傳輸量與維運遙測</th><td>官方中繼與監控堆疊，用來計算 24 小時滾動額度與容量監測。</td><td>個人用量在每個 24 小時視窗結束後不再計入，最長留存至下一次使用覆寫，或使用用量重設券、刪除帳號時清除；不含帳號與個人內容之聚合統計與節點健康指標最長保留 90 天</td></tr>
               <tr><th scope="row">安全稽核紀錄（登入、授權變更）</th><td>官方中繼資料庫。</td><td>最長 180 天，刪除帳號時立即刪除</td></tr>
-              <tr><th scope="row">加密備份與資料庫還原點</th><td>每週一次以僅營運者持有私鑰的 <code>age</code> 公開金鑰加密後，存放於官方主機（Google Cloud）與營運者之 Google 雲端硬碟；資料庫服務商另保留系統還原點。</td><td>加密備份於刪除帳號後最長 60 天；資料庫系統還原點最長 30 天</td></tr>
+              <tr><th scope="row">加密備份與資料庫還原點</th><td>每週一次以僅營運者持有私鑰的 <code>age</code> 公開金鑰加密後，存放於官方主機（Google Cloud）與營運者之 Google 雲端硬碟；資料庫服務商另保留系統還原點。</td><td>加密備份於刪除帳號後最長 60 天（磁碟快照另計，見下一列）；資料庫系統還原點最長 30 天</td></tr>
+              <tr><th scope="row">中繼程式紀錄與伺服器磁碟快照</th><td>中繼程式自行寫出的錯誤診斷與運作紀錄（可能含帳號或訂單識別碼）。在 Cloudflare 上執行時由服務商保存，服務商可能附帶請求詮釋資料；在官方主機（Google Cloud）上執行時存於各主機，設有較小的容量上限並輪替覆寫。官方主機不保存逐筆請求的存取紀錄（基礎設施服務商預設的連線紀錄依其預設期間清除）。各官方主機每週建立一次磁碟快照，存放於 Google Cloud（美國地區），內含當時磁碟上的資料（包括這些紀錄、個人用量、聚合指標與加密備份檔）；快照本身只有 Google Cloud 的預設加密，其中的加密備份檔仍維持 <code>age</code> 加密。</td><td>Cloudflare 上依服務商預設期間；官方主機上依容量輪替；快照每份約兩週後自動刪除，所以官方主機上的資料（本列紀錄，以及上方的個人用量、聚合指標與加密備份檔）在期滿或刪除後，仍可能在快照中多留約兩週；主機磁碟本身被刪除時，既有快照保留至營運者手動刪除</td></tr>
               <tr><th scope="row">本機憑證、偏好設定、白名單、工具呼叫日誌與通知紀錄</th><td>只在你的手機上（排除於系統雲端備份之外）；配對權杖、E2EE 主金鑰、MCP 網址、內建 ADB 私鑰、選用「直連 AI（BYOK）」API 金鑰與本機通知紀錄皆以 Android Keystore 加密保護，其餘偏好設定、白名單與日誌存於 App 私有儲存區。</td><td>由你決定</td></tr>
               <tr><th scope="row">直連 AI（BYOK）對話內容</th><td>選用功能：由手機直接傳送至你指定的第三方 LLM API 端點，不經過 PalmRelay 官方中繼。</td><td>依你所選第三方 LLM 服務之隱私政策</td></tr>
               <tr><th scope="row">官網瀏覽統計</th><td>官網公開頁面載入 Cloudflare Web Analytics，統計各頁瀏覽量、來源網址與載入速度；不使用 Cookie 或 <code>localStorage</code>，不辨識個人，也不用於廣告。控制台、授權頁、API 與手機 App 都不載入。</td><td>由 Cloudflare 保存：原始資料 7 天，之後為抽樣彙總資料，可查最近 6 個月</td></tr>
@@ -188,6 +189,7 @@
       <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與本站提及的 AI 服務及其公司無隸屬、合作或背書關係</p>
       <ul class="footer-links">
         <li><a href="/">首頁</a></li>
+        <li><a href="/docs">文件</a></li>
         <li><a href="/tools">工具清單</a></li>
         <li><a href="/console">控制台</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>

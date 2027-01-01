@@ -1,4 +1,6 @@
-// Private transactional email bridge for PalmRelay (GCP relay -> Cloudflare Email Service binding).
+// Transactional email bridge for a PalmRelay relay: a small Cloudflare Worker that takes a message over HTTPS
+// (POST /send) and sends it through the Cloudflare Email Service binding.
+// Optional: POST /grafana turns a Grafana alerting webhook into an email to ALERT_TO.
 // Security: constant-time Bearer token check (SHA-256 + timingSafeEqual), fixed ALLOWED_FROM,
 // strict Content-Type & body size cap, security headers, no public health endpoint, converged errors.
 
@@ -109,7 +111,8 @@ export default {
     }
     const fromName = cleanHeader(env.FROM_NAME || "PalmRelay", 80);
 
-    // Grafana Unified Alerting webhook -> formatted email to configured ALERT_TO (fail-closed if unset)
+    // Optional alert forwarding: a Grafana alerting webhook becomes a plain-text email to ALERT_TO.
+    // While ALERT_TO is unset or not an address, this answers 500 `misconfigured` and sends nothing.
     if (url.pathname === "/grafana") {
       const to = cleanHeader(env.ALERT_TO || "", 254).toLowerCase();
       if (!to || !EMAIL_RE.test(to)) {
@@ -128,9 +131,10 @@ export default {
         const labels = a.labels && typeof a.labels === "object" ? a.labels : {};
         const ann = a.annotations && typeof a.annotations === "object" ? a.annotations : {};
         const name = cleanHeader(labels.alertname || "Alert", 100);
-        const shard = labels.shard ? ` [${cleanHeader(labels.shard, 40)}]` : "";
+        // An alert's `shard` label, when it has one, is shown after its name.
+        const tag = labels.shard ? ` [${cleanHeader(labels.shard, 40)}]` : "";
         const summary = cleanHeader(ann.summary || ann.description || "", 300);
-        lines.push(`• ${name}${shard} (${cleanHeader(a.status || status, 20)})${summary ? `: ${summary}` : ""}`);
+        lines.push(`• ${name}${tag} (${cleanHeader(a.status || status, 20)})${summary ? `: ${summary}` : ""}`);
       }
       if (!alerts.length && typeof payload.message === "string" && payload.message.trim()) {
         lines.push(payload.message.trim().slice(0, 4000));

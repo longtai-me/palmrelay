@@ -28,13 +28,13 @@
   <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
   <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"MCP 工具清單 | PalmRelay","description":"PalmRelay 提供給 AI 的 78 項 MCP 工具完整清單，依手機上的 12 個權限群組分類，並標示唯讀、需手機確認、方案限制與僅個人網址提供的工具。","inLanguage":"zh-Hant","url":"https://palmrelay.org/tools","dateModified":"2026-12-27","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"MCP 工具清單 | PalmRelay","description":"PalmRelay 提供給 AI 的 78 項 MCP 工具完整清單，依手機上的 12 個權限群組分類，並標示唯讀、需手機確認、方案限制與僅個人網址提供的工具。","inLanguage":"zh-Hant","url":"https://palmrelay.org/tools","dateModified":"2026-12-31","publisher":{"@type":"Organization","@id":"https://palmrelay.org/#org","name":"PalmRelay","url":"https://palmrelay.org/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"MCP 工具清單","item":"https://palmrelay.org/tools"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
 </head>
 <body>
-  <a href="#main-content" class="skip-link visually-hidden">跳至說明文件內容</a>
+  <a href="#main-content" class="skip-link visually-hidden">跳至主要內容</a>
 
   <header class="site-header">
     <div class="header-inner">
@@ -99,7 +99,7 @@
           <li><strong>權限由手機決定</strong>：下列 12 個群組各自可設為「不允許」、「事先詢問」或「一律允許」，新安裝時全部是「不允許」。群組設為「事先詢問」時，多數工具呼叫會在手機上跳出確認；只查詢狀態的 <code>get_phone_status</code>、<code>virtual_screen_status</code> 與 <code>shell_status</code> 不詢問，<code>list_devices</code> 由中繼直接回答；傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問。</li>
           <li><strong>永遠需要確認</strong>：<code>shell</code> 與 <code>install_apk</code> 不論群組怎麼設定，每次都必須在手機上按確認。</li>
           <li><strong>兩種連線網址</strong>：共用網址 <code>https://palmrelay.org/mcp</code> 提供 63 項工具；個人專屬網址 <code>https://palmrelay.org/u/&lt;slug&gt;/mcp</code> 提供全部 78 項。只在個人網址提供的 15 項在備註欄標為「僅個人網址」。</li>
-          <li><strong>名稱與舊版相容</strong>：有 15 項工具改用動詞開頭的名稱（例如 <code>screenshot</code> 改為 <code>take_screenshot</code>），舊名稱仍可呼叫。另有 3 項不再列在清單中但仍可呼叫：<code>click_text</code> 與 <code>click_node</code>（已由 <code>click</code> 涵蓋），以及 <code>open_and_wait</code>（改用 <code>open_url</code> 加 <code>wait_for</code>）。自架中繼的個人網址列出 79 項工具，共用網址列出 64 項（不含 shell、安裝 App、腳本等 15 項），只用也只接受原本的名稱（例如 <code>screenshot</code>）；<code>click_text</code>、<code>click_node</code> 與 <code>open_and_wait</code> 仍在它的清單中。它沒有 <code>open_with_content</code> 與 <code>close_app</code>；10 項 <code>virtual_screen_*</code>、<code>batch_actions</code> 與 <code>run_script</code> 需要 1.2.19 以上的 App；<code>click</code> 只接受元素編號，要依文字或 ID 點擊請用 <code>click_text</code>、<code>click_node</code>。</li>
+          <li><strong>名稱與舊版相容</strong>：有 15 項工具改用動詞開頭的名稱（例如 <code>screenshot</code> 改為 <code>take_screenshot</code>），舊名稱仍可呼叫。另有 3 項不再列在清單中但仍可呼叫：<code>click_text</code> 與 <code>click_node</code>（已由 <code>click</code> 涵蓋），以及 <code>open_and_wait</code>（改用 <code>open_url</code> 加 <code>wait_for</code>）。自架中繼在兩種網址列出的工具、名稱與參數都和官方中繼相同，舊名稱同樣可呼叫；較舊的自架中繼只列出原本的名稱（例如 <code>screenshot</code>），更新中繼程式後就會相同。連自架中繼時，背景虛擬螢幕（<code>virtual_screen_*</code>）、<code>batch_actions</code>、<code>run_script</code> 與 <code>sequence</code>、<code>points</code>、<code>shot_id</code>、<code>submit_text</code> 參數需要 1.2.19 以上的 App。</li>
           <li><strong>方案只差額度</strong>：每個方案都能使用全部工具，差別只在額度：可連接的手機與 AI 數量、每日呼叫次數與傳輸量、圖片寬度與單檔大小。自架中繼的額度由架設者自行設定。</li>
           <li><strong>驗證碼遮蔽</strong>：讀取通知、簡訊、畫面與剪貼簿的結果預設會遮蔽一次性驗證碼，你可以在 App 裡關閉。</li>
           <li><strong>受保護的畫面</strong>：受保護 App（銀行、錢包、驗證器等）在前景或手機鎖定時，讀取與操作畫面的工具會被拒絕。以遮蔽方式顯示的密碼欄，內容不會回傳給 AI，AI 也不能對它輸入。</li>
@@ -162,7 +162,7 @@
             <tbody>
               <tr><th scope="row"><code>read_sms</code></th><td>讀取最近的簡訊，可指定寄件者；驗證碼會被遮蔽。</td><td>唯讀</td></tr>
               <tr><th scope="row"><code>list_calls</code></th><td>讀取最近的通話紀錄（號碼、聯絡人、時間、來電／去電／未接）。</td><td>唯讀</td></tr>
-              <tr><th scope="row"><code>search_contacts</code></th><td>用姓名或部分姓名找聯絡人的電話號碼。</td><td>唯讀</td></tr>
+              <tr><th scope="row"><code>search_contacts</code></th><td>用姓名或部分姓名找聯絡人的電話號碼，也可用電話號碼查是哪位聯絡人。</td><td>唯讀</td></tr>
             </tbody>
           </table>
         </div>
@@ -336,6 +336,7 @@
       <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與本站提及的 AI 服務及其公司無隸屬、合作或背書關係</p>
       <ul class="footer-links">
         <li><a href="/">首頁</a></li>
+        <li><a href="/docs">文件</a></li>
         <li><a href="/tools">工具清單</a></li>
         <li><a href="/console">控制台</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>

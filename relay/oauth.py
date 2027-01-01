@@ -1,7 +1,8 @@
 """What the relay's OAuth login needs to judge a redirect URI and to answer a browser safely.
 
 `redirect_ok` is the allowlist a client's redirect URI must pass, `redirect_label` is what the owner is shown
-for it, and the rest are the request helpers and response headers the OAuth endpoints in multi_relay.py share.
+for it, `resource_audience` / `audience_allows` read and enforce an RFC 8707 resource, and the rest are the request
+helpers and response headers the OAuth endpoints in multi_relay.py share.
 
 Only the Python standard library is used here.
 """
@@ -9,9 +10,10 @@ import os, re
 from urllib.parse import parse_qs, urlsplit
 
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
-# Where an authorization code may be sent (BE-06): a strict allowlist, the same one the hosted PalmRelay service
-# uses, instead of "any https site or any custom scheme". A code only ever goes to a known AI client, to a program on
-# this computer, or to a host the operator added on purpose in OAUTH_EXTRA_REDIRECT_HOSTS.
+# Where an authorization code may be sent: a strict allowlist, like the one the hosted PalmRelay service uses,
+# instead of "any https site or any custom scheme". A code only ever goes to a known AI client, to a program on
+# this computer, or to a host or native callback the operator added on purpose (OAUTH_EXTRA_REDIRECT_HOSTS,
+# OAUTH_EXTRA_NATIVE_REDIRECTS).
 ALLOWED_REDIRECT_HOSTS = frozenset({
     "claude.ai", "claude.com", "chatgpt.com", "chat.openai.com", "gemini.google.com", "grok.com",
     "cursor.sh", "vscode.dev", "insiders.vscode.dev", "glama.ai", "vertexaisearch.cloud.google.com",
@@ -113,6 +115,55 @@ def _same_redirect(registered: str, given: str) -> bool:
     # RFC 8252: a client on this computer may use any port.
     return (a.scheme == b.scheme == "http" and a.hostname in LOOPBACK and a.hostname == b.hostname
             and a.path == b.path and a.query == b.query)
+
+
+# RFC 8707 resource indicators. The value is read with this one pattern rather than a URL parser (the official relay
+# uses the same one), so no two parsers can disagree on its host: scheme, host name or [IPv6], port, path, query.
+_RESOURCE_URI_RE = re.compile(r"(https?)://([a-z0-9.\-]+|\[[0-9a-f:.]+\])(?::(\d{1,5}))?(/[^?]*)?(\?.*)?", re.IGNORECASE)
+_PERSONAL_MCP_PATH_RE = re.compile(r"/u/([0-9a-f]{16,64})/mcp(?:/.*)?")
+_PRINTABLE_ASCII_RE = re.compile(r"[\x21-\x7e]+")
+
+
+def _uri_parts(uri: str) -> tuple[str, str, int, str] | None:
+    m = _RESOURCE_URI_RE.fullmatch(uri)
+    if m is None:
+        return None
+    scheme = m.group(1).lower()
+    port = int(m.group(3)) if m.group(3) is not None else (443 if scheme == "https" else 80)
+    if not 1 <= port <= 65535:
+        return None
+    return scheme, m.group(2).lower(), port, m.group(4) or "/"
+
+
+def resource_audience(base_url: str, raw: str | None) -> tuple[bool, str | None]:
+    """RFC 8707 `resource`, with which an MCP client names the server a token is for: (accepted, aud).
+
+    Exactly one of this relay's /u/<slug>/mcp addresses binds the token to that link (aud). Any other address on
+    this host (/mcp, the origin, another scheme or port) is accepted and binds nothing, as before. A value naming
+    another host, or not a plain http(s) URI, is refused: a server that names this relay as its authorization
+    server gets no token for it. A grant that is bound is refreshed for its own link only (rotate_mcp_refresh_token)."""
+    if not raw:
+        return True, None
+    if (len(raw) > 2048 or not _PRINTABLE_ASCII_RE.fullmatch(raw) or "\\" in raw or "#" in raw
+            or "%00" in raw.lower()):
+        return False, None
+    target = _uri_parts(raw)
+    if target is None:
+        return False, None
+    own = _uri_parts(base_url)
+    if own is None:  # a host name the pattern cannot read leaves things as they were: accepted, nothing bound
+        return True, None
+    if target[1] != own[1]:
+        return False, None
+    if target[0] != own[0] or target[2] != own[2]:
+        return True, None
+    link = _PERSONAL_MCP_PATH_RE.fullmatch(target[3])
+    return True, (f"{base_url}/u/{link.group(1)}/mcp" if link else None)
+
+
+def audience_allows(aud: str | None, base_url: str, slug: str | None) -> bool:
+    """Whether a token bound to `aud` (None: bound to nothing) may be used on the personal link `slug` (None: /mcp, /e2ee)."""
+    return not aud or (slug is not None and aud == f"{base_url}/u/{slug}/mcp")
 
 
 def redirect_label(uri: str) -> str:

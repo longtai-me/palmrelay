@@ -16,10 +16,15 @@
       "invocation_logs": false
     }
   },
+  // Every request must carry the secret as `Authorization: Bearer …`; until it is set, /send and /grafana answer 401:
+  //   wrangler secret put EMAIL_BRIDGE_SECRET
+  // The relay sends the same value as CF_EMAIL_BRIDGE_TOKEN, to this Worker's URL in CF_EMAIL_BRIDGE_URL.
   "vars": {
     "ALLOWED_FROM": "noreply@example.com",
     "FROM_NAME": "PalmRelay",
-    "ALERT_TO": "alerts@example.com"
+    // Optional: where POST /grafana sends alert emails. While empty, /grafana refuses every request.
+    "ALERT_TO": ""
+    // Optional: "ALLOWED_IPS": "203.0.113.5,2001:db8::5" lets only these client addresses call the bridge.
   },
   "ratelimits": [
     {

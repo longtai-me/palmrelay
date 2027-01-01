@@ -15,7 +15,7 @@ import hashlib
 import json
 import os
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
@@ -88,10 +88,11 @@ def aad_evt(evt_id: str) -> str:
 class E2eeCipher:
     """Holds derived direction-specific AES-256-GCM subkeys for a single master key."""
 
-    master_key: bytes
-    k_req: bytes
-    k_res: bytes
-    k_evt: bytes
+    # Not shown by repr(): a logged or printed cipher must not carry its keys.
+    master_key: bytes = field(repr=False)
+    k_req: bytes = field(repr=False)
+    k_res: bytes = field(repr=False)
+    k_evt: bytes = field(repr=False)
     fingerprint: str
 
     @classmethod

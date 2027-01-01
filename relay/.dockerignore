@@ -13,3 +13,4 @@ __pycache__/
 cf-email-bridge/
 test_*.py
 .DS_Store
+site/assets/readme/

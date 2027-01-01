@@ -1,9 +1,8 @@
-"""Local isolated Red/Green security regression tests for Security Audit Run 2 (Task 1).
+"""Offline security regression checks for the self-hosted relay's OAuth and MCP endpoints.
 
-Follows Appendix 6 Section 7 of 通用安全開發指令.md:
 - Pure in-memory / synthetic test fixtures (no external network, no real secrets, no exploit payloads).
 - All tunable inputs centralized in TEST_CONFIG with environment variable overrides (TEST_*).
-- Fails (RED) on unpatched baseline v0.13.1 (beed554) and passes (GREEN) after fixes.
+- Every check that fails is collected and listed; the exit status is 1 when any failed.
 
 Run:
   python relay/test_security_run2.py
@@ -84,24 +83,25 @@ def _pkce():
     return v, c
 
 
-async def check_f01_redirect_spoofing_and_schemes(failures: list[str]):
+async def check_redirect_spoofing_and_schemes(failures: list[str]):
     import oauth
     for bad in TEST_CONFIG["SPOOFED_REDIRECTS"]:
         if oauth.redirect_ok(bad):
-            failures.append(f"F-01: redirect_ok erroneously allowed dangerous/spoofed URI: {bad!r} (label={oauth.redirect_label(bad)!r})")
+            failures.append(f"redirect: redirect_ok erroneously allowed dangerous/spoofed URI: {bad!r} (label={oauth.redirect_label(bad)!r})")
     for good in TEST_CONFIG["SAFE_REDIRECTS"]:
         if not oauth.redirect_ok(good):
-            failures.append(f"F-01: redirect_ok rejected valid URI: {good!r}")
+            failures.append(f"redirect: redirect_ok rejected valid URI: {good!r}")
 
 
-async def check_f06_f08_on_the_relay(failures: list[str]):
-    """F-06a/b and F-08a/b/c against the relay's own OAuth endpoints (the ones a deployment serves)."""
+async def check_oauth_endpoints_on_the_relay(failures: list[str]):
+    """Parameter pollution, malformed client authentication, CORS, methods and security headers on the relay's own
+    OAuth endpoints (the ones a deployment serves)."""
     import tempfile
     from multi_auth import MultiUserAuth
     from multi_relay import MultiRelayServer
 
     with tempfile.TemporaryDirectory() as tmp:
-        auth = MultiUserAuth(db_path=os.path.join(tmp, "f06.sqlite3"), relay_secret=TEST_CONFIG["RELAY_SECRET"],
+        auth = MultiUserAuth(db_path=os.path.join(tmp, "oauth.sqlite3"), relay_secret=TEST_CONFIG["RELAY_SECRET"],
                              public_host=TEST_CONFIG["PUBLIC_HOST"])
         srv = MultiRelayServer(auth=auth, public_host=TEST_CONFIG["PUBLIC_HOST"])
         try:
@@ -111,7 +111,7 @@ async def check_f06_f08_on_the_relay(failures: list[str]):
                 "token_endpoint_auth_method": "none",
             }).encode(), headers=[("content-type", "application/json")], client_ip="198.51.100.40")
             if st != 201:
-                failures.append(f"F-06: /register on the relay returned {st}")
+                failures.append(f"register: /register on the relay returned {st}")
                 return
             cid = json.loads(b)["client_id"]
             _, ch = _pkce()
@@ -122,7 +122,7 @@ async def check_f06_f08_on_the_relay(failures: list[str]):
                      f"&code_challenge={ch}&code_challenge_method=S256")
             st_hpp, _, _ = await _asgi_call(srv, "GET", "/authorize", query=dup_q, client_ip="198.51.100.41")
             if st_hpp != 400:
-                failures.append(f"F-06a: /authorize with a duplicate client_id returned {st_hpp} instead of 400")
+                failures.append(f"authorize: /authorize with a duplicate client_id returned {st_hpp} instead of 400")
 
             # 2. Malformed Basic Authorization header must fail closed (401), not fall back to form client_id
             st_basic, _, _ = await _asgi_call(
@@ -133,7 +133,7 @@ async def check_f06_f08_on_the_relay(failures: list[str]):
                 client_ip="198.51.100.42",
             )
             if st_basic != 401:
-                failures.append(f"F-06b: /token with malformed Basic auth header returned {st_basic} instead of 401")
+                failures.append(f"token: /token with malformed Basic auth header returned {st_basic} instead of 401")
 
             # 3. Untrusted Origin or Origin: null must not be allowed on /token
             for bad_origin in (TEST_CONFIG["UNTRUSTED_ORIGIN"], "null"):
@@ -144,28 +144,28 @@ async def check_f06_f08_on_the_relay(failures: list[str]):
                 )
                 acao = hdrs.get("access-control-allow-origin", "")
                 if acao == "*" or acao == bad_origin:
-                    failures.append(f"F-08a: /token CORS allowed untrusted origin {bad_origin!r} -> ACAO={acao!r}")
+                    failures.append(f"cors: /token CORS allowed untrusted origin {bad_origin!r} -> ACAO={acao!r}")
 
             # 4. Disallowed HTTP method on the metadata document must return 405
             st_m, _, _ = await _asgi_call(srv, "DELETE", "/.well-known/oauth-authorization-server",
                                           client_ip="198.51.100.44")
             if st_m != 405:
-                failures.append(f"F-08b: DELETE /.well-known/oauth-authorization-server returned {st_m} instead of 405")
+                failures.append(f"metadata: DELETE /.well-known/oauth-authorization-server returned {st_m} instead of 405")
 
             # 5. Security headers on OAuth responses
             st_meta, hdrs_meta, _ = await _asgi_call(srv, "GET", "/.well-known/oauth-authorization-server",
                                                      client_ip="198.51.100.45")
             if st_meta != 200:
-                failures.append(f"F-08c: metadata document returned {st_meta}")
+                failures.append(f"metadata: metadata document returned {st_meta}")
             for required in ("x-content-type-options", "x-frame-options", "strict-transport-security",
                              "cross-origin-resource-policy"):
                 if required not in hdrs_meta:
-                    failures.append(f"F-08c: missing security header {required!r} on OAuth response")
+                    failures.append(f"headers: missing security header {required!r} on OAuth response")
         finally:
             auth.close()
 
 
-async def check_f07_and_f13_relay_hardening(failures: list[str]):
+async def check_mcp_endpoint_hardening(failures: list[str]):
     import tempfile
     from multi_auth import MultiUserAuth
     from multi_relay import MultiRelayServer
@@ -188,7 +188,7 @@ async def check_f07_and_f13_relay_hardening(failures: list[str]):
                 client_ip="198.51.100.20",
             )
             if st_dup not in (400, 401):
-                failures.append(f"F-07a: /mcp accepted request with duplicate Authorization headers (status={st_dup})")
+                failures.append(f"mcp: /mcp accepted request with duplicate Authorization headers (status={st_dup})")
 
             # 2. /mcp 401 response must include security headers (nosniff, no-store, DENY)
             st_401, hdrs_401, _ = await _asgi_call(
@@ -196,10 +196,11 @@ async def check_f07_and_f13_relay_hardening(failures: list[str]):
                 headers=[("authorization", "Bearer wrong_token_once")],
                 client_ip="198.51.100.21",
             )
-            assert st_401 == 401
+            if st_401 != 401:
+                failures.append(f"mcp: /mcp with a wrong bearer token returned {st_401} instead of 401")
             for required in ("x-content-type-options", "cache-control", "x-frame-options"):
                 if required not in hdrs_401:
-                    failures.append(f"F-08d: /mcp 401 response missing header {required!r}")
+                    failures.append(f"headers: /mcp 401 response missing header {required!r}")
 
             # 3. Repeated 401 brute-force from same IP must eventually be rate-limited (429)
             got_429 = False
@@ -213,49 +214,41 @@ async def check_f07_and_f13_relay_hardening(failures: list[str]):
                     got_429 = True
                     break
             if not got_429:
-                failures.append(f"F-07b: /mcp allowed {TEST_CONFIG['RATE_LIMIT_TRIES']} consecutive 401 auth failures with no 429 rate limit")
+                failures.append(f"mcp: /mcp allowed {TEST_CONFIG['RATE_LIMIT_TRIES']} consecutive 401 auth failures with no 429 rate limit")
 
-            # 3b. The old shard interface is gone: /internal/* is not found, and proxy headers grant nothing
-            # With the secret set the old interface would have answered 403 here, not 404.
-            old_secret = os.environ.get("INTERNAL_PROXY_SECRET")
-            os.environ["INTERNAL_PROXY_SECRET"] = "S" * 40
-            try:
-                st_int, _, _ = await _asgi_call(srv, "POST", "/internal/kick", body=b"{}", client_ip="198.51.100.31")
-            finally:
-                if old_secret is None:
-                    os.environ.pop("INTERNAL_PROXY_SECRET", None)
-                else:
-                    os.environ["INTERNAL_PROXY_SECRET"] = old_secret
+            # 3b. The relay has no path under /internal/, and headers claiming that something in front of it
+            #     already authenticated the caller grant nothing.
+            st_int, _, _ = await _asgi_call(srv, "POST", "/internal/anything", body=b"{}", client_ip="198.51.100.31")
             if st_int != 404:
-                failures.append(f"internal: POST /internal/kick returned {st_int} instead of 404")
+                failures.append(f"internal: POST /internal/anything returned {st_int} instead of 404")
             st_px, _, _ = await _asgi_call(
                 srv, "POST", "/mcp", body=b"{}",
-                headers=[("x-pr-proxy-ts", "1"), ("x-pr-proxy-payload", "e30"), ("x-pr-proxy-sig", "0" * 64)],
+                headers=[("x-forwarded-user", "admin"), ("x-authenticated-user", "admin"), ("x-forwarded-for", "127.0.0.1")],
                 client_ip="198.51.100.32",
             )
             if st_px != 401:
-                failures.append(f"internal: /mcp with forged proxy headers returned {st_px} instead of 401")
+                failures.append(f"internal: /mcp with forged upstream headers returned {st_px} instead of 401")
 
             # 4. Web portal GET / must enforce strict nonce-only CSP without unsafe-inline
             st_web, hdrs_web, _ = await _asgi_call(srv, "GET", "/", client_ip="198.51.100.30")
             csp = hdrs_web.get("content-security-policy", "")
             if st_web != 200 or "default-src 'none'" not in csp or "unsafe-inline" in csp:
-                failures.append(f"F-08e: GET / web portal missing strict CSP (status={st_web}, csp={csp!r})")
+                failures.append(f"portal: GET / web portal missing strict CSP (status={st_web}, csp={csp!r})")
         finally:
             auth.close()
 
 
 async def main():
     failures: list[str] = []
-    await check_f01_redirect_spoofing_and_schemes(failures)
-    await check_f06_f08_on_the_relay(failures)
-    await check_f07_and_f13_relay_hardening(failures)
+    await check_redirect_spoofing_and_schemes(failures)
+    await check_oauth_endpoints_on_the_relay(failures)
+    await check_mcp_endpoint_hardening(failures)
     if failures:
-        print(f"RED ({len(failures)} security assertion(s) failed):")
+        print(f"FAILED ({len(failures)} security check(s)):")
         for f in failures:
             print("  FAIL:", f)
         raise SystemExit(1)
-    print("GREEN: all security run2 checks passed")
+    print("OK: all security checks passed")
 
 
 if __name__ == "__main__":

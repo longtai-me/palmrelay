@@ -1,6 +1,6 @@
 """Transactional email service for multi-user PalmRelay (registration verification & login alerts).
 
-Security controls (通用安全開發指令 E5, B7, H3, I4, J3):
+Security controls:
 - Strips CR/LF/NUL from every header field before constructing EmailMessage (anti-CRLF injection).
 - Builds all links exclusively from the server's configured canonical PUBLIC_HOST (never Host headers).
 - Executes SMTP I/O in a worker thread with a hard wall-clock timeout so slow mail servers cannot block ASGI.
@@ -217,8 +217,11 @@ class Mailer:
                 if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
                     await asyncio.sleep(0.5 * (2 ** attempt))
                     continue
-                data = resp.json() if resp.content else {}
-                if resp.status_code != 200 or not data.get("success"):
+                try:
+                    data = resp.json() if resp.content else {}
+                except ValueError:      # an error page, not the service's JSON
+                    data = None
+                if resp.status_code != 200 or not isinstance(data, dict) or not data.get("success"):
                     raise RuntimeError(f"{what} error HTTP {resp.status_code}")
                 return data.get("result") or {}
 

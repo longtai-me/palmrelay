@@ -16,7 +16,14 @@
       }
       lastHeaderWidth = currentWidth;
 
-      const wasOpen = menu.hasAttribute("popover") && menu.matches(":popover-open");
+      let wasOpen = false;
+      if (menu.hasAttribute("popover")) {
+        try {
+          wasOpen = menu.matches(":popover-open");
+        } catch {
+          // No Popover API: the selector is unknown there and matches() throws
+        }
+      }
       header.classList.add("is-measuring", "is-wide");
       menu.removeAttribute("popover");
 

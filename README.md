@@ -5,16 +5,20 @@
 <h1 align="center">PalmRelay</h1>
 
 <p align="center">
-  <b>Let Claude, ChatGPT and other AI assistants use your own Android phone, safely.</b><br>
-  A remote MCP server for people who want cloud AI to read notifications, reply to messages, see the screen and operate apps on their everyday Android 12+ phone — with no computer, no USB cable, no debugging mode, and with the phone always deciding what the AI may do.<br>
-  <sub>讓你的 AI 安全地使用你的 Android 手機：Claude、ChatGPT、Gemini、Cursor⋯⋯ 透過 MCP 讀通知、看畫面、點擊打字、開 App、回訊息，權限由手機決定。</sub>
+  <b>PalmRelay is a safe way to let Claude, ChatGPT, Gemini, Cursor and other AI assistants use the Android phone you own.</b><br>
+  It is a remote MCP server, made for anyone who wants a cloud AI to work on the Android 12+ phone they use every day: reading notifications, replying to messages, seeing the screen and operating apps. It needs no computer, no USB cable and no debugging mode, and the phone always decides what the AI may do.
 </p>
 
 <p align="center">
-  <a href="https://github.com/longtai-me/palmrelay/releases/latest"><img src="https://img.shields.io/github/v/release/longtai-me/palmrelay?label=App&color=0f766e" alt="最新版本"></a>
+  <b>PalmRelay 讓 Claude、ChatGPT、Gemini、Cursor 等 AI 安全地使用你自己的 Android 手機。</b><br>
+  它是遠端 MCP 伺服器，讓 AI 在你平常用的 Android 手機上（需 Android 12 以上）讀通知、回訊息、看畫面、點擊打字、開 App；不需要電腦、USB 線或偵錯模式，AI 能做什麼一律由手機決定。
+</p>
+
+<p align="center">
+  <a href="https://github.com/longtai-me/palmrelay/releases/latest"><img src="https://img.shields.io/github/v/release/longtai-me/palmrelay?label=App&color=0f766e" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Android-12%2B-3ddc84?logo=android&logoColor=white" alt="Android 12+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/relay-Apache%202.0-blue" alt="Apache 2.0"></a>
-  <a href="https://palmrelay.org"><img src="https://img.shields.io/badge/web-palmrelay.org-0f766e" alt="官網"></a>
+  <a href="https://palmrelay.org"><img src="https://img.shields.io/badge/web-palmrelay.org-0f766e" alt="Website"></a>
   <a href="https://mcpservers.org/servers/longtai-me/palmrelay"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org"></a>
 </p>
 
@@ -24,73 +28,207 @@
   <a href="#self-host">自己架中繼</a> ·
   <a href="SECURITY.md">安全說明</a> ·
   <a href="https://palmrelay.org/trust">信任與隱私</a> ·
-  <a href="#in-english">English</a>
+  <a href="#in-english">English</a> ·
+  <a href="#zh">中文</a>
 </p>
+
+<p align="center">
+  <img src="relay/site/assets/readme/demo.gif" width="300" alt="Demo: an MCP client sends PalmRelay a request to open the Clock app and set an alarm; a confirmation notification pops up on the phone, and the owner taps Allow">
+</p>
+
+<p align="center">
+  <sub>This was recorded on an Android emulator. In the recording, an MCP client uses the PalmRelay tools <code>open_app</code>, <code>set_alarm</code> and <code>read_screen</code>. The phone asks its owner to confirm, and the owner taps Allow. The pause before the confirmation appears has been sped up; everything else plays at normal speed.</sub>
+</p>
+
+<p align="center">
+  <img src="relay/site/assets/readme/shot-home.png" width="240" alt="The PalmRelay home screen, showing the phone as connected">
+  <img src="relay/site/assets/readme/shot-permissions.png" width="240" alt="The “What AI can do” screen, listing the permission groups">
+  <img src="relay/site/assets/readme/shot-confirm.png" width="240" alt="A confirmation notification that appears on the phone before an action runs, with Allow and Deny buttons">
+</p>
+
+> **What is open source:** The relay in [`relay/`](relay/), which you can host yourself, is open source under [Apache-2.0](LICENSE). The Android app is proprietary. It comes as a compiled APK on [Releases](https://github.com/longtai-me/palmrelay/releases/latest) and is not on Google Play.
+>
+> **開源的範圍**：開源的部分是可以自己架設的中繼 [`relay/`](relay/)，授權條款是 [Apache-2.0](LICENSE)。Android App 則是專有軟體，提供的是編譯好的 APK，放在 [Releases](https://github.com/longtai-me/palmrelay/releases/latest)，沒有在 Google Play 上架。
 
 ---
 
 <a id="in-english"></a>
 ## In English
 
-**What it is** — an Android app plus a remote MCP relay. Your phone connects *out* to the relay over `wss://`, and any MCP client (Claude.ai, Claude Desktop, ChatGPT, Cursor, VS Code…) connects to your own personal URL with OAuth.
+PalmRelay is an Android app together with a remote MCP relay. The phone itself opens an outbound `wss://` connection to the relay. Any remote MCP client, such as Claude.ai, Claude Desktop, ChatGPT, Cursor or VS Code, connects to your personal MCP URL and signs in with OAuth.
 
-**Who it is for** — people who want an AI to work on the phone they actually carry: triage notifications, reply to messages, look at the screen, tap and type in apps, find a file and send it to a computer.
+- **No extra hardware or network setup.** You don’t need a computer, a USB cable, Tailscale or another VPN, or any port forwarding. Because the connection starts from the phone, it also works over mobile data and from behind NAT.
+- **Off by default.** Each permission group starts on “Don’t allow”. You change it on the phone; the AI cannot.
+- **Verification codes are masked.** By default, one-time codes that appear in notifications, SMS, the clipboard, screen text or screenshots are kept hidden from the AI. The masking is best effort.
 
-**What it solves** — ADB-based phone-control MCP servers need a computer, a USB cable and debugging mode, and cloud AI cannot reach them at all. PalmRelay needs none of that. Every permission group starts at **“Don’t allow”** and is controlled on the phone, not by the AI.
+### What it can do
+
+You can ask an AI to do things on the phone you carry every day, for example:
+
+- 📬 **Triage notifications:** “What important notifications did I get today?”
+- 💬 **Reply to messages:** “Reply to Mom that I’ll be late.”
+- 📱 **Operate apps:** “Open Maps and find the nearest gas station.”
+- 📁 **Files and photos:** “Show me the photos I took yesterday.”
+- ⏰ **Alarms and calendar:** “Wake me up at 7 tomorrow.”
+
+PalmRelay works both with an AI that runs in the cloud (Claude.ai, ChatGPT) and with one that runs on your computer (Claude Desktop, Cursor, Claude Code). The [tools reference](https://palmrelay.org/en/tools) lists every tool.
 
 ### Get started in three steps
 
-1. Download the APK from [Releases](https://github.com/longtai-me/palmrelay/releases/latest) (Android 12+). On Android 13+, first allow **“restricted settings”** for PalmRelay in **Settings → Apps → PalmRelay → ⋮ menu**, so you can turn on the accessibility and notification access it uses.
-2. Open the app, sign up with your email, and the phone pairs itself.
-3. Copy the app’s **personal MCP URL** into your AI’s connector settings, tap **“Allow”** on the phone, then choose what the AI may do in **“What AI can do.”**
+1. You need a phone running Android 12+. Get the APK from [Releases](https://github.com/longtai-me/palmrelay/releases/latest), or scan this code with the phone, and install it:
 
-Everything is off at install. Turn groups on one at a time, or tap **“Use recommended settings.”**
+   <img src="relay/site/assets/readme/qr-download.png" width="132" alt="QR code for https://github.com/longtai-me/palmrelay/releases/latest">
 
-More: [Claude setup guide](https://palmrelay.org/en/claude) · [Docs](https://palmrelay.org/en/docs) · [Compare with mobile-mcp, scrcpy, Tasker](https://palmrelay.org/en/compare) · [Trust & privacy](https://palmrelay.org/en/trust) · [Self-host the relay](relay/README.md)
+   On Android 13+, first open “Settings → Apps → PalmRelay”, tap the ⋮ menu, and allow “restricted settings”. Until you do, Android will not let you turn on the accessibility service and notification access that the app uses.
+2. In the app, create an account with your email. The phone then pairs itself.
+3. Copy your personal MCP URL from the app and paste it into your AI’s connector settings. Then tap “Allow” on the phone.
+
+Next, decide what the AI may do on the “What AI can do” screen. A new install has everything off. You can turn groups on one by one, or tap “Use recommended settings”.
+
+### Try it
+
+After the AI has connected, give it this request:
+
+> Check my phone’s status with PalmRelay.
+
+The AI should respond by calling `get_phone_status`. This tool is read-only. It tells the AI whether the phone is online and which system permissions and permission groups are turned on. It never asks you to confirm anything, and it answers even when every group is still on “Don’t allow”.
+
+For a real task, go to “What AI can do → Notifications”, turn on the notifications group and choose the apps whose notifications the AI may read (the app calls this list the “Notification whitelist”). Then ask, for example, “What notifications did I get today?”
+
+If you work in a terminal, Claude Code can add the connector with a single command. The command needs your own URL. Copy the URL from “Connection” in the app, or tap “Quick connect to AI → Claude Code (CLI)” to copy the complete command.
+
+```bash
+claude mcp add --transport http palmrelay https://palmrelay.org/u/<slug>/mcp
+```
+
+After that, enter `/mcp` in Claude Code and choose `palmrelay` to sign in, then tap “Allow” on the phone. Other clients have their own guides: [Claude](https://palmrelay.org/en/claude) · [ChatGPT, Cursor, VS Code](https://palmrelay.org/en/connect).
+
+### Is it safe?
+
+PalmRelay can read your messages and operate your phone, so it puts safety first. These are its protections:
+
+| Protection | What it means |
+|---|---|
+| 🔒 **Off by default** | A new install has every kind of action on “Don’t allow”. The AI can use one only after you have turned it on yourself. |
+| ✋ **You confirm important actions** | When a group is on “Ask first”, sending a message or placing a call requires your confirmation on the phone. For SMS and calls, the confirmation prompt also lets you stop being asked about the same number, either for one hour or for good. On “Always allow” there is no prompt. **Shell commands and app installs are different: every single request has to be confirmed on the phone, whatever the setting.** |
+| 🏦 **Sensitive apps are protected** | The AI cannot read or operate an app that is on the “Protected apps” list. An app is added automatically when its package name contains a word such as bank or wallet, or in some cases pay. Common authenticators and password managers are added automatically too. If an app’s package name does not match, as with some payment, messaging or crypto apps, add it yourself. |
+| 🛑 **Stops while locked** | While the phone is locked, the AI can neither read nor operate the screen, and shell commands are refused. By default, the AI also cannot read notifications, SMS, files, location and similar data during that time; “Extra options” lets you allow that. |
+| 🙈 **Verification codes are masked** | By default, one-time codes are masked before the AI receives them, whether they appear in notifications, SMS, the clipboard, screen text or screenshots. The masking goes by what the text looks like, so it does not recognize every format. “Extra options” lets you show the codes instead. |
+| 🗂️ **Notification history** | If you turn this on, notifications from the apps on your “Notification whitelist” are saved on the phone, and the AI can read them with `list_notification_history` even after you have cleared them. On a new install of 1.2.19 or later it is off by default, and nothing is saved until you turn it on in the app; an install upgraded from an earlier version keeps the setting it had. You decide how long entries are kept, and you can turn the history off and delete it at any time. The AI reads it in pages, and each page counts as one tool call. |
+| 🔐 **End-to-end encryption (optional)** | When the AI runs on your computer, you can use end-to-end encryption, and the relay then sees only ciphertext. |
+| 🧹 **Revoke anytime** | One tap in the app or on the web revokes an AI’s access. You can also delete your account permanently. |
+
+**About the app itself:** None of the app’s cryptography comes from a third-party library. ADB pairing (SPAKE25519), connection certificates (X.509 / RSA) and end-to-end encryption (HKDF-SHA256 + AES-256-GCM) are all built on Android’s own crypto or on Kotlin code we wrote ourselves using a clean-room approach. Release APKs go through R8 in full mode, which shrinks, obfuscates and repackages the code and so makes it harder to decompile and analyze.
+
+For the full threat model and the limitations, see [SECURITY.md](SECURITY.md) (written in Chinese). See also the [Trust & privacy](https://palmrelay.org/en/trust) page.
+
+### How it works
+
+```
+Cloud AI (Claude.ai, ChatGPT)
+  AI ──HTTPS + OAuth──▶ relay ◀──WSS── PalmRelay app on the phone
+
+AI on your computer + end-to-end encryption (Claude Desktop, Cursor, Claude Code)
+  AI ◀─stdio─▶ local_proxy.py ──ciphertext──▶ relay (forwards ciphertext only) ◀──WSS── phone
+```
+
+You can use the **official relay** at palmrelay.org, where there is nothing to host, or **host the relay yourself**, which is free and open source.
+
+### Known limitations
+
+- **Android 12 or later only.** iPhone is not supported.
+- **The APK is sideloaded.** The app is not on Google Play. On Android 13+, accessibility and notification access cannot be turned on until you allow “restricted settings”.
+- **It needs the accessibility service and notification access.** The accessibility service is what reads the screen, takes screenshots, taps and types. Notification access is what reads notifications and replies to them.
+- **The screen is unavailable while locked.** A locked phone’s screen can be neither read nor operated.
+- **Protected apps are off-limits.** Banking and wallet apps, authenticators and password managers on the “Protected apps” list are never read and never operated. The same goes for masked password fields, system settings and the notification shade. If an app blocks screenshots of a screen, that screen cannot be captured.
+- **Code masking is best effort.** It goes by what the text looks like, and it cannot recognize every format.
+- **The phone has to stay online.** The app holds its connection to the relay with a foreground service. Exempt PalmRelay from battery optimization. If you do not, Android may stop the service, and to the AI the phone will appear offline.
+- **The official relay has allowances.** Each plan comes with an allowance of tool calls and data transfer that is counted over a rolling 24-hour window, and the plan also caps image resolution and file size; see [pricing](https://palmrelay.org/en#pricing). On a self-hosted relay you set the limits.
+- **The background virtual screen and the built-in shell need wireless debugging.** Both are optional features, and wireless debugging only has to be paired once, in the app. Wireless debugging needs Wi-Fi, though the shell can optionally be set to keep working without Wi-Fi.
+
+More: [Docs](https://palmrelay.org/en/docs) · [End-to-end encryption](https://palmrelay.org/en/docs#e2ee-proxy) · [Self-host the relay](relay/README.md) · [Comparison with mobile-mcp, scrcpy and Tasker](https://palmrelay.org/en/compare) · [Issues](https://github.com/longtai-me/palmrelay/issues). Please report security problems privately, as [SECURITY.md](SECURITY.md) describes.
 
 ---
 
-## 它能做什麼？
+<a id="zh"></a>
+## 中文
 
-把手機交給 AI 當幫手，例如：
+<p align="center">
+  <img src="relay/site/assets/readme/demo-zh.gif" width="300" alt="示範：MCP 用戶端要 PalmRelay 打開時鐘 App 並設定鬧鐘；手機跳出確認通知，由手機主人按「允許」">
+</p>
 
-- 📬 **整理通知** —「幫我看看今天有哪些重要通知」
-- 💬 **回訊息** —「回覆媽媽說我晚點到」
-- 📱 **操作 App** — 開 App、看畫面、點按鈕、打字
-- 📁 **管理檔案** — 找照片、把檔案傳到電腦
+<p align="center">
+  <sub>這段影片是在 Android 模擬器上錄的。MCP 用戶端呼叫了 <code>open_app</code>、<code>set_alarm</code> 和 <code>read_screen</code> 這幾個 PalmRelay 工具，手機跳出確認，手機主人按下「允許」。只有確認出現前的等待經過加速，其他部分都是原速。</sub>
+</p>
 
-AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cursor、Claude Code）都能用。
+PalmRelay 由一個 Android App 和一個遠端 MCP 中繼組成。手機會主動用 `wss://` 向外連到中繼；支援遠端 MCP 的用戶端（例如 Claude.ai、Claude Desktop、ChatGPT、Cursor、VS Code）則連到你的專屬 MCP 網址，並以 OAuth 登入。
 
-## 三步開始用
+- **不需要額外的設備或網路設定**：電腦、USB 線、Tailscale 或其他 VPN 都用不到，也不必設定連接埠轉發。因為連線是從手機發起的，走行動網路或位在 NAT 後面都連得上。
+- **預設全部關閉**：App 剛裝好時，所有權限群組都是「不允許」。要怎麼設定由你在手機上決定，AI 無法更改。
+- **遮蔽驗證碼**：一次性驗證碼不管出現在通知、簡訊、剪貼簿、畫面文字還是截圖裡，預設都會先遮起來，AI 拿到的是遮過的內容。這項遮蔽是盡力而為，不保證每種格式都遮得到。
 
-| | |
-|:-:|---|
-| **1** | 從 [Releases](https://github.com/longtai-me/palmrelay/releases/latest) 下載 APK 安裝（Android 12 以上）。<br>安裝後到「設定 → 應用程式 → PalmRelay → 右上角選單 → 允許受限制的設定」，才能開啟無障礙與通知權限。 |
-| **2** | 打開 App，用 Email 註冊並登入，手機會自動配對。 |
-| **3** | 複製 App 裡的**專屬 MCP 網址**，貼到 AI 的「連接器」設定，再到手機上按「允許」，就完成了。 |
+### 它能做什麼
 
-接著到「**AI 可以做什麼**」決定 AI 能做哪些事。剛安裝時全部是「不允許」，可以逐項打開，或按「**套用建議設定**」。
+你可以請 AI 用你每天帶在身上的手機做事，例如：
 
-## 安全嗎？
+- 📬 **整理通知**：「幫我看看今天有哪些重要通知」
+- 💬 **回訊息**：「回覆媽媽說我晚點到」
+- 📱 **操作 App**：「打開地圖找最近的加油站」
+- 📁 **檔案與照片**：「把昨天拍的照片給我看」
+- ⏰ **鬧鐘與行事曆**：「明早 7 點叫我起床」
 
-這個工具能讀你的訊息、操作你的手機，所以安全是第一優先：
+不論 AI 是在雲端（Claude.ai、ChatGPT），還是在你的電腦上（Claude Desktop、Cursor、Claude Code），PalmRelay 都能搭配使用。所有工具都列在[工具清單](https://palmrelay.org/tools)。
+
+### 三步開始用
+
+1. 在 Android 12 以上的手機安裝 App，可以從 [Releases](https://github.com/longtai-me/palmrelay/releases/latest) 下載 APK，或用手機掃下面的 QR Code：
+
+   <img src="relay/site/assets/readme/qr-download.png" width="132" alt="https://github.com/longtai-me/palmrelay/releases/latest 的 QR Code">
+
+   Android 13 以上的手機，裝好後要先到「設定 → 應用程式 → PalmRelay」，打開右上角選單，按「允許受限制的設定」。沒有做這一步，系統不會讓你開啟 App 需要的無障礙服務與通知存取權。
+2. 在 App 裡用 Email 註冊並登入帳號，手機就會自己完成配對。
+3. 把 App 裡的專屬 MCP 網址複製下來，貼進 AI 的「連接器」設定，然後在手機上按「允許」，連線就完成了。
+
+然後打開「AI 可以做什麼」，選擇要讓 AI 做哪些事。剛裝好時每一項都是「不允許」，你可以一項一項打開，也可以按「套用建議設定」。
+
+### 試試看
+
+AI 連上後，先請它做這件事：
+
+> 用 PalmRelay 檢查我手機的狀態。
+
+AI 這時應該會去呼叫 `get_phone_status`。它是唯讀的工具，會回報手機是否連線，以及哪些權限群組和系統權限已經開啟。它不會要你確認任何事，而且就算所有群組都還是「不允許」，它也照樣回答。
+
+要試真正的工作，先在「AI 可以做什麼 → 通知」把通知群組打開，勾選允許 AI 讀取通知的 App（也就是「通知白名單」），再問它「幫我看手機上今天有哪些通知」之類的問題。
+
+習慣用終端機的話，Claude Code 只要一行指令就能加入連接器。指令裡的網址要換成你自己的：到 App 的「連線管理」複製，或按「快速加入到 AI 工具 → Claude Code（CLI 指令）」，讓 App 把整行指令複製好。
+
+```bash
+claude mcp add --transport http palmrelay https://palmrelay.org/u/<slug>/mcp
+```
+
+然後在 Claude Code 輸入 `/mcp`，選 `palmrelay` 來登入，最後在手機上按「允許」。別的用戶端怎麼設定，另有說明：[Claude](https://palmrelay.org/claude) · [ChatGPT、Cursor、VS Code](https://palmrelay.org/connect)。
+
+### 安全嗎？
+
+PalmRelay 可以讀取你的訊息，也能替你操作手機，因此把安全放在第一位。它的保護措施如下：
 
 | 保護 | 說明 |
 |---|---|
-| 🔒 **預設全關** | 每一類動作都要你自己打開，AI 才能使用；新安裝時全部是「不允許」。 |
-| ✋ **重要動作要你確認** | 傳訊息、打電話在「事先詢問」時要在手機上按確認（傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問；設成「一律允許」時略過）；**執行 shell 指令與安裝 App 則無論任何設定每一筆都必須在手機上確認**。 |
-| 🏦 **保護敏感 App** | 套件名稱含 bank、wallet、pay 等字樣的 App，以及常見驗證器與密碼管理器，會自動列入「受保護 App」；名稱不含這些字樣的（例如部分支付、通訊或加密貨幣 App）請自己加入。AI 不能讀取或操作受保護的 App。 |
-| 🔒 **鎖定時停止** | 手機鎖定時不能讀取或操作畫面，也不執行 shell；讀取通知、簡訊、檔案、定位等預設也會停止，可在「其他選項」改為允許。 |
-| 🙈 **遮蔽驗證碼** | 預設把通知、簡訊、剪貼簿、畫面文字與截圖裡的一次性驗證碼遮蔽後才交給 AI（依文字特徵判斷，無法保證涵蓋所有格式）；可在「其他選項」改為顯示。 |
-| 🗂️ **通知紀錄** | 開啟後，白名單 App 的通知會存在手機上，清掉後 AI 仍能用 `list_notification_history`（自架中繼為 `notification_history`）讀到。1.2.19 起新安裝預設關閉，在 App 開啟後才會保存（自較早版本升級者沿用原設定），保留天數由你自己選擇，可隨時關閉並刪除。分包讀取，每包算一次工具呼叫。 |
-| 🔐 **端對端加密（選用）** | 用電腦上的 AI 時，中繼只看得到密文。 |
-| 🧹 **隨時撤銷** | 在 App 或網頁一鍵撤銷 AI 授權，也能永久刪除帳號。 |
+| 🔒 **預設全部關閉** | 剛裝好時，每一類動作都是「不允許」。你自己打開哪一類，AI 才能用哪一類。 |
+| ✋ **重要動作由你確認** | 群組設成「事先詢問」時，傳訊息和打電話都需要你在手機上確認。如果是傳簡訊或打電話，你還可以在確認的同時選擇：同一個號碼 1 小時內不再詢問，或一律不再詢問。設成「一律允許」就不會詢問。**執行 shell 指令和安裝 App 則不同：不管怎麼設定，每一筆都要你在手機上確認過才會執行。** |
+| 🏦 **保護敏感 App** | 在「受保護的 App」清單裡的 App，AI 不能讀取也不能操作。如果 App 的套件名稱裡有 bank、wallet 這類字樣（含 pay 的只有部分寫法會列入），它會自動列入清單；常見的驗證器和密碼管理器也會。如果某個 App 的套件名稱不符合這些規則（部分支付、通訊或加密貨幣 App 就是如此），請自己把它加進清單。 |
+| 🛑 **鎖定時停止** | 只要手機是鎖定的，AI 就不能讀取畫面，也不能操作畫面，shell 指令同樣會被拒絕。鎖定期間，AI 預設也不能讀取通知、簡訊、檔案、定位等資料，要開放可以到「其他選項」調整。 |
+| 🙈 **遮蔽驗證碼** | 預設情況下，一次性驗證碼不論出現在通知、簡訊、剪貼簿、畫面文字或截圖，傳給 AI 之前都會先遮蔽。因為是依文字特徵來判斷，不保證每一種格式都遮得到。想讓 AI 看到驗證碼，可以到「其他選項」改成顯示。 |
+| 🗂️ **通知紀錄** | 開啟後，「通知白名單」裡的 App 發出的通知會存在手機上，就算你清掉了，AI 還是能用 `list_notification_history` 讀到。自 1.2.19 版起，新安裝預設是關閉的，要等你在 App 裡開啟才開始保存；從更早版本升級的，則沿用原本的設定。要保留多久由你選，也可以隨時關閉並刪除紀錄。AI 會分頁讀取紀錄，每讀一頁算一次工具呼叫。 |
+| 🔐 **端對端加密（選用）** | AI 在你的電腦上執行時，可以使用端對端加密，中繼就只看得到密文。 |
+| 🧹 **隨時撤銷** | 在 App 或網頁上按一下，就能撤銷某個 AI 的授權。你也可以永久刪除帳號。 |
 
-**關於 App 本身**：Android App 的密碼學不依賴任何第三方套件——ADB 配對（SPAKE25519）、連線憑證（X.509／RSA）、端對端加密（HKDF-SHA256 + AES-256-GCM）全部以 Android 內建加密或自研 clean-room Kotlin 實作完成。正式版 APK 以 R8 全模式壓縮、混淆並重新打包，降低被反編譯與分析的難度。
+**關於 App 本身**：App 的密碼學功能沒有用到任何第三方套件。ADB 配對（SPAKE25519）、連線憑證（X.509／RSA）和端對端加密（HKDF-SHA256 + AES-256-GCM），不是用 Android 內建的加密功能，就是用我們以 clean-room 方式自行撰寫的 Kotlin 程式碼。正式版 APK 經過 R8 全模式處理，程式碼會被壓縮、混淆並重新打包，反編譯和分析起來比較困難。
 
-完整的威脅模型和限制請看 [SECURITY.md](SECURITY.md)。
+完整的威脅模型和各項限制寫在 [SECURITY.md](SECURITY.md)，另外可以參考[信任與隱私](https://palmrelay.org/trust)頁面。
 
-## 運作方式
+### 運作方式
 
 ```
 雲端 AI（Claude.ai、ChatGPT）
@@ -100,21 +238,35 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
   AI ◀─stdio─▶ local_proxy.py ──密文──▶ 中繼（只轉發密文）◀──WSS── 手機
 ```
 
-可以用**官方中繼**（palmrelay.org，不用架設），也可以**自己架中繼**（免費、開源）。
+你可以直接用**官方中繼**（palmrelay.org，不必自己架設），也可以**自己架中繼**（免費，而且開源）。
+
+### 已知限制
+
+- **只支援 Android 12 以上**：iPhone 無法使用。
+- **APK 要自己安裝**：App 沒有在 Google Play 上架。Android 13 以上還要先「允許受限制的設定」，才開得了無障礙服務與通知存取權。
+- **需要無障礙服務與通知存取權**：讀畫面、截圖、點擊和打字都是透過無障礙服務；讀通知和回覆通知則是透過通知存取權。
+- **鎖定時無法使用畫面**：手機鎖定期間，畫面不能讀取，也不能操作。
+- **受保護的 App 不開放**：銀行、錢包、驗證器、密碼管理器這些列在「受保護的 App」清單上的 App，AI 都不會讀取，也不會操作。系統設定、通知欄，還有以遮蔽方式顯示的密碼欄，也是如此。App 自己禁止截圖的畫面，同樣截不到。
+- **驗證碼遮蔽是盡力而為**：判斷的依據是文字特徵，沒辦法涵蓋所有格式。
+- **手機要保持連線**：App 用前景服務維持和中繼的連線。請關掉 PalmRelay 的電池最佳化，不然 Android 可能會停掉這個服務，AI 就會看到手機是離線的。
+- **官方中繼有額度**：每個方案的工具呼叫次數和傳輸量都有額度，以滾動的 24 小時計算；圖片解析度和單檔大小的上限也依方案而定，詳見[方案](https://palmrelay.org/#pricing)。如果是自架中繼，上限多少由你決定。
+- **背景虛擬螢幕和內建 shell 需要無線偵錯**：這兩項都是選用功能，無線偵錯在 App 裡配對一次就可以。無線偵錯要有 Wi-Fi；內建 shell 另有一個選項，開啟後關掉 Wi-Fi 也能繼續用。
+
+延伸閱讀：[使用說明](https://palmrelay.org/docs) · [和 mobile-mcp、scrcpy、Tasker 的比較](https://palmrelay.org/compare)。端對端加密和自己架中繼的做法，請看下方的「進階」一節。
 
 ---
 
 ## 進階
 
 <details>
-<summary><b>🔐 電腦上的 AI 使用端對端加密</b></summary>
+<summary><b>🔐 替電腦上的 AI 開啟端對端加密</b></summary>
 
 <br>
 
-用 Claude Desktop、Cursor、Claude Code 時，可以讓中繼完全看不到內容。
+搭配 Claude Desktop、Cursor 或 Claude Code 時，可以開啟端對端加密，讓中繼完全看不到內容。
 
-1. 登入後，在 App 的「**連線管理**」（Connection）中，點選「產生新權杖」取得存取權杖（`pmcp_...`），再點選「產生／更換 E2EE 金鑰」取得 `pme2e_...`。想擋掉所有沒加密的請求，可以開啟「僅允許端對端加密」。
-2. 在電腦上測試連線：
+1. 登入後，到 App 的「連線管理」按「產生新權杖」，取得存取權杖（`pmcp_...`）；再按「產生／更換 E2EE 金鑰」，取得金鑰（`pme2e_...`）。金鑰一產生，「僅允許端對端加密」就會自動開啟，之後沒有加密的請求一律被拒絕。如果你還要讓雲端 AI 用一般方式連線，可以自己把「僅允許端對端加密」關掉。
+2. 在電腦上測試連線（指令假設這個儲存庫放在目前目錄下的 `palmrelay/`）：
 
    ```bash
    cd palmrelay/relay
@@ -125,7 +277,7 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
    .venv/bin/python local_proxy.py --check
    ```
 
-3. 在 AI 的 MCP 設定加入下面這段（金鑰建議存成 `chmod 600` 的檔案）：
+3. 建議把金鑰存成檔案，並用 `chmod 600` 限制權限。把下面這段加進 AI 的 MCP 設定：
 
    ```json
    {
@@ -151,9 +303,13 @@ AI 在雲端（Claude.ai、ChatGPT）或在你的電腦上（Claude Desktop、Cu
 
 <br>
 
-需要一台有網域、開放 TCP 80/443 的 Linux 主機。App 連自架中繼完全免費，也不需要官方帳號，且**不受官方方案的額度限制**。
+先準備一台 Linux 主機：要有網域，並開放 TCP 80/443。讓 App 連自架中繼是完全免費的，你不必有官方帳號，也**不受官方方案的額度限制**。
 
-自架中繼的預設值（裝置數、AI 數、冷卻時間、每日呼叫上限、圖片寬度與非圖片單檔上限）皆可在 `relay/.env` 自由調整或設為 `0` 取消上限；開源中繼同樣提供背景虛擬螢幕（需 1.2.19 以上的 App）與 1 個月以下的短效授權，但不提供額外 MCP 連結。為了讓開源版簡單好架設，官方中繼與開源版在實作上可能有少數差異（例如官方中繼的密碼雜湊使用 Argon2id，開源版使用 scrypt），但我們會盡量讓兩者的功能與防護保持一致。
+自架中繼的手機數、AI 數、換手機的冷卻時間、每日呼叫上限、圖片寬度和非圖片檔案的單檔上限都有預設值，可以在 `relay/.env` 自行調整。其中冷卻時間、每日呼叫上限、圖片寬度和單檔上限設成 `0` 就是取消；手機數（1–100）和 AI 數（1–200）則至少是 1。
+
+和官方中繼一樣，開源中繼也提供背景虛擬螢幕（App 要 1.2.19 以上）和時限在 1 個月以下的短效授權，但不提供額外 MCP 連結。
+
+為了讓開源中繼容易架設，它和官方中繼在實作上可能有少數不同，例如密碼雜湊在官方中繼用 Argon2id，在開源中繼用 scrypt。不過兩者的功能與防護，我們會盡量保持一致。
 
 **1. 啟動中繼**
 
@@ -177,10 +333,10 @@ relay.example.com {
 
 **3. 讓 App 連過去**
 
-- **還沒登入**：在登入頁按「**使用自架中繼**」，填入網址（例如 `https://relay.example.com`），再註冊或登入那台中繼上的帳號。
-- **已經登入官方中繼**：到選單的「**連線管理**」按「**改用自架中繼**」。想改回來時，在同一處按「**改回官方中繼**」。
+- **還沒登入時**：登入頁上有「使用自架中繼」，按下去後填入中繼的網址（例如 `https://relay.example.com`），然後在那台中繼上註冊帳號或登入。
+- **已經登入官方中繼時**：打開選單裡的「連線管理」，按「改用自架中繼」。之後想換回去，在同一個地方按「改回官方中繼」。
 
-最後把自架中繼給你的 MCP 網址貼到 AI 就好。手機數量、AI 數量、換手機冷卻時間都能在 `.env` 自己設定，說明見 [relay/.env.example](relay/.env.example)；不用 Docker 的部署方式見 [relay/README.md](relay/README.md)。
+自架中繼會給你一個 MCP 網址，最後把它貼進 AI 的設定就完成了。手機數、AI 數和換手機的冷卻時間都可以在 `.env` 裡自己設定，各項說明寫在 [relay/.env.example](relay/.env.example)。不用 Docker 的部署方式，請看 [relay/README.md](relay/README.md)。
 
 </details>
 
@@ -190,7 +346,7 @@ relay.example.com {
 <br>
 
 ```bash
-cd relay && .venv/bin/pip install -r requirements.txt websockets pytest
+cd relay && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt websockets pytest
 for t in test_e2ee test_security_run2 test_multiuser; do .venv/bin/python $t.py; done
 .venv/bin/python -m pytest -q test_audit_fixes.py
 ```
@@ -199,18 +355,21 @@ for t in test_e2ee test_security_run2 test_multiuser; do .venv/bin/python $t.py;
 
 ---
 
-## 意見回饋
+## 方案與意見回饋
 
-提供免費方案與進階付費訂閱方案（最新方案與開放狀態見 [palmrelay.org/#pricing](https://palmrelay.org/#pricing)）。很歡迎你的意見：
+PalmRelay 有免費方案，也有進階的付費訂閱方案。最新的方案和開放狀態，請看 [palmrelay.org/#pricing](https://palmrelay.org/#pricing)。
 
-- 💡 功能建議、問題回報：開 [GitHub Issue](https://github.com/longtai-me/palmrelay/issues)
-- ✉️ 寄信：[support@palmrelay.org](mailto:support@palmrelay.org)
-- 🛡️ 安全性問題：請用 GitHub 的「Security → Report a vulnerability」私下回報，**不要公開開 Issue**（見 [SECURITY.md](SECURITY.md)）
+歡迎告訴我們你的想法：
+
+- 💡 功能建議和問題回報：請開 [GitHub Issue](https://github.com/longtai-me/palmrelay/issues)。
+- ✉️ 寫信：[support@palmrelay.org](mailto:support@palmrelay.org)。
+- 🛡️ 發現安全性問題：**請不要開公開的 Issue**，改用 GitHub 的「Security → Report a vulnerability」私下回報（見 [SECURITY.md](SECURITY.md)）。
 
 ## 授權
 
-- 本倉庫的原始碼（開源中繼 `relay/` 與文件）採 [Apache License 2.0](LICENSE)。
-- Releases 發布的 Android App（APK）是專有軟體，不在這個授權範圍內。
-- 第三方元件見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；隱私權政策和服務條款見 [legal/](legal/)。
+- 這個儲存庫的原始碼，包括開源中繼 `relay/` 和文件，以 [Apache License 2.0](LICENSE) 授權。
+- Releases 上的 Android App（APK）屬於專有軟體，不適用這份授權。
+- 第三方元件列在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。隱私權政策和服務條款放在 [legal/](legal/)。
 
-PalmRelay 是獨立開發的專案，和上面提到的 AI 服務及其公司沒有隸屬、合作或背書關係。
+PalmRelay 是一個獨立開發的專案。它和前面提到的各家 AI 服務，以及經營這些服務的公司，都沒有隸屬或合作關係，也沒有獲得它們的背書。<br>
+PalmRelay is developed independently. It is not affiliated or partnered with the AI services mentioned above or with the companies that run them, and none of them endorses it.

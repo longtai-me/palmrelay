@@ -1,8 +1,8 @@
 """Multi-user identity, TOTP, bind-only Social OAuth (Google/GitHub/Meta), Hardware Passkeys,
 device quota, and SQLite persistence for PalmRelay v2.
 """
-import asyncio, base64, collections, hashlib, hmac, json, logging, os, re, secrets, sqlite3, struct, threading, time
-from urllib.parse import urlencode
+import asyncio, base64, collections, hashlib, hmac, ipaddress, json, logging, os, re, secrets, sqlite3, struct, threading, time
+from urllib.parse import quote, urlencode
 import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -53,6 +53,12 @@ WEAK_PASSWORDS = {
 _DUMMY_SALT = b"palmrelay_dummy_"
 
 
+def ct_equal(a: str, b: str) -> bool:
+    """Compares two strings in constant time. hmac.compare_digest raises TypeError for a str outside ASCII, and
+    one side is text from a request: the bytes are compared instead (a lone surrogate from a JSON body included)."""
+    return hmac.compare_digest(a.encode("utf-8", "surrogatepass"), b.encode("utf-8", "surrogatepass"))
+
+
 def _derive_key(master: str, label: str) -> bytes:
     return hmac.new(master.encode("utf-8"), f"palmrelay-v2:{label}".encode("utf-8"), hashlib.sha256).digest()
 
@@ -101,7 +107,8 @@ def generate_totp_secret() -> str:
 
 def build_otpauth_uri(email: str, secret_b32: str, issuer: str = "PalmRelay") -> str:
     q = urlencode({"secret": secret_b32, "issuer": issuer, "algorithm": "SHA1", "digits": "6", "period": "30"})
-    return f"otpauth://totp/{issuer}:{email}?{q}"
+    # The label is a path segment: an address may hold "#", "?", "/" or "%", which would cut the URI short there.
+    return f"otpauth://totp/{quote(issuer, safe='')}:{quote(email, safe='@')}?{q}"
 
 
 def totp_at(secret_b32: str, step: int) -> str:
@@ -118,7 +125,7 @@ def verify_totp_code(secret_b32: str, code: str, last_used_step: int = -1,
                      now: float | None = None, window: int = 1) -> int | None:
     """Returns matched time-step if valid and strictly > last_used_step (anti-replay), else None."""
     cleaned = re.sub(r"[\s\-]", "", code or "")
-    if not re.fullmatch(r"\d{6}", cleaned):
+    if not re.fullmatch(r"[0-9]{6}", cleaned):   # not \d: digits of other scripts are no TOTP code
         return None
     ts = time.time() if now is None else now
     center = int(ts // 30)
@@ -137,6 +144,27 @@ def clean_device_name(name: str) -> str:
     s = "".join(ch for ch in (name or "") if ch.isprintable() and ch not in ("\r", "\n", "\x00")).strip()
     s = re.sub(r"[\u202a-\u202e\u2066-\u2069\u200e\u200f]", "", s)
     return s[:40] or "Android Phone"
+
+
+def rate_limit_ip(ip: str) -> str:
+    """The address a rate limit counts. An IPv6 address counts as its /64, the block one network hands out to a
+    single subscriber: counted one by one, its 2^64 addresses would each get a fresh allowance. An IPv4 address,
+    also one written as IPv4-mapped IPv6, counts as itself. Logs and mails keep the full address."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if addr.version == 4:
+        return ip
+    if addr.ipv4_mapped is not None:
+        return str(addr.ipv4_mapped)
+    return str(ipaddress.IPv6Network((int(addr) >> 64 << 64, 64)))
+
+
+class _RateBucket(collections.deque):
+    """The hits of one rate-limit key. `window` is the longest window any limit on the key uses: a hit older than
+    it counts for nobody."""
+    window = 0.0
 
 
 def clean_device_id(raw: str) -> str:
@@ -206,31 +234,45 @@ class SocialIdPClient:
             raise ValueError("unsupported social provider")
         cid, sec = self.credentials(provider)
         cfg = self.PROVIDER_CFG[provider]
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
-            tr = await client.post(
-                cfg["token_url"],
-                headers={"Accept": "application/json"},
-                data={
-                    "client_id": cid,
-                    "client_secret": sec,
-                    "code": code,
-                    "redirect_uri": redirect_uri,
-                    "grant_type": "authorization_code",
-                    "code_verifier": code_verifier,
-                },
-            )
-            if tr.status_code != 200:
-                raise ValueError(f"{provider} token exchange failed")
-            access_tok = tr.json().get("access_token", "")
-            if not access_tok:
-                raise ValueError(f"{provider} returned no access_token")
-            ur = await client.get(
-                cfg["userinfo_url"],
-                headers={"Authorization": f"Bearer {access_tok}", "Accept": "application/json"},
-            )
-            if ur.status_code != 200:
-                raise ValueError(f"{provider} userinfo failed")
-            info = ur.json()
+
+        def answer(resp: httpx.Response) -> dict:
+            try:
+                obj = resp.json()
+            except ValueError:
+                obj = None
+            if not isinstance(obj, dict):
+                raise ValueError(f"{provider} returned an answer that is not a JSON object")
+            return obj
+
+        try:
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+                tr = await client.post(
+                    cfg["token_url"],
+                    headers={"Accept": "application/json"},
+                    data={
+                        "client_id": cid,
+                        "client_secret": sec,
+                        "code": code,
+                        "redirect_uri": redirect_uri,
+                        "grant_type": "authorization_code",
+                        "code_verifier": code_verifier,
+                    },
+                )
+                if tr.status_code != 200:
+                    raise ValueError(f"{provider} token exchange failed")
+                access_tok = answer(tr).get("access_token", "")
+                if not access_tok:
+                    raise ValueError(f"{provider} returned no access_token")
+                ur = await client.get(
+                    cfg["userinfo_url"],
+                    headers={"Authorization": f"Bearer {access_tok}", "Accept": "application/json"},
+                )
+                if ur.status_code != 200:
+                    raise ValueError(f"{provider} userinfo failed")
+                info = answer(ur)
+        except httpx.HTTPError:
+            # Unreachable or timed out: a refusal the caller reports, like every other failure here, not a crash.
+            raise ValueError(f"{provider} could not be reached") from None
         uid = str((info.get("sub") if provider == "google" else info.get("id")) or "").strip()
         if not uid:
             raise ValueError(f"{provider} returned empty user id")
@@ -265,12 +307,15 @@ class MultiUserAuth:
         self._lock = threading.RLock()
         self._social_states: dict[str, dict] = {}
         self._login_attempts: dict[str, collections.deque] = {}
+        self._rate_shared: dict[str, _RateBucket] = {}
         self._used_mfa_nonces: dict[str, float] = {}
         self._refresh_grace: dict[tuple[str, int], tuple[float, str, str]] = {}
         self._active_delete_cooldown: dict[str, int] = {}
         self._conn = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._init_db()
+        with self._lock:
+            self._prune_audit_logs_locked(int(time.time()))
 
     def close(self) -> None:
         with self._lock:
@@ -407,37 +452,83 @@ class MultiUserAuth:
         return self._totp_aead.decrypt(raw[:12], raw[12:], aad.encode("utf-8")).decode("ascii")
 
     def _audit(self, user_id: str, event: str, ip: str = "", detail: str = "") -> None:
+        now = int(time.time())
         with self._lock:
             self._conn.execute(
                 "INSERT INTO audit_logs (user_id, event, ip, detail, created_at) VALUES (?, ?, ?, ?, ?)",
-                (user_id, event[:64], (ip or "")[:64], detail[:240], int(time.time())),
+                (user_id, event[:64], (ip or "")[:64], detail[:240], now),
             )
+            if now - self._audit_pruned_at >= 86400:
+                self._prune_audit_logs_locked(now)
+
+    def _prune_audit_logs_locked(self, now: int) -> None:
+        """Deletes the audit records older than 180 days, the time the official relay keeps them: at start-up, then
+        at most once a day. Caller holds self._lock."""
+        self._audit_pruned_at = now
+        self._conn.execute("DELETE FROM audit_logs WHERE created_at < ?", (now - 180 * 86400,))
 
     # In-memory sliding-window rate limits: {key: deque of monotonic hit timestamps}. Both the number of keys
-    # and the length of every deque are capped, so no caller can grow this state without bound (BE-08).
+    # and the length of every deque are capped, so no caller can grow this state without bound.
     _RATE_MAX_KEYS = 4096
     _RATE_MAX_HITS = 128  # per key; far above every limit in use, and limits are clamped to it
 
-    def _rate_bucket_locked(self, key: str, now: float) -> collections.deque:
-        """Returns the hit deque for `key`, creating it under the global key cap. Caller holds self._lock."""
-        dq = self._login_attempts.get(key)
+    def _rate_bucket_locked(self, key: str, now: float, window: float, create: bool = True) -> _RateBucket | None:
+        """Returns the hits of `key` inside `window`. Caller holds self._lock.
+
+        A bucket is dropped only once all its hits have left their window: a limit that is in force is never
+        forgotten to make room. A new key that finds no room (see _rate_room_locked) is counted in one bucket
+        shared by all such keys of its kind, the part of the key before the first ":". The limit then holds for
+        those callers together: it may refuse one of them sooner, but filling the table with other keys buys
+        nobody a second allowance. For the same reason a key that gets a bucket of its own while the shared one
+        of its kind still holds hits starts with those hits: some of them may be its own.
+        Without `create` nothing is created (reading takes no place in the table): the bucket that counts for
+        the key comes back, or None when there is none."""
+        table = self._login_attempts
+        dq = table.get(key)
         if dq is None:
-            if len(self._login_attempts) >= self._RATE_MAX_KEYS:
-                for k in [k for k, v in list(self._login_attempts.items()) if not v or now - v[-1] > 600.0]:
-                    self._login_attempts.pop(k, None)
-                while len(self._login_attempts) >= self._RATE_MAX_KEYS:
-                    self._login_attempts.pop(next(iter(self._login_attempts)), None)
-            dq = collections.deque(maxlen=self._RATE_MAX_HITS)
-            self._login_attempts[key] = dq
+            kind = key.split(":", 1)[0]
+            room = self._rate_room_locked(kind, now)
+            shared = self._rate_shared.get(kind)
+            if create and room:
+                dq = table[key] = _RateBucket(shared or (), maxlen=self._RATE_MAX_HITS)
+            elif create and shared is None:
+                dq = self._rate_shared[kind] = _RateBucket(maxlen=self._RATE_MAX_HITS)
+            else:
+                dq = shared
+            if dq is None:
+                return None
+        dq.window = max(dq.window, window)
+        while dq and now - dq[0] > window:
+            dq.popleft()
         return dq
+
+    def _rate_room_locked(self, kind: str, now: float) -> bool:
+        """Whether a new key of `kind` may have a bucket of its own: the table is not full, and this kind of limit
+        does not already hold half of it (so keys that cost nothing to make, such as one per address, cannot take
+        the room of every other limit). Buckets that no longer count are dropped first."""
+        table = self._login_attempts
+        half = self._RATE_MAX_KEYS // 2
+        if len(table) < half:
+            return True
+
+        def full() -> bool:
+            return len(table) >= self._RATE_MAX_KEYS or sum(1 for k in table if k.startswith(kind + ":")) >= half
+
+        if full():
+            for buckets in (table, self._rate_shared):
+                for k, dq in list(buckets.items()):
+                    while dq and now - dq[0] > dq.window:
+                        dq.popleft()
+                    if not dq:
+                        del buckets[k]
+            return not full()
+        return True
 
     def check_rate_limit(self, key: str, limit: int = 8, window: float = 300.0) -> None:
         now = time.monotonic()
         with self._lock:
-            dq = self._rate_bucket_locked(key, now)
-            while dq and now - dq[0] > window:
-                dq.popleft()
-            if len(dq) >= min(limit, self._RATE_MAX_HITS):
+            dq = self._rate_bucket_locked(key, now, window, create=False)
+            if dq is not None and len(dq) >= min(limit, self._RATE_MAX_HITS):
                 raise PermissionError("rate_limited")
 
     def check_mfa_nonce_unused(self, nonce: str) -> None:
@@ -457,12 +548,10 @@ class MultiUserAuth:
 
     def record_failure(self, key: str, window: float = 3600.0) -> int:
         """Records one failed attempt. Hits older than `window` (>= every check window in use) are pruned and the
-        deque is length-capped, so a key that is only ever written here cannot grow without bound (BE-08)."""
+        deque is length-capped, so a key that is only ever written here cannot grow without bound."""
         now = time.monotonic()
         with self._lock:
-            dq = self._rate_bucket_locked(key, now)
-            while dq and now - dq[0] > window:
-                dq.popleft()
+            dq = self._rate_bucket_locked(key, now, window)
             dq.append(now)
             return len(dq)
 
@@ -471,9 +560,7 @@ class MultiUserAuth:
         cannot all slip past a stale read. Returns the hit's timestamp for refund_rate_limit()."""
         now = time.monotonic()
         with self._lock:
-            dq = self._rate_bucket_locked(key, now)
-            while dq and now - dq[0] > window:
-                dq.popleft()
+            dq = self._rate_bucket_locked(key, now, window)
             if len(dq) >= min(limit, self._RATE_MAX_HITS):
                 raise PermissionError("rate_limited")
             dq.append(now)
@@ -482,20 +569,21 @@ class MultiUserAuth:
     def refund_rate_limit(self, key: str, ts: float) -> None:
         """Removes one hit reserved by consume_rate_limit() once the attempt turned out to be legitimate."""
         with self._lock:
-            dq = self._login_attempts.get(key)
-            if not dq:
-                return
-            try:
-                dq.remove(ts)
-            except ValueError:
-                return
-            if not dq:
-                self._login_attempts.pop(key, None)
+            # The hit sits in the key's own bucket, or in its kind's shared one if there was no room at the time.
+            # One that was copied from the shared bucket into the key's own is taken out of the key's own only:
+            # the shared bucket keeps it until it has left its window, which counts too much and never too little.
+            for buckets, k in ((self._login_attempts, key), (self._rate_shared, key.split(":", 1)[0])):
+                dq = buckets.get(k)
+                if dq is not None and ts in dq:
+                    dq.remove(ts)
+                    if not dq:
+                        del buckets[k]
+                    return
 
     # ---------- Registration: Email + Password + Email Verification Code (Optional TOTP/Passkey after login) ----------
 
     async def start_registration(self, email: str, password: str, ip: str = "") -> dict:
-        self.consume_rate_limit(f"reg:{ip}", limit=10, window=600.0)
+        self.consume_rate_limit(f"reg:{rate_limit_ip(ip)}", limit=10, window=600.0)
         norm_email = normalize_email(email)
         self.consume_rate_limit(f"reg_email:{norm_email}", limit=3, window=600.0)
         validate_password_strength(password, norm_email)
@@ -649,24 +737,35 @@ class MultiUserAuth:
         """Re-authenticate before binding a new sign-in factor without holding _lock during scrypt."""
         key = f"factor_pw_fail:{user_id}"
         with self._lock:
-            now = time.monotonic()
-            dq = self._login_attempts.get(key)
-            if dq is not None:
-                while dq and now - dq[0] > 600.0:
-                    dq.popleft()
-                if len(dq) >= 20:
-                    raise PermissionError("rate_limited")
+            dq = self._rate_bucket_locked(key, time.monotonic(), 600.0, create=False)
+            if dq is not None and len(dq) >= 20:
+                raise PermissionError("rate_limited")
             u = self._conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
             pw_hash = u["password_hash"] if u is not None else None
         if pw_hash is None or not verify_password(password or "", pw_hash):
             self.record_failure(key)
             raise PermissionError("password_required: 綁定新的驗證因子須輸入目前密碼")
 
-    async def _send_login_notification_safe(self, *args, **kwargs) -> None:
+    async def _send_login_notification_safe(self, email: str, **kwargs) -> None:
+        # One mail per account, address and sign-in method in 15 minutes. A login that succeeds gives its login
+        # allowance back, so without this a loop of them would send mail without end.
+        # This limit is never counted together with other callers' (see _rate_bucket_locked): when there is no
+        # room to remember the mail it is sent all the same, because a mail too many does no harm and a missing
+        # one hides a login from the account's owner.
+        key = f"login_mail:{email}:{rate_limit_ip(kwargs.get('ip', ''))}:{kwargs.get('method', '')}"
+        counted_at = None
+        with self._lock:
+            if key in self._login_attempts or self._rate_room_locked("login_mail", time.monotonic()):
+                try:
+                    counted_at = self.consume_rate_limit(key, limit=1, window=900.0)
+                except PermissionError:
+                    return
         try:
-            await self.mailer.send_login_notification(*args, **kwargs)
+            await self.mailer.send_login_notification(email, **kwargs)
         except Exception as exc:
             log.warning("login notification email failed (non-fatal): %s", exc)
+            if counted_at is not None:
+                self.refund_rate_limit(key, counted_at)     # not sent: the next login from here is announced
 
     def verify_totp_setup(self, user_id: str, totp_code: str, password: str = "", ip: str = "",
                           passkey_assertion: dict | None = None) -> dict:
@@ -741,7 +840,7 @@ class MultiUserAuth:
         return f"{raw}.{sig}"
 
     def _verify_token(self, key: bytes, purpose: str, token: str) -> dict | None:
-        if not isinstance(token, str) or "." not in token or len(token) > 4096:
+        if not isinstance(token, str) or "." not in token or len(token) > 4096 or not token.isascii():
             return None
         raw, sig = token.rsplit(".", 1)
         expected = base64.urlsafe_b64encode(
@@ -779,7 +878,7 @@ class MultiUserAuth:
         if obj is None:
             return None
         if require_csrf is not None:
-            if not require_csrf or not hmac.compare_digest(require_csrf, str(obj.get("csrf", ""))):
+            if not require_csrf or not ct_equal(require_csrf, str(obj.get("csrf", ""))):
                 return None
         with self._lock:
             row = self._conn.execute(
@@ -803,21 +902,24 @@ class MultiUserAuth:
     # ---------- Login (Dynamic Enforcement of Bound Software TOTP / Hardware Passkey) ----------
 
     def _authenticate_password(self, email: str, password: str, ip: str) -> dict:
-        # BE-01: the per-IP limit is reserved BEFORE the email is parsed or any scrypt work runs, so a flood of
+        # The per-IP limit is reserved BEFORE the email is parsed or any scrypt work runs, so a flood of
         # garbage emails is throttled like any other failed login and never burns scrypt CPU.
-        ip_key = f"login_ip:{ip}"
+        rate_ip = rate_limit_ip(ip)
+        ip_key = f"login_ip:{rate_ip}"
         ip_ts = self.consume_rate_limit(ip_key, limit=20, window=300.0)
         try:
             norm_email = normalize_email(email)
         except ValueError:
-            raise PermissionError("帳號或密碼錯誤") from None
-        # BE-08: every limit is reserved atomically *before* the password is checked and refunded only on
-        # success. A check-then-record-on-failure scheme lets parallel guesses all pass the check.
-        # Per account the strict limit counts attempts from one address only, so knowing someone's email is not
-        # enough to lock them out; a looser limit across all addresses still slows spread-out guessing.
-        acct_ip_key = f"login_acct_ip:{norm_email}:{ip}"
+            raise PermissionError("invalid_credentials: 帳號或密碼錯誤") from None
+        # Every limit is reserved atomically *before* the password is checked and refunded only on success. A
+        # check-then-record-on-failure scheme lets parallel guesses all pass the check.
+        # Per account, one address (one /64 of IPv6) gets 20 wrong tries an hour and all addresses together 50.
+        # One address can so use up at most 20 of the 50: somebody who only knows the email cannot lock the owner
+        # out from a single address. Three or more addresses together still can, for up to an hour; that is the
+        # price of capping guesses that are spread over many addresses.
+        acct_ip_key = f"login_acct_ip:{norm_email}:{rate_ip}"
         acct_key = f"login_acct:{norm_email}"
-        acct_ip_ts = self.consume_rate_limit(acct_ip_key, limit=20, window=600.0)
+        acct_ip_ts = self.consume_rate_limit(acct_ip_key, limit=20, window=3600.0)
         acct_ts = self.consume_rate_limit(acct_key, limit=50, window=3600.0)
 
         with self._lock:
@@ -826,10 +928,10 @@ class MultiUserAuth:
         # Run CPU-intensive scrypt outside self._lock so concurrent DB operations never stall.
         if user is None:
             verify_password(password, None)
-            raise PermissionError("帳號或密碼錯誤")
+            raise PermissionError("invalid_credentials: 帳號或密碼錯誤")
         if not verify_password(password, user["password_hash"]):
             self._audit(user["id"], "login_failed_pw", ip)
-            raise PermissionError("帳號或密碼錯誤")
+            raise PermissionError("invalid_credentials: 帳號或密碼錯誤")
         self.refund_rate_limit(ip_key, ip_ts)
         self.refund_rate_limit(acct_ip_key, acct_ip_ts)
         self.refund_rate_limit(acct_key, acct_ts)
@@ -851,7 +953,7 @@ class MultiUserAuth:
         payload = {
             "p": "login_mfa",
             "uid": user_id,
-            # BE-07: binds the ticket to the session generation of the row whose password / social identity
+            # Binds the ticket to the session generation of the row whose password / social identity
             # was just verified; see _require_live_mfa_ticket_locked.
             "ver": int(session_version),
             "flow": flow,
@@ -875,7 +977,7 @@ class MultiUserAuth:
         return out
 
     def _reserve_mfa_attempt(self, user_id: str, nonce: str = "") -> float:
-        """BE-08: atomically reserves one MFA attempt for the account (and for the login ticket) BEFORE any
+        """Atomically reserves one MFA attempt for the account (and for the login ticket) BEFORE any
         factor is checked, so parallel guesses cannot all slip past a stale read. Returns the `mfa_acct` hit
         timestamp, which the caller refunds only when the login succeeds; a ticket is good for 5 attempts."""
         acct_ts = self.consume_rate_limit(f"mfa_acct:{user_id}", limit=5, window=300.0)
@@ -888,17 +990,17 @@ class MultiUserAuth:
         return acct_ts
 
     def _require_live_mfa_ticket_locked(self, user_row, ticket: dict) -> tuple[bool, bool]:
-        """BE-07: a login MFA ticket is honoured only for the account state it was issued against. It dies when
+        """A login MFA ticket is honoured only for the account state it was issued against. It dies when
         sessions were revoked since (password change / reset, sign-out-everywhere) and when the set of bound
         factors changed, so a pre-issued ticket can never complete a login with fewer factors than the account
         requires now. Returns the live (need_totp, need_passkey). Caller holds self._lock."""
         ver = ticket.get("ver")
         if isinstance(ver, bool) or not isinstance(ver, int) or ver != int(user_row["session_version"]):
-            raise PermissionError("登入驗證票證已失效，請重新登入")
+            raise PermissionError("mfa_ticket_invalid: 登入驗證票證已失效，請重新登入")
         live_totp, live_cred_ids = self._user_bound_keys(user_row["id"])
         live_pk = bool(live_cred_ids)
         if live_totp != bool(ticket.get("need_totp")) or live_pk != bool(ticket.get("need_pk")):
-            raise PermissionError("帳號安全設定已變更，請重新登入")
+            raise PermissionError("mfa_factors_changed: 帳號安全設定已變更，請重新登入")
         return live_totp, live_pk
 
     def _verify_required_factors_locked(self, user_row, need_totp: bool, need_pk: bool,
@@ -940,14 +1042,14 @@ class MultiUserAuth:
             )
         method_suffix = ""
         if need_totp:
-            ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
+            ip_ts = self.consume_rate_limit(f"login_ip:{rate_limit_ip(ip)}", limit=20, window=300.0)
             mfa_ts = self._reserve_mfa_attempt(user["id"])
             with self._lock:
                 fresh = self._conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
                 method_suffix = " + " + self._verify_required_factors_locked(
                     fresh, True, False, totp_code, None, "login_mfa", "", ip
                 )
-            self.refund_rate_limit(f"login_ip:{ip}", ip_ts)
+            self.refund_rate_limit(f"login_ip:{rate_limit_ip(ip)}", ip_ts)
             self.refund_rate_limit(f"mfa_acct:{user['id']}", mfa_ts)
         sess, csrf = self.issue_web_session(user["id"])
         method_label = f"Email + 密碼{method_suffix}"
@@ -960,11 +1062,11 @@ class MultiUserAuth:
     async def complete_web_login_mfa(self, mfa_ticket: str, totp_code: str = "",
                                      passkey_assertion: dict | None = None,
                                      ip: str = "", user_agent: str = "") -> dict:
-        # BE-08: every limit is reserved up front and refunded only when the login succeeds.
-        ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
+        # Every limit is reserved up front and refunded only when the login succeeds.
+        ip_ts = self.consume_rate_limit(f"login_ip:{rate_limit_ip(ip)}", limit=20, window=300.0)
         ticket = self._verify_token(self._mfa_ticket_key, "login_mfa", mfa_ticket)
         if ticket is None or ticket.get("flow") != "web":
-            raise PermissionError("登入驗證票證無效或已過期")
+            raise PermissionError("mfa_ticket_invalid: 登入驗證票證無效或已過期")
         uid = ticket["uid"]
         self.check_mfa_nonce_unused(ticket["nonce"])
         mfa_ts = self._reserve_mfa_attempt(uid, ticket["nonce"])
@@ -980,7 +1082,7 @@ class MultiUserAuth:
             self.mark_mfa_nonce_used(ticket["nonce"])
             method_label = f"Email + 密碼 + {suffix}" if suffix else "Email + 密碼"
             self._audit(uid, "login_web", ip, method_label)
-        self.refund_rate_limit(f"login_ip:{ip}", ip_ts)
+        self.refund_rate_limit(f"login_ip:{rate_limit_ip(ip)}", ip_ts)
         self.refund_rate_limit(f"mfa_acct:{uid}", mfa_ts)
         sess, csrf = self.issue_web_session(uid)
         await self._send_login_notification_safe(
@@ -1031,7 +1133,7 @@ class MultiUserAuth:
 
     async def start_password_reset(self, email: str, ip: str = "") -> dict:
         """Sends a 6-digit password reset code if the email exists (never discloses existence)."""
-        self.consume_rate_limit(f"pwreset_ip:{ip}", limit=5, window=600.0)
+        self.consume_rate_limit(f"pwreset_ip:{rate_limit_ip(ip)}", limit=5, window=600.0)
         norm_email = normalize_email(email)
         self.consume_rate_limit(f"pwreset_email:{norm_email}", limit=3, window=600.0)
         now = int(time.time())
@@ -1057,7 +1159,7 @@ class MultiUserAuth:
     async def complete_password_reset(self, email: str, email_code: str, new_password: str,
                                       totp_code: str = "", passkey_assertion: dict | None = None,
                                       ip: str = "") -> dict:
-        self.consume_rate_limit(f"pwreset_fin_ip:{ip}", limit=10, window=600.0)
+        self.consume_rate_limit(f"pwreset_fin_ip:{rate_limit_ip(ip)}", limit=10, window=600.0)
         norm_email = normalize_email(email)
         self.consume_rate_limit(f"pwreset_fin_email:{norm_email}", limit=5, window=600.0)
         validate_password_strength(new_password, norm_email)
@@ -1180,7 +1282,7 @@ class MultiUserAuth:
         except Exception:
             pass
 
-    # ---------- App Login & Auto-Pairing to User's Own MCP + Device Quota (1 free / 4 paid) ----------
+    # ---------- App Login & Auto-Pairing to User's Own MCP + Device Quota (FREE_MAX_DEVICES) ----------
 
     def _effective_active_ids_locked(self, user_id: str, max_dev: int) -> set[str]:
         limit = max(1, int(max_dev))
@@ -1286,7 +1388,7 @@ class MultiUserAuth:
             )
         method_label = "Android App 登入並自動配對"
         if need_totp:
-            ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
+            ip_ts = self.consume_rate_limit(f"login_ip:{rate_limit_ip(ip)}", limit=20, window=300.0)
             mfa_ts = self._reserve_mfa_attempt(user["id"])
             with self._lock:
                 fresh = self._conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
@@ -1294,7 +1396,7 @@ class MultiUserAuth:
                     fresh, True, False, totp_code, None, "login_mfa", "", ip
                 )
                 method_label = f"Android App 登入（{suffix}）"
-            self.refund_rate_limit(f"login_ip:{ip}", ip_ts)
+            self.refund_rate_limit(f"login_ip:{rate_limit_ip(ip)}", ip_ts)
             self.refund_rate_limit(f"mfa_acct:{user['id']}", mfa_ts)
         return await self._finalize_app_pairing(
             user["id"], clean_dev_id, safe_dev_name, method_label, ip, user_agent
@@ -1303,11 +1405,11 @@ class MultiUserAuth:
     async def complete_app_login_mfa(self, mfa_ticket: str, totp_code: str = "",
                                      passkey_assertion: dict | None = None,
                                      ip: str = "", user_agent: str = "") -> dict:
-        # BE-08: every limit is reserved up front and refunded only when the login succeeds.
-        ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
+        # Every limit is reserved up front and refunded only when the login succeeds.
+        ip_ts = self.consume_rate_limit(f"login_ip:{rate_limit_ip(ip)}", limit=20, window=300.0)
         ticket = self._verify_token(self._mfa_ticket_key, "login_mfa", mfa_ticket)
         if ticket is None or ticket.get("flow") != "app":
-            raise PermissionError("登入驗證票證無效或已過期")
+            raise PermissionError("mfa_ticket_invalid: 登入驗證票證無效或已過期")
         uid = ticket["uid"]
         self.check_mfa_nonce_unused(ticket["nonce"])
         mfa_ts = self._reserve_mfa_attempt(uid, ticket["nonce"])
@@ -1321,7 +1423,7 @@ class MultiUserAuth:
                 totp_code, passkey_assertion, "login_mfa", ticket["nonce"], ip,
             )
             self.mark_mfa_nonce_used(ticket["nonce"])
-        self.refund_rate_limit(f"login_ip:{ip}", ip_ts)
+        self.refund_rate_limit(f"login_ip:{rate_limit_ip(ip)}", ip_ts)
         self.refund_rate_limit(f"mfa_acct:{uid}", mfa_ts)
         return await self._finalize_app_pairing(
             uid, ticket["dev_id"], ticket["dev_name"],
@@ -1331,7 +1433,7 @@ class MultiUserAuth:
 
     def authenticate_device_token(self, raw_token: str, require_active: bool = False) -> dict | None:
         tok = (raw_token or "").strip()
-        if not tok.startswith("pmd_") or len(tok) > 256:
+        if not tok.startswith("pmd_") or len(tok) > 256 or not tok.isascii():
             return None
         sha = hashlib.sha256(tok.encode("ascii")).hexdigest()
         with self._lock:
@@ -1519,9 +1621,12 @@ class MultiUserAuth:
         if purpose == "bind":
             if not user_id:
                 raise PermissionError("必須先登入既有帳號才能綁定第三方帳號")
-            # R2-BE-06: binding a third-party OAuth login grants future sign-in access, so require
-            # Step-Up verification (current password + hardware Passkey if bound; optional TOTP here
-            # or mandatory at callback if TOTP is enabled).
+            # Binding a third-party OAuth login grants future sign-in access, so require Step-Up verification
+            # (current password + hardware Passkey if bound; optional TOTP here or mandatory at callback if
+            # TOTP is enabled). The attempt is reserved up front (20 per 5 minutes per account) and given back
+            # once the factors check out, so only a failed step-up (guessing the TOTP code) is throttled.
+            bind_key = f"social_bind:{user_id}"
+            bind_ts = self.consume_rate_limit(bind_key, limit=20, window=300.0)
             self._require_current_password(user_id, password)
             with self._lock:
                 u = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -1546,6 +1651,7 @@ class MultiUserAuth:
                         (step, int(time.time()), user_id),
                     )
                     totp_verified = True
+            self.refund_rate_limit(bind_key, bind_ts)
         now = time.time()
         with self._lock:
             for k in [k for k, v in list(self._social_states.items()) if v["exp"] < now]:
@@ -1570,7 +1676,7 @@ class MultiUserAuth:
     async def handle_social_callback(self, provider: str, state: str, code: str,
                                      session_user_id: str = "", totp_code: str = "",
                                      ip: str = "", user_agent: str = "") -> dict:
-        self.check_rate_limit(f"social_cb:{ip}", limit=15, window=60.0)
+        self.check_rate_limit(f"social_cb:{rate_limit_ip(ip)}", limit=15, window=60.0)
         if provider not in SOCIAL_PROVIDERS:
             raise ValueError("unsupported provider")
         with self._lock:
@@ -1630,7 +1736,7 @@ class MultiUserAuth:
                 (provider, ext_uid),
             ).fetchone()
         if bound is None:
-            self.record_failure(f"social_cb:{ip}")
+            self.record_failure(f"social_cb:{rate_limit_ip(ip)}")
             raise PermissionError(
                 "social_not_bound: Google / GitHub / Meta 僅供已註冊帳號綁定後登入，無法直接註冊"
             )
@@ -1639,7 +1745,9 @@ class MultiUserAuth:
             sess, csrf = self.issue_web_session(bound["id"])
             method_label = f"{provider.capitalize()} 綁定登入"
             self._audit(bound["id"], f"login_social:{provider}", ip, method_label)
-            await self._send_login_notification_safe(bound["email"], method=method_label, ip=ip)
+            await self._send_login_notification_safe(
+                bound["email"], method=method_label, ip=ip, user_agent=user_agent
+            )
             return {"action": "logged_in", "session": sess, "csrf_token": csrf, "account": self.account_summary(bound["id"])}
         return self._issue_login_mfa_challenge(
             bound["id"], "social", need_totp, cred_ids, extra={"prv": provider},
@@ -1649,11 +1757,11 @@ class MultiUserAuth:
     async def complete_social_login_mfa(self, mfa_ticket: str, totp_code: str = "",
                                         passkey_assertion: dict | None = None,
                                         ip: str = "", user_agent: str = "") -> dict:
-        # BE-08: every limit is reserved up front and refunded only when the login succeeds.
-        ip_ts = self.consume_rate_limit(f"login_ip:{ip}", limit=20, window=300.0)
+        # Every limit is reserved up front and refunded only when the login succeeds.
+        ip_ts = self.consume_rate_limit(f"login_ip:{rate_limit_ip(ip)}", limit=20, window=300.0)
         ticket = self._verify_token(self._mfa_ticket_key, "login_mfa", mfa_ticket)
         if ticket is None or ticket.get("flow") != "social":
-            raise PermissionError("MFA 驗證票證無效或已過期")
+            raise PermissionError("mfa_ticket_invalid: MFA 驗證票證無效或已過期")
         uid = ticket["uid"]
         provider = ticket["prv"]
         self.check_mfa_nonce_unused(ticket["nonce"])
@@ -1671,7 +1779,7 @@ class MultiUserAuth:
             method_label = f"{provider.capitalize()} + {suffix}" if suffix else provider.capitalize()
             self.mark_mfa_nonce_used(ticket["nonce"])
             self._audit(uid, f"login_social:{provider}", ip, method_label)
-        self.refund_rate_limit(f"login_ip:{ip}", ip_ts)
+        self.refund_rate_limit(f"login_ip:{rate_limit_ip(ip)}", ip_ts)
         self.refund_rate_limit(f"mfa_acct:{uid}", mfa_ts)
 
         sess, csrf = self.issue_web_session(uid)
@@ -1710,8 +1818,9 @@ class MultiUserAuth:
                                       password: str = "",
                                       ip: str = "",
                                       totp_code: str = "") -> dict:
-        # BE-09: a new sign-in factor may only be bound after EVERY factor already on the account has been
-        # presented again; password + session alone must not be enough to add a Passkey to a TOTP account.
+        # A hardware key may only be added after the password and, when the account has TOTP, its code have been
+        # presented again; password + session alone must not be enough to add a Passkey to a TOTP account. A key
+        # already on the account is not asked for (see below), so such an account must have TOTP to add another.
         # The attempt is reserved atomically up front (20 per 5 minutes per account) and given back once the
         # existing factors check out, so only failed re-authentication (i.e. guessing) is throttled.
         add_key = f"add_pk:{user_id}"
@@ -1738,7 +1847,7 @@ class MultiUserAuth:
                     "UPDATE users SET last_totp_step = ?, updated_at = ? WHERE id = ?",
                     (step, int(time.time()), user_id),
                 )
-        # BE-01: Adding an additional hardware key requires BOTH current password AND TOTP (never password-only
+        # Adding an additional hardware key requires BOTH current password AND TOTP (never password-only
         # once a Passkey is bound); a touch of the old key is not asked for, which would mean swapping USB keys.
         self.refund_rate_limit(add_key, add_ts)
         verified = self.webauthn.verify_hardware_registration(user_id, credential)
@@ -1968,38 +2077,65 @@ class MultiUserAuth:
             self._conn.execute("DELETE FROM mcp_client_tokens WHERE user_id = ?", (user_id,))
             self._audit(user_id, "mcp_all_revoked", ip)
 
-    def issue_mcp_access_token(self, user_id: str, grant_id: str, ttl: int = 3600, max_exp: int | None = None) -> str:
+    @staticmethod
+    def mcp_access_expires_in(access_token: str) -> int:
+        """The seconds an access token issued just now is good for: under an hour when its grant ends sooner."""
+        raw = access_token.removeprefix("pma2_").rsplit(".", 1)[0]
+        exp = int(json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))["exp"])
+        return max(1, exp - int(time.time()))
+
+    def issue_mcp_access_token(self, user_id: str, grant_id: str, ttl: int = 3600, max_exp: int | None = None,
+                               aud: str | None = None) -> str:
+        """`aud` (RFC 8707) binds the token to one personal link; without it the token works on all of the account's addresses."""
         exp = int(time.time()) + ttl
         if max_exp is not None and int(max_exp) > 0:
             exp = min(exp, int(max_exp))
-        return "pma2_" + self._sign_token(self._oauth_key, "mcp_access", {
+        payload = {
             "p": "mcp_access",
             "uid": user_id,
             "gid": grant_id,
             "exp": exp,
-        })
+        }
+        if aud:
+            payload["aud"] = aud
+        return "pma2_" + self._sign_token(self._oauth_key, "mcp_access", payload)
 
     def issue_mcp_refresh_token(self, user_id: str, grant_id: str, client_id: str,
-                                gen: int, ttl: int = 86400 * MAX_GRANT_DAYS, max_exp: int | None = None) -> str:
+                                gen: int, ttl: int = 86400 * MAX_GRANT_DAYS, max_exp: int | None = None,
+                                aud: str | None = None) -> str:
         exp = int(time.time()) + min(ttl, 86400 * MAX_GRANT_DAYS)
         if max_exp is not None and int(max_exp) > 0:
             exp = min(exp, int(max_exp))
-        return "pmr2_" + self._sign_token(self._oauth_key, "mcp_refresh", {
+        payload = {
             "p": "mcp_refresh",
             "uid": user_id,
             "gid": grant_id,
             "cid": client_id,
             "gen": gen,
             "exp": exp,
-        })
+        }
+        if aud:  # the binding goes with the grant: every pair refreshed from this token is bound to the same link
+            payload["aud"] = aud
+        return "pmr2_" + self._sign_token(self._oauth_key, "mcp_refresh", payload)
 
-    def rotate_mcp_refresh_token(self, raw_refresh: str, client_id: str) -> tuple[str, str, str]:
-        """Returns (user_id, new_access_token, new_refresh_token) with rotation and a 60s transient retry grace window."""
+    def rotate_mcp_refresh_token(self, raw_refresh: str, client_id: str,
+                                 requested_aud: str | None = None) -> tuple[str, str, str]:
+        """Returns (user_id, new_access_token, new_refresh_token) with rotation and a 60s transient retry grace window.
+
+        `requested_aud` is what the request's RFC 8707 resource binds ("" for an address that binds nothing), or None
+        when it names none."""
         if not raw_refresh.startswith("pmr2_"):
             raise PermissionError("invalid refresh token")
         obj = self._verify_token(self._oauth_key, "mcp_refresh", raw_refresh[5:])
         if obj is None or obj.get("cid") != client_id:
             raise PermissionError("invalid refresh token")
+        aud = obj.get("aud") if isinstance(obj.get("aud"), str) else None
+        # A grant bound to one link is refreshed for that link only, so a client that moved elsewhere signs in again
+        # rather than getting tokens that address refuses. Nothing changes for an unbound grant.
+        if aud and requested_aud is not None and requested_aud != aud:
+            err = PermissionError("this grant is for another MCP address")
+            setattr(err, "invalid_target", True)
+            raise err
         uid, gid, gen = obj["uid"], obj["gid"], int(obj["gen"])
         now = int(time.time())
         now_m = time.monotonic()
@@ -2035,8 +2171,8 @@ class MultiUserAuth:
             self._conn.execute(
                 "UPDATE mcp_oauth_grants SET generation = ? WHERE grant_id = ?", (next_gen, gid)
             )
-            new_access = self.issue_mcp_access_token(uid, gid, max_exp=grant_exp or None)
-            new_refresh = self.issue_mcp_refresh_token(uid, gid, client_id, next_gen, max_exp=grant_exp or None)
+            new_access = self.issue_mcp_access_token(uid, gid, max_exp=grant_exp or None, aud=aud)
+            new_refresh = self.issue_mcp_refresh_token(uid, gid, client_id, next_gen, max_exp=grant_exp or None, aud=aud)
             self._refresh_grace[(gid, gen)] = (now_m + 60.0, new_access, new_refresh)
         return (uid, new_access, new_refresh)
 
@@ -2071,6 +2207,8 @@ class MultiUserAuth:
                     "mcp_slug_expires_at": int(row["mcp_slug_expires_at"] or 0),
                     "caller": f"oauth:{obj['gid'][:8]}",
                     "expires_at": min(exp_candidates) if exp_candidates else 0,
+                    # The personal link the token is bound to (RFC 8707), or None: see oauth.audience_allows.
+                    "aud": obj.get("aud") if isinstance(obj.get("aud"), str) else None,
                 }
 
         tok_sha = hashlib.sha256(tok.encode("utf-8")).hexdigest()

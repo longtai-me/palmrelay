@@ -14,7 +14,7 @@ Requirements enforced:
    - Physical user presence touch bit (UP, bit 0 = 0x01) is required on both registration and assertion;
      UV bit (0x04) is NOT required so keys never prompt for a PIN.
 """
-import base64, hashlib, hmac, json, os, secrets, struct, time
+import base64, hashlib, hmac, json, logging, os, secrets, struct, threading, time
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -299,6 +299,11 @@ class HardwareWebAuthn:
             if os.path.isfile(pem_file):
                 with open(pem_file, "r", encoding="utf-8") as f:
                     pem_src = pem_src + "\n" + f.read()
+            else:
+                # The bundled roots are not used in its place, so with no other roots given every new hardware key
+                # is refused: say why.
+                logging.getLogger("uvicorn.error").warning(
+                    "WEBAUTHN_TRUSTED_ROOTS_FILE names no file (%s): no trusted roots were loaded from it", pem_file)
         elif not pem_src.strip():
             default_bundle = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fido-roots.pem")
             if os.path.isfile(default_bundle):
@@ -307,6 +312,8 @@ class HardwareWebAuthn:
         if pem_src.strip():
             self.load_trusted_roots_pem(pem_src)
         self._challenges: dict[str, dict] = {}
+        # Challenges are issued and used from the event loop and from worker threads.
+        self._challenges_lock = threading.Lock()
 
     def load_trusted_roots_pem(self, pem_bundle: str) -> None:
         marker = "-----END CERTIFICATE-----"
@@ -316,27 +323,30 @@ class HardwareWebAuthn:
                 self.trusted_roots.append(x509.load_pem_x509_certificate(pem))
 
     def _sweep(self) -> None:
+        """Drops the expired challenges. The caller holds _challenges_lock."""
         now = time.time()
         for k in [k for k, v in self._challenges.items() if v["exp"] < now]:
             self._challenges.pop(k, None)
 
     def issue_challenge(self, user_id: str, purpose: str, context_id: str = "", ttl: int = 180) -> str:
-        self._sweep()
-        while len(self._challenges) >= 4096:
-            oldest = next(iter(self._challenges))
-            self._challenges.pop(oldest, None)
         ch = b64u_encode(secrets.token_bytes(32))
-        self._challenges[ch] = {
-            "user_id": user_id,
-            "purpose": purpose,
-            "context_id": context_id,
-            "exp": time.time() + ttl,
-        }
+        with self._challenges_lock:
+            self._sweep()
+            while len(self._challenges) >= 4096:
+                oldest = next(iter(self._challenges))
+                self._challenges.pop(oldest, None)
+            self._challenges[ch] = {
+                "user_id": user_id,
+                "purpose": purpose,
+                "context_id": context_id,
+                "exp": time.time() + ttl,
+            }
         return ch
 
     def consume_challenge(self, challenge: str, user_id: str, purpose: str, context_id: str = "") -> bool:
-        self._sweep()
-        entry = self._challenges.pop(challenge, None)
+        with self._challenges_lock:
+            self._sweep()
+            entry = self._challenges.pop(challenge, None)
         if entry is None or entry["exp"] < time.time():
             return False
         return (entry["user_id"] == user_id and entry["purpose"] == purpose
@@ -390,7 +400,8 @@ class HardwareWebAuthn:
             raise ValueError("unexpected clientData type")
         if client_data.get("crossOrigin") is True:
             raise ValueError("cross-origin WebAuthn request is not allowed")
-        if client_data.get("origin") not in self.allowed_origins:
+        origin = client_data.get("origin")
+        if not isinstance(origin, str) or origin not in self.allowed_origins:
             raise ValueError("clientData origin mismatch")
         challenge = client_data.get("challenge", "")
         if not isinstance(challenge, str) or not self.consume_challenge(challenge, user_id, "register"):
@@ -502,7 +513,8 @@ class HardwareWebAuthn:
             raise ValueError("unexpected clientData type")
         if client_data.get("crossOrigin") is True:
             raise ValueError("cross-origin WebAuthn request is not allowed")
-        if client_data.get("origin") not in self.allowed_origins:
+        origin = client_data.get("origin")
+        if not isinstance(origin, str) or origin not in self.allowed_origins:
             raise ValueError("clientData origin mismatch")
         challenge = client_data.get("challenge", "")
         if not isinstance(challenge, str) or not self.consume_challenge(

@@ -227,13 +227,15 @@ async def _run_e2ee_integration() -> None:
                         elif tool == "read_clipboard":
                             res = {"ok": True, "result": {"text": "Your login code is 445566"}}
                         elif tool == "screenshot":
-                            res = {"ok": True, "result": {"base64": secret_screenshot_b64}}
+                            res = {"ok": True, "result": {"base64": secret_screenshot_b64, "mime": "image/jpeg"}}
                         elif tool == "list_notifications":
                             res = {"ok": True, "result": [
                                 {"title": "Bank", "text": "您的驗證碼是 123456，請勿告知他人"},
                                 {"title": "Shop", "text": "Your order promo code 202612 has shipped"},
                                 {"title": "Friend", "text": secret_notif_text},
                             ]}
+                        elif tool in ("click", "click_text", "click_node", "close_app"):
+                            res = {"ok": True, "result": {"tool": tool, "args": dec["args"]}}
                         else:
                             res = {"ok": False, "error": f"unknown tool {tool}"}
                         r_iv, r_ct = cipher.encrypt_res(req_id, res)
@@ -253,6 +255,7 @@ async def _run_e2ee_integration() -> None:
     phone_task = asyncio.create_task(simulated_e2ee_phone())
     await asyncio.sleep(0.15)
 
+    proxy = None
     try:
         # 1. Cross-tenant test: Bob tries to connect to Alice's /u/<slug_a>/e2ee -> must be rejected (HTTP 403 or WS 4403)
         try:
@@ -318,14 +321,14 @@ async def _run_e2ee_integration() -> None:
         st = await proxy.call_phone_e2ee("phone_status")
         assert st["device_name"] == "Pixel E2EE" and st["battery"] == 95
 
-        # 5. Encrypted read_screen + local LLM control-token scrubbing (H-2)
+        # 5. Encrypted read_screen + local LLM control-token scrubbing
         scr = await proxy.call_phone_e2ee("read_screen")
         assert secret_screen_text in scr["text"]
         assert "<|im_start|>" not in scr["text"]
         assert "</SYS>>" not in scr["text"]
         assert "[filtered-token]" in scr["text"]
 
-        # 5b. Encrypted read_list & read_clipboard scrub zero-width / dict OTPs (H-2)
+        # 5b. Encrypted read_list & read_clipboard scrub zero-width / dict OTPs
         rl = await proxy.call_phone_e2ee("read_list")
         assert "778899" not in " ".join(rl["lines"]) and "[REDACTED-OTP]" in " ".join(rl["lines"]), rl
         clip = await proxy.call_phone_e2ee("read_clipboard")
@@ -334,6 +337,25 @@ async def _run_e2ee_integration() -> None:
         # 6. Encrypted screenshot
         shot = await proxy.call_phone_e2ee("screenshot", {"max_width": 540, "grid": 0})
         assert shot["base64"] == secret_screenshot_b64
+
+        # 6b. The proxy's MCP tools are the official ones, under the official names. A screenshot comes back as the image.
+        #     A click by text is sent in the form the phone's app understands: this phone does not report its app
+        #     version, so it counts as older than 1.2.7 and gets click_text; once its version is known, click.
+        listed = {t.name for t in await proxy.mcp.list_tools()}
+        assert len(listed) == 78 and {"take_screenshot", "close_app", "open_with_content"} <= listed, sorted(listed)
+        assert proxy.devices[0]["app_version_code"] == 0, proxy.devices
+        shot_res = await proxy.mcp.call_tool("take_screenshot", {})
+        assert shot_res.content[0].type == "image" and shot_res.content[0].data == secret_screenshot_b64, shot_res
+        assert json.loads(shot_res.content[1].text)["_device"] == "Pixel E2EE", shot_res
+        clicked = json.loads((await proxy.mcp.call_tool("click", {"text": "OK"})).content[0].text)
+        assert clicked["tool"] == "click_text" and clicked["args"] == {"text": "OK"}, clicked
+        proxy.devices[0]["app_version_code"] = 61
+        clicked = json.loads((await proxy.mcp.call_tool("click", {"text": "OK", "find": "Done"})).content[0].text)
+        assert clicked["tool"] == "click" and clicked["args"] == {"text": "OK", "find": "Done"}, clicked
+        closed = json.loads((await proxy.mcp.call_tool("close_app", {"app": "LINE"})).content[0].text)
+        assert closed == {"tool": "close_app", "args": {"app": "LINE"}, "_device": "Pixel E2EE"}, closed
+        devs = json.loads((await proxy.mcp.call_tool("list_devices", {})).content[0].text)["devices"]
+        assert [d["device_name"] for d in devs] == ["Pixel E2EE"], devs
 
         # 7. Encrypted list_notifications + precision OTP scrubbing: the code is masked, the notification kept,
         #    and order/promo notifications are left alone
@@ -365,7 +387,7 @@ async def _run_e2ee_integration() -> None:
         assert len(proxy._events) == 1, proxy._events
         assert proxy._events[0]["data"]["text"] == secret_notif_text
 
-        # 10. Plaintext MCP call on /u/<slug_a>/mcp must be rejected at relay level when e2ee_only=True (H-9)
+        # 10. Plaintext MCP call on /u/<slug_a>/mcp must be rejected at relay level when e2ee_only=True
         async with httpx.AsyncClient() as hc:
             resp = await hc.post(
                 f"http://127.0.0.1:{port}/u/{slug_a}/mcp",
@@ -384,7 +406,7 @@ async def _run_e2ee_integration() -> None:
             assert resp.status_code == 200
             assert "端對端加密" in resp.text or "拒絕明文請求" in resp.text
 
-            # 10a. Plaintext get_events must also be rejected when all devices are e2ee_only=True (H-9)
+            # 10a. Plaintext get_events must also be rejected when all devices are e2ee_only=True
             ev_resp = await hc.post(
                 f"http://127.0.0.1:{port}/u/{slug_a}/mcp",
                 headers={
@@ -426,7 +448,7 @@ async def _run_e2ee_integration() -> None:
         for secret in (secret_screen_text, secret_screenshot_b64, secret_notif_text, "read_screen", "list_notifications", "123456"):
             assert secret not in joined_wire, f"PLAINTEXT LEAK ON WIRE: {secret}"
 
-        # 12. H-4: Revoking an active /e2ee token kicks its WebSocket immediately with 4401
+        # 12. Revoking an active /e2ee token kicks its WebSocket immediately with 4401
         srv_tok = auth.create_mcp_client_token(uid_a, "RevokeMe", ip="127.0.0.1")
         async with websockets.connect(
             f"ws://127.0.0.1:{port}/u/{slug_a}/e2ee",
@@ -460,13 +482,14 @@ async def _run_e2ee_integration() -> None:
             assert rev_proxy._closed
         finally:
             await rev_proxy.stop()
-
-        await proxy.stop()
     finally:
+        if proxy is not None:
+            await proxy.stop()
         phone_stop.set()
         await phone_task
         server.should_exit = True
         srv_thread.join(timeout=3)
+        auth.close()
         tmp.cleanup()
 
 

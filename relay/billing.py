@@ -14,7 +14,7 @@ FREE_MAX_DEVICES = 1
 
 def get_free_max_devices() -> int:
     raw = os.environ.get("FREE_MAX_DEVICES", "").strip()
-    if raw.isdigit():
+    if raw.isdecimal():
         return max(1, min(100, int(raw)))
     return FREE_MAX_DEVICES
 
@@ -22,9 +22,9 @@ def get_free_max_devices() -> int:
 def get_free_max_ai_grants() -> int:
     """AI grants per free account. FREE_MAX_AI_GRANTS wins; otherwise 2 per phone when FREE_MAX_DEVICES is set, else 1."""
     raw = os.environ.get("FREE_MAX_AI_GRANTS", "").strip()
-    if raw.isdigit():
+    if raw.isdecimal():
         return max(1, min(200, int(raw)))
-    if os.environ.get("FREE_MAX_DEVICES", "").strip().isdigit():
+    if os.environ.get("FREE_MAX_DEVICES", "").strip().isdecimal():
         return get_free_max_devices() * 2
     return 1
 
@@ -32,6 +32,6 @@ def get_free_max_ai_grants() -> int:
 def get_device_switch_cooldown_seconds() -> int:
     """Wait after switching or removing an active phone (default 1 hour; 0 turns it off)."""
     raw = os.environ.get("DEVICE_SWITCH_COOLDOWN_SECONDS", "").strip()
-    if raw.isdigit():
+    if raw.isdecimal():
         return min(7 * 86400, int(raw))
     return 3600

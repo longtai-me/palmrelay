@@ -3,7 +3,7 @@
 > PalmRelay lets AI assistants (Claude, ChatGPT, Gemini, Cursor and other MCP clients) operate an Android phone over MCP (Model Context Protocol). The phone connects out to a relay, so no ports are opened; the relay forwards in real time and does not store content.
 > PalmRelay 讓 AI 透過 MCP 操作你的 Android 手機。手機主動連出、不必開埠；中繼即時轉發、不留存內容。
 
-This file is the long version of https://palmrelay.org/llms.txt. The short file is repeated below, followed by the complete MCP tool list.
+This file is the long version of https://palmrelay.org/llms.txt. The complete MCP tool list comes first; the short file is repeated after it.
 
 ## Endpoints and tool counts
 
@@ -11,7 +11,7 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 - Personal endpoint: `https://palmrelay.org/u/<slug>/mcp`. Lists 78 tools; the 15 extra ones are marked "personal URL only" below.
 - Every tool works on every plan. Plans differ in allowances only: how many phones and AIs can be connected, daily calls and transfer, image width and file size. On a self-hosted relay the operator sets these.
 - Names: 15 tools are listed under verb-first names; the earlier names are still accepted (`torch` → `set_torch`, `brightness` → `set_brightness`, `dnd` → `set_dnd`, `screenshot` → `take_screenshot`, `network_info` → `get_network_info`, `call_log` → `list_calls`, `app_traffic` → `get_app_traffic`, `phone_status` → `get_phone_status`, `media_key` → `press_media_key`, `edit_key` → `press_edit_key`, `press` → `press_system_button`, `list_events` → `list_calendar_events`, `add_event` → `add_calendar_event`, `notification_history` → `list_notification_history`, `get_events` → `wait_for_notifications`). Three tools are no longer listed but can still be called: `click_text` and `click_node` (covered by `click`) and `open_and_wait` (use `open_url` then `wait_for`).
-- A self-hosted relay lists 79 tools on the personal URL and 64 on the shared URL (which leaves out 15: shell, installing apps, scripts and similar). It uses, and only accepts, the earlier names; `click_text`, `click_node` and `open_and_wait` are still in its list. It does not have `open_with_content` or `close_app`. Its `click` takes an element index only (use `click_text` or `click_node` to tap by text or id). The 10 `virtual_screen_*` tools, `batch_actions` and `run_script` need app 1.2.19 or later.
+- A self-hosted relay lists the same tools on both URLs, under the same names and with the same parameters, and accepts the old names too; an older self-hosted relay lists the original names only (for example `screenshot`) until it is updated. On a self-hosted relay, the background virtual screen (`virtual_screen_*`), `batch_actions`, `run_script` and the `sequence`, `points`, `shot_id` and `submit_text` arguments need app 1.2.19 or later.
 
 ## Rules that apply to every tool
 
@@ -50,7 +50,7 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 
 - `read_sms`: Reads recent SMS messages, optionally from one sender. One-time codes are masked. [read-only]
 - `list_calls`: Reads recent calls: number, contact, time, and whether missed, incoming or outgoing. [read-only]
-- `search_contacts`: Finds a contact's phone number by name or part of a name. [read-only]
+- `search_contacts`: Finds a contact's phone number by name or part of a name, or the contact a phone number belongs to. [read-only]
 
 ### Files (read, save & download) (4)
 
@@ -154,7 +154,7 @@ This file is the long version of https://palmrelay.org/llms.txt. The short file 
 - `list_apps`：列出已安裝的 App 名稱與套件名稱。
 - `read_sms`：讀取最近的簡訊，可指定寄件者；驗證碼會被遮蔽。
 - `list_calls`：讀取最近的通話紀錄（號碼、聯絡人、時間、來電／去電／未接）。
-- `search_contacts`：用姓名或部分姓名找聯絡人的電話號碼。
+- `search_contacts`：用姓名或部分姓名找聯絡人的電話號碼，也可用電話號碼查是哪位聯絡人。
 - `list_files`：列出手機上最近的照片、截圖、影片、音訊、下載或文件。
 - `get_file`：讀取 list_files 回傳的檔案；圖片會縮小，其他檔案受方案大小上限限制。
 - `get_location`：取得手機目前位置（經緯度與精確度）。
@@ -239,7 +239,7 @@ The rest of this file is the content of llms.txt.
 - 連線方式：雲端 AI 以 OAuth 2.1 + PKCE 連接專屬網址 `https://palmrelay.org/u/<slug>/mcp`；本機 AI（Claude Desktop、Cursor、Claude Code、Codex）可透過 `local_proxy.py` 走 AES-256-GCM 端對端加密盲中繼。
 - MCP 網址有兩種：共用網址 `https://palmrelay.org/mcp` 只接受 OAuth，列出 63 項工具；個人網址 `https://palmrelay.org/u/<slug>/mcp` 列出 78 項（多出的 15 項是執行 shell、安裝 App、腳本等，只在個人網址提供）。完整清單見 https://palmrelay.org/tools 。
 - 端對端加密盲中繼只適用於經 `local_proxy.py` 連線的本機 AI；ChatGPT、Claude 網頁版等雲端 AI 走標準 TLS 連線，不適用。
-- 硬體 Passkey（1.2.14 起）：開啟「用 Passkey 觸碰代替按允許」並綁定 FIDO2 安全金鑰後，可在手機上用 NFC 感應或 USB-C 連接金鑰來核准敏感動作；需使用帳號配對且手機已解鎖，AI 登入授權的確認不適用。1.2.15 起可選三種觸碰模式：嚴格（一律在確認頁上批准）、建議（預設；一般請求可直接觸碰批准，高風險請求須在確認頁上批准）、寬鬆（高風險請求也可直接觸碰批准；金鑰沒有螢幕，觸碰不代表看過請求內容），也可以在 App 內移除已綁定的硬體 Passkey。
+- 硬體 Passkey：開啟「用 Passkey 觸碰代替按允許」並綁定 FIDO2 安全金鑰後，可在手機上用 NFC 感應或 USB-C 連接金鑰來核准敏感動作；需使用帳號配對且手機已解鎖，AI 登入授權的確認不適用。可選三種觸碰模式：嚴格（一律在確認頁上批准）、建議（預設；一般請求可直接觸碰批准，高風險請求須在確認頁上批准）、寬鬆（高風險請求也可直接觸碰批准；金鑰沒有螢幕，觸碰不代表看過請求內容），也可以在 App 內移除已綁定的硬體 Passkey。
 - 所有功能在每個方案都能使用，方案之間只差額度；自架的開源中繼提供相同的背景虛擬螢幕（需 1.2.19 以上的 App），額度由架設者設定。
 - 權限：多組細粒度權限群組，各自可設「不允許／事先詢問／一律允許」，新安裝預設全部「不允許」。以遮蔽方式顯示的密碼欄、系統設定、通知欄與受保護 App（依套件名稱自動列入常見銀行、錢包、驗證器，其他可自行加入）不開放；手機鎖定時不能讀取或操作畫面，其他讀取預設也暫停（可在「其他選項」改為允許）；驗證碼預設遮蔽；白名單 App 的通知可存於手機供 list_notification_history 分包讀取（預設關閉，保留期間由你自己選擇，可隨時關閉與刪除）；可一鍵「暫停所有動作」。
 - 傳簡訊、打電話、回覆訊息、執行腳本：設為「事先詢問」時要在手機上確認。傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問；回覆訊息與執行腳本每次都問。shell 指令與安裝 App 不論設定，每一筆都要在手機上確認。

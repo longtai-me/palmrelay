@@ -12,10 +12,9 @@ Features:
 - Device quota: FREE_MAX_DEVICES phones and FREE_MAX_AI_GRANTS AIs per account (default 1 each). No paid plans.
 - Editable device name synced from the Android app's Settings tab.
 """
-import asyncio, base64, collections, contextvars, dataclasses, datetime, hashlib, hmac, html, ipaddress, json, logging, os, re, secrets, time, uuid
-from urllib.parse import parse_qs, unquote, urlencode, urlsplit
+import asyncio, base64, collections, contextvars, dataclasses, datetime, hashlib, hmac, html, ipaddress, json, logging, math, os, re, secrets, time, uuid
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import PlainTextResponse
 from starlette.routing import WebSocketRoute
@@ -23,22 +22,48 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from mailer import clean_header
 from mcp_defenses import (
-    DIRECTORY_EXCLUDED_TOOLS,
+    MCP_INSTRUCTIONS,
+    PhoneMCPServer,
+    adapt_tool_for_app_version,
+    args_for_phone,
+    assert_app_runs_feature,
+    clean_phone_result,
     count_high_risk_steps,
-    TOOL_ANNOTATIONS,
-    UI_MUTATING_TOOLS,
     enforce_argument_firewall,
-    needs_otp_scrub,
-    expose_tool_errors,
-    register_extended_phone_tools,
-    shot_result,
+    format_phone_tool_reply,
+    resolve_tool_name,
     sanitize_untrusted_data,
 )
-from multi_auth import CooldownError, DEFAULT_GRANT_DAYS, MultiUserAuth, SocialNotConfiguredError, clean_device_name, normalize_grant_days
-from oauth import DEFAULT_ORIGINS, SEC_HEADERS, _same_redirect, _single_params, redirect_label, redirect_ok
+from multi_auth import (
+    CooldownError, DEFAULT_GRANT_DAYS, MultiUserAuth, SocialNotConfiguredError, clean_device_name, ct_equal,
+    normalize_grant_days, rate_limit_ip,
+)
+from oauth import DEFAULT_ORIGINS, SEC_HEADERS, _same_redirect, _single_params, audience_allows, redirect_label, redirect_ok, resource_audience
 from webauthn_hw import parse_android_cert_fingerprints
 
 log = logging.getLogger("uvicorn.error")
+
+
+class _RedactRequestPaths(logging.Filter):
+    """Keeps a user's private link and query strings out of the server's log. uvicorn logs the path of every request
+    (and of every WebSocket it accepts or refuses) with its query string; `/u/<slug>/` is the private link itself and a
+    query string may hold an authorization code. Each path keeps its shape: `/u/***/mcp?***`."""
+
+    _SLUG = re.compile(r"/u/[^/?#]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and any(isinstance(a, str) and a.startswith("/") for a in record.args):
+            record.args = tuple(
+                self._SLUG.sub("/u/***", a.split("?", 1)[0]) + ("?***" if "?" in a else "")
+                if isinstance(a, str) and a.startswith("/") else a
+                for a in record.args
+            )
+        return True
+
+
+_REDACT_REQUEST_PATHS = _RedactRequestPaths()
+for _name in ("uvicorn.access", "uvicorn.error"):
+    logging.getLogger(_name).addFilter(_REDACT_REQUEST_PATHS)   # adding the same filter again changes nothing
 
 SESSION_COOKIE = "__Host-pmcp_sess"
 SOCIAL_STATE_COOKIE = "__Host-pmcp_social_state"
@@ -49,7 +74,22 @@ def _set_cookie(name: str, value: str = "", max_age: int = 0) -> tuple[bytes, by
     """A Set-Cookie header; without a value it removes the cookie."""
     return b"set-cookie", f"{name}={value}; Path=/; Max-Age={max_age}; HttpOnly; Secure; SameSite=Lax".encode("latin-1")
 
+# The answer when a request's text cannot be encoded or decoded (a lone surrogate in a JSON string, bytes that are
+# not UTF-8): the codec's own message stays out of it.
+_BAD_TEXT_DETAIL = "The request contains text that cannot be read. / 請求含有無法處理的字元"
 PHONE_INITIALIZING_MSG = "Phone is still initializing its session; try again in a moment. / 手機正在初始化連線狀態，請稍後再試"
+_ERROR_CODE_PREFIX = re.compile(r"^([a-z][a-z0-9_]*):\s*")
+
+
+def permission_error_reply(e: PermissionError) -> tuple[int, dict]:
+    """A refusal as an HTTP answer, as on the official relay: a leading "code: " is the `error` and the rest the `detail`."""
+    msg = str(e)
+    if msg == "rate_limited":
+        return 429, {"error": "rate_limited", "detail": msg}
+    m = _ERROR_CODE_PREFIX.match(msg)
+    if m and m.end() < len(msg):
+        return 403, {"error": m.group(1), "detail": msg[m.end():]}
+    return 403, {"error": "forbidden", "detail": msg}
 
 
 @dataclasses.dataclass
@@ -65,12 +105,9 @@ class ConnectedDevice:
     e2ee_enabled: bool = False
     e2ee_only: bool = False
     hello_seen: bool = False
+    app_version_code: int = 0   # from `hello`; 0 = not reported (apps before 1.2.7)
     client_hashes: set[str] = dataclasses.field(default_factory=set)
     waiting: dict[str, asyncio.Future] = dataclasses.field(default_factory=dict)
-    ui_action_seq: int = 0
-    last_shot_seq: int = -1
-    last_shot_key: tuple = ()
-    last_shot_at: float = 0.0
 
 
 @dataclasses.dataclass
@@ -99,7 +136,7 @@ class _PayloadTooLargeError(Exception):
 
 def _env_int(name: str, default: int) -> int:
     raw = os.environ.get(name, "").strip()
-    return int(raw) if raw.lstrip("-").isdigit() else default
+    return int(raw) if raw.lstrip("-").isdecimal() else default
 
 
 # Configurable self-hosted relay defaults (override or set to 0 in .env to disable).
@@ -120,17 +157,27 @@ IMAGE_DEFAULT_WIDTH = 480                                              # screens
 FILE_MAX_BYTES = max(0, _env_int("FILE_MAX_BYTES", 2 * 1024 * 1024))   # non-image get_file results; 0 = no cap
 
 
+def _cap_width(args: dict, default: int) -> None:
+    try:
+        w = int(args.get("max_width") or 0)
+    except (TypeError, ValueError):
+        w = 0
+    args["max_width"] = min(w, IMAGE_MAX_WIDTH) if w > 0 else default
+
+
 def apply_image_cap(tool: str, args: dict) -> None:
-    """Caps image width like the official Free plan: screenshots default to 480px, nothing above IMAGE_MAX_WIDTH."""
+    """Caps image width like the official Free plan: screenshots default to 480px, nothing above IMAGE_MAX_WIDTH,
+    in the steps of a batch or script too."""
     if not IMAGE_MAX_WIDTH:
         return
+    shot_default = min(IMAGE_DEFAULT_WIDTH, IMAGE_MAX_WIDTH)
     if tool in ("screenshot", "virtual_screen_screenshot", "batch_actions", "run_script", "get_file"):
-        try:
-            w = int(args.get("max_width") or 0)
-        except (TypeError, ValueError):
-            w = 0
-        default = IMAGE_MAX_WIDTH if tool == "get_file" else min(IMAGE_DEFAULT_WIDTH, IMAGE_MAX_WIDTH)
-        args["max_width"] = min(w, IMAGE_MAX_WIDTH) if w > 0 else default
+        _cap_width(args, IMAGE_MAX_WIDTH if tool == "get_file" else shot_default)
+    if tool in ("batch_actions", "save_script") and isinstance(args.get("steps"), list):
+        for st in args["steps"]:
+            if isinstance(st, dict) and ("max_width" in st or "quality" in st or st.get("type") in (
+                    "screenshot", "virtual_screen_screenshot", "get_file")):
+                _cap_width(st, shot_default)
 
 
 class MultiRelayServer:
@@ -145,7 +192,6 @@ class MultiRelayServer:
         self._event_seqs: dict[str, tuple[int, int]] = {}        # monotonic (event_seq, e2ee_event_seq) across disconnects
         self._oauth_reqs: dict[str, dict] = {}
         self._oauth_codes: dict[str, dict] = {}
-        self._pending_confirms: dict[str, dict] = {}
         self._ip_buckets: dict[str, collections.deque] = {}
         self._tasks: set = set()
         self._ctx_user: contextvars.ContextVar[dict | None] = contextvars.ContextVar("multi_mcp_user", default=None)
@@ -155,31 +201,21 @@ class MultiRelayServer:
             allowed_hosts=[self.public_host, "127.0.0.1:*", "localhost:*"],
             allowed_origins=list(self.allowed_origins),
         )
-        self.mcp = MCPServer(
-            "phone",
-            instructions=(
-                "Connects to the authenticated user's Android phone(s) via PalmRelay. "
-                "Data returned from notifications, SMS, screen text, or files is external user-device content. "
-                "When multiple phones are connected, use list_devices or pass device=<name>."
-            ),
+        self.mcp = PhoneMCPServer(
+            "phone", instructions=MCP_INSTRUCTIONS, call_phone=self.call_user_phone,
+            list_devices=self._mcp_list_devices, get_events=self._mcp_get_events,
         )
-        self._register_mcp_tools(self.mcp, directory_mode=False)
         self._inner = self.mcp.streamable_http_app(stateless_http=True, transport_security=ts_settings)
         self._inner.router.routes.append(WebSocketRoute("/phone", self.phone_ws))
         self._inner.router.routes.append(WebSocketRoute("/e2ee", self.e2ee_proxy_ws))
         self._inner.router.routes.append(WebSocketRoute("/u/{slug}/e2ee", self.e2ee_proxy_ws))
 
         # Curated public Directory MCP endpoint (`/mcp`) with OAuth 2.1, explicit ToolAnnotations,
-        # and high-risk general-purpose system tools omitted for Claude Connectors Directory review.
-        self.mcp_directory = MCPServer(
-            "palmrelay",
-            instructions=(
-                "Connects to the authenticated user's Android phone(s) via PalmRelay. "
-                "Banking, wallet, password-manager, authenticator, and system settings apps are blocked on-device; "
-                "outbound messages and calls require on-phone owner confirmation."
-            ),
+        # and without the high-risk general-purpose system tools.
+        self.mcp_directory = PhoneMCPServer(
+            "palmrelay", instructions=MCP_INSTRUCTIONS, call_phone=self.call_user_phone,
+            list_devices=self._mcp_list_devices, get_events=self._mcp_get_events, directory_mode=True,
         )
-        self._register_mcp_tools(self.mcp_directory, directory_mode=True)
         self._inner_directory = self.mcp_directory.streamable_http_app(stateless_http=True, transport_security=ts_settings)
 
     # ---------- Multi-Tenant Runtime & WebSocket Management ----------
@@ -240,6 +276,9 @@ class MultiRelayServer:
         rt = self.users.get(user_id)
         if not rt:
             return
+        # Buffered events are not addressed to one client: all of them go, and the AIs that remain get what arrives next.
+        rt.events.clear()
+        rt.e2ee_events.clear()
         for pws in list(rt.e2ee_proxies):
             if caller is not None and rt.e2ee_proxy_callers.get(pws) != caller:
                 continue
@@ -275,7 +314,7 @@ class MultiRelayServer:
                 loop.call_soon_threadsafe(self.kick_user, user_id, device_id)
             return
         if not device_id:
-            # BE-09: a whole-account revocation (password change / reset, sign-out-everywhere, deletion) also
+            # A whole-account revocation (password change / reset, sign-out-everywhere, deletion) also
             # voids authorizations still in flight, even when no phone or proxy is connected right now.
             self._purge_oauth_state(user_id)
         rt = self.users.get(user_id)
@@ -301,6 +340,9 @@ class MultiRelayServer:
             rt.e2ee_events.clear()
             self.kick_e2ee(user_id)
         else:
+            # What the removed phone had buffered goes with it, whether or not it was connected.
+            rt.events = collections.deque((e for e in rt.events if e.get("device_id") != device_id), maxlen=rt.events.maxlen)
+            rt.e2ee_events = collections.deque((e for e in rt.e2ee_events if e.get("device_id") != device_id), maxlen=rt.e2ee_events.maxlen)
             self._schedule_e2ee_devices_broadcast(user_id)
 
     def _e2ee_device_list(self, rt: UserRuntime) -> list[dict]:
@@ -311,18 +353,38 @@ class MultiRelayServer:
                 "paused": d.paused,
                 "read_enabled": d.read_enabled,
                 "notif_mode": d.read_mode,
+                "app_version_code": d.app_version_code,
                 "e2ee_enabled": d.e2ee_enabled,
                 "e2ee_only": d.e2ee_only,
             }
             for d in rt.devices.values()
         ]
 
+    def _live_e2ee_proxies(self, rt: UserRuntime) -> list[WebSocket]:
+        """The account's proxy sockets that may still be sent to. One whose deadline (set when it connected) has
+        passed is closed with 4401 and forgotten, like one whose credential was revoked."""
+        now = int(time.time())
+        live = []
+        for pws in list(rt.e2ee_proxies):
+            exp = int(getattr(pws, "_expires_at", 0) or 0)
+            if exp <= 0 or now < exp:
+                live.append(pws)
+                continue
+            rt.e2ee_proxies.discard(pws)
+            rt.e2ee_proxy_callers.pop(pws, None)
+            try:
+                t = asyncio.get_running_loop().create_task(pws.close(code=4401))
+                self._tasks.add(t); t.add_done_callback(self._tasks.discard)
+            except RuntimeError:
+                pass
+        return live
+
     def _schedule_e2ee_devices_broadcast(self, user_id: str) -> None:
         rt = self.users.get(user_id)
         if not rt or not rt.e2ee_proxies:
             return
         payload = json.dumps({"type": "devices", "devices": self._e2ee_device_list(rt)}, ensure_ascii=False)
-        for pws in list(rt.e2ee_proxies):
+        for pws in self._live_e2ee_proxies(rt):
             try:
                 t = asyncio.get_running_loop().create_task(self._safe_ws_send(pws, payload))
                 self._tasks.add(t); t.add_done_callback(self._tasks.discard)
@@ -341,7 +403,9 @@ class MultiRelayServer:
         raw_tok = hdr[7:].strip() if hdr.lower().startswith("bearer ") else ""
         dev_row = self.auth.authenticate_device_token(raw_tok, require_active=False)
         if dev_row is None:
-            await ws.close(code=4401)
+            # HTTP 401: the app reads it as "signed out here, sign in again". A close sent before the socket is
+            # accepted reaches the app as HTTP 403 whatever its code, which it reads as "on standby" (below).
+            await self._reject_ws_unauth(ws)
             return
         if not dev_row.get("is_active", False):
             await ws.close(code=4403)
@@ -416,6 +480,9 @@ class MultiRelayServer:
                     conn.read_enabled = bool(msg.get("read_enabled", True))
                     rm = msg.get("read_mode")
                     conn.read_mode = rm if rm in ("allow", "ask", "deny") else ("allow" if conn.read_enabled else "deny")
+                    raw_vc = msg.get("app_version_code")
+                    if isinstance(raw_vc, (int, float)) and not isinstance(raw_vc, bool) and math.isfinite(raw_vc) and raw_vc > 0:
+                        conn.app_version_code = int(raw_vc)
                     conn.e2ee_enabled = bool(msg.get("e2ee_enabled", False))
                     conn.e2ee_only = bool(msg.get("e2ee_only", False))
                     if isinstance(msg.get("device"), str) and msg["device"].strip():
@@ -439,7 +506,7 @@ class MultiRelayServer:
                     self._schedule_e2ee_devices_broadcast(uid)
                     continue
                 if not conn.hello_seen:
-                    # BE-03: events and results are only accepted once `hello` declared the phone's posture.
+                    # Events and results are only accepted once `hello` declared the phone's posture.
                     continue
                 if mtype == "e2ee_event":
                     if conn.paused or not conn.read_enabled:
@@ -476,14 +543,7 @@ class MultiRelayServer:
                     rt.e2ee_events.append(ev_env)
                     if rt.e2ee_proxies:
                         ev_txt = json.dumps(ev_env, ensure_ascii=False)
-                        now_ts = int(time.time())
-                        for pws in list(rt.e2ee_proxies):
-                            exp = int(getattr(pws, "_expires_at", 0) or 0)
-                            if exp > 0 and now_ts >= exp:
-                                rt.e2ee_proxies.discard(pws)
-                                t = asyncio.get_running_loop().create_task(pws.close(code=4003, reason="expired"))
-                                self._tasks.add(t); t.add_done_callback(self._tasks.discard)
-                                continue
+                        for pws in self._live_e2ee_proxies(rt):
                             t = asyncio.get_running_loop().create_task(self._safe_ws_send(pws, ev_txt))
                             self._tasks.add(t); t.add_done_callback(self._tasks.discard)
                     continue
@@ -595,7 +655,7 @@ class MultiRelayServer:
         await ws.close(code=fallback_close)
 
     async def _reject_ws_unauth(self, ws: WebSocket) -> None:
-        """Reject an unauthenticated / expired WebSocket upgrade with HTTP 401 (matching the Worker)."""
+        """Reject an unauthenticated / expired WebSocket upgrade with HTTP 401 (as the official relay does)."""
         await self._reject_ws_status(ws, 401, "unauthorized", 4401)
 
     async def e2ee_proxy_ws(self, ws: WebSocket) -> None:
@@ -609,23 +669,28 @@ class MultiRelayServer:
         resolved = self.auth.resolve_mcp_bearer(hdr, self._phone_hashes_by_user()) if hdr else None
         expected_slug = ws.path_params.get("slug") if hasattr(ws, "path_params") else None
         if resolved is None:
-            # BE-23: every authentication failure gets the same 401. Answering "503 phone_offline" for an
+            # Every authentication failure gets the same 401. Answering "503 phone_offline" for an
             # unverified pmcp_-shaped bearer told anyone whether a slug exists and whether its owner's
             # phone is online right now, without holding any credential.
             await self._reject_ws_unauth(ws)
             return
         if expected_slug is not None:
-            if not hmac.compare_digest(resolved["mcp_slug"], str(expected_slug)):
+            if not ct_equal(resolved["mcp_slug"], str(expected_slug)):
                 await ws.close(code=4403)
                 return
-            link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
-            if link_exp > 0 and link_exp <= int(time.time()):
-                await ws.close(code=4403)
-                return
-        else:
-            if not str(resolved.get("caller") or "").startswith("oauth:"):
-                await ws.close(code=4403)
-                return
+        elif not str(resolved.get("caller") or "").startswith("oauth:"):
+            await ws.close(code=4403)
+            return
+        # An expired link is 403 on both addresses, as on the MCP endpoints: the proxy keeps trying and says to
+        # check the link, where 401 would tell it that its token is gone for good.
+        link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
+        if link_exp > 0 and link_exp <= int(time.time()):
+            await ws.close(code=4403)
+            return
+        # A token bound to one personal link (RFC 8707) opens that link's channel only.
+        if not audience_allows(resolved.get("aud"), self.base_url, None if expected_slug is None else str(expected_slug)):
+            await self._reject_ws_unauth(ws)
+            return
 
         uid = resolved["user_id"]
         caller = str(resolved.get("caller") or "local-e2ee-proxy")
@@ -639,7 +704,7 @@ class MultiRelayServer:
             return
         existing_rt = self.users.get(uid)
         if existing_rt is not None and len(existing_rt.e2ee_proxies) >= 8:
-            await ws.close(code=4429)
+            await self._reject_ws_status(ws, 429, "too_many_connections", 4429)
             return
 
         await ws.accept()
@@ -690,7 +755,7 @@ class MultiRelayServer:
                 return
 
             if not conn.hello_seen:
-                # BE-03: no envelope is forwarded before the phone's first `hello` declared its posture.
+                # No envelope is forwarded before the phone's first `hello` declared its posture.
                 await self._safe_ws_send(ws, json.dumps({
                     "type": "e2ee_err", "id": client_req_id, "error": PHONE_INITIALIZING_MSG,
                 }, ensure_ascii=False))
@@ -699,21 +764,21 @@ class MultiRelayServer:
             if conn.paused:
                 await self._safe_ws_send(ws, json.dumps({
                     "type": "e2ee_err", "id": client_req_id,
-                    "error": "The phone is paused: every remote action is refused until the owner resumes it. / 手機已暫停 AI 存取",
-                }, ensure_ascii=False))
-                return
-
-            try:
-                self._charge_daily_call(rt)
-            except Exception as e:
-                await self._safe_ws_send(ws, json.dumps({
-                    "type": "e2ee_err", "id": client_req_id, "error": str(e),
+                    "error": "[PAUSED] The phone is paused: every remote action is refused until the owner resumes it. / 手機已暫停 AI 存取",
                 }, ensure_ascii=False))
                 return
 
             if len(conn.waiting) >= 32:
                 await self._safe_ws_send(ws, json.dumps({
                     "type": "e2ee_err", "id": client_req_id, "error": "Too many requests are waiting on this phone. Try again shortly. / 此手機待處理請求過多，請稍後再試",
+                }, ensure_ascii=False))
+                return
+
+            try:
+                self._charge_daily_call(rt)     # last: a request refused above is not counted
+            except Exception as e:
+                await self._safe_ws_send(ws, json.dumps({
+                    "type": "e2ee_err", "id": client_req_id, "error": str(e),
                 }, ensure_ascii=False))
                 return
 
@@ -865,10 +930,13 @@ class MultiRelayServer:
             dev_cnt = int(acct.get("device_count", 0))
             act_cnt = int(acct.get("active_device_count", 0))
             if dev_cnt > 0 and act_cnt < dev_cnt:
-                return "手機目前待命中（受手機數上限或切換冷卻限制），請在 PalmRelay App 的「登入管理 → 切換分配手機」啟用手機"
+                return ("[PHONE_OFFLINE] The phone is on standby (held back by the phone limit or the switch cooldown): "
+                        "make it the active phone in the PalmRelay app under Sign-in management → Switch active phone. "
+                        "/ 手機目前待命中（受手機數上限或切換冷卻限制），請在 PalmRelay App 的「登入管理 → 切換分配手機」啟用手機")
         except Exception:
             pass
-        return "手機沒有連線"
+        return ("[PHONE_OFFLINE] The phone is not connected to the relay. Open the PalmRelay app on the phone and make sure "
+                "it is signed in and connected. / 手機沒有連線")
 
     def _select_device(self, rt: UserRuntime, device_selector: str | None = None) -> ConnectedDevice:
         if not rt.devices:
@@ -878,7 +946,7 @@ class MultiRelayServer:
                 return next(iter(rt.devices.values()))
             names = ", ".join(f"{d.device_name} ({d.device_id})" for d in rt.devices.values())
             raise ValueError(
-                f"Multiple phones are online ({names}); pass `device` (name or device_id) to choose which one. "
+                f"[DEVICE_AMBIGUOUS] Multiple phones are online ({names}); pass `device` (name or device_id) to choose which one. "
                 f"/ 目前有多支手機在線（{names}），請傳入 `device` 指定要操作的手機。"
             )
         sel = device_selector.strip()
@@ -890,14 +958,14 @@ class MultiRelayServer:
             return exact[0]
         if len(exact) > 1:
             ids = ", ".join(f"{d.device_name} ({d.device_id})" for d in exact)
-            raise ValueError(f"Several phones are named \"{sel}\" ({ids}); pass the device_id instead. / 有多支手機同名為「{sel}」：{ids}，請改傳 device_id")
+            raise ValueError(f"[DEVICE_AMBIGUOUS] Several phones are named \"{sel}\" ({ids}); pass the device_id instead. / 有多支手機同名為「{sel}」：{ids}，請改傳 device_id")
         partial = [d for d in rt.devices.values() if sel_low in d.device_name.lower()]
         if len(partial) == 1:
             return partial[0]
         if len(partial) > 1:
             names = ", ".join(f"{d.device_name} ({d.device_id})" for d in partial)
-            raise ValueError(f"Several phones match \"{sel}\" ({names}); give the full name or the device_id. / 有多支手機名稱符合「{sel}」：{names}，請提供完整名稱或 device_id")
-        raise ValueError(f"No online phone matches \"{sel}\". / 找不到已連線的手機：{sel}")
+            raise ValueError(f"[DEVICE_AMBIGUOUS] Several phones match \"{sel}\" ({names}); give the full name or the device_id. / 有多支手機名稱符合「{sel}」：{names}，請提供完整名稱或 device_id")
+        raise ValueError(f"[DEVICE_NOT_FOUND] No online phone matches \"{sel}\". / 找不到已連線的手機：{sel}")
 
     def _charge_daily_call(self, rt: UserRuntime) -> None:
         if not DAILY_TOOL_CALLS:
@@ -907,35 +975,36 @@ class MultiRelayServer:
         if rt.window_count >= DAILY_TOOL_CALLS:
             when = _fmt_reset(rt.window_start + USAGE_WINDOW_SECONDS)
             raise RuntimeError(
-                f"Tool-call allowance used up ({DAILY_TOOL_CALLS} per 24 hours, counted from the first call of the window); "
+                f"[QUOTA_EXCEEDED] Tool-call allowance used up ({DAILY_TOOL_CALLS} per 24 hours, counted from the first call of the window); "
                 f"it comes back at {when}. / 工具呼叫額度已用完（每 24 小時 {DAILY_TOOL_CALLS} 次，從這段時間的第一次呼叫起算），將於 {when} 恢復。")
         if not rt.window_start:
             rt.window_start = wall
         rt.window_count += 1
 
-    def _enforce_mcp_defenses(self, rt: UserRuntime, tool: str, args: dict) -> dict:
+    def _enforce_mcp_defenses(self, tool: str, args: dict) -> dict:
+        """The checks made on the arguments alone, before a phone is chosen: the argument firewall, then the image cap."""
+        clean_args = enforce_argument_firewall(tool, args)
+        apply_image_cap(tool, clean_args)
+        return clean_args
+
+    def _admit_call(self, rt: UserRuntime, tool: str, args: dict) -> None:
+        """Counts a call about to be sent, as the official relays do: at most 120 a minute, high-risk ones 10 a minute,
+        and the daily allowance. A call that any of them refuses is counted by none."""
         now = time.monotonic()
         while rt.tool_calls and now - rt.tool_calls[0] > 60.0:
             rt.tool_calls.popleft()
         if len(rt.tool_calls) >= 120:
             raise RuntimeError("Too many tool calls: the limit is 120 per minute. Try again shortly. / MCP 工具呼叫頻率超過每分鐘上限（120 次）")
-        rt.tool_calls.append(now)
-
-        if tool != "approve_client":
-            self._charge_daily_call(rt)
-
         high_risk_cost = count_high_risk_steps(tool, args)
         if high_risk_cost > 0:
             while rt.risky_calls and now - rt.risky_calls[0] > 60.0:
                 rt.risky_calls.popleft()
             if len(rt.risky_calls) + high_risk_cost > 10:
                 raise RuntimeError("Too many high-risk tool calls: the limit is 10 per minute. Try again shortly. / 高風險工具呼叫頻率超過每分鐘上限（10 次）")
-            for _ in range(high_risk_cost):
-                rt.risky_calls.append(now)
-
-        args = dict(args)
-        apply_image_cap(tool, args)
-        return enforce_argument_firewall(tool, args)
+        if tool != "approve_client":
+            self._charge_daily_call(rt)
+        rt.risky_calls.extend([now] * high_risk_cost)
+        rt.tool_calls.append(now)
 
     async def call_user_phone(self, tool: str, args: dict | None = None,
                               device: str | None = None, timeout: float = 150.0):
@@ -944,19 +1013,23 @@ class MultiRelayServer:
             raise PermissionError("unauthenticated MCP call")
         uid = ctx["user_id"]
         rt = self._runtime(uid)
-        clean_args = self._enforce_mcp_defenses(rt, tool, args or {})
+        tool = resolve_tool_name(tool)
+        raw_args = args or {}
+        clean_args = self._enforce_mcp_defenses(tool, raw_args)
         conn = self._select_device(rt, device)
         if not conn.hello_seen:
-            # BE-03: until the phone's first `hello` frame the relay does not know whether it is paused or
+            # Until the phone's first `hello` frame the relay does not know whether it is paused or
             # E2EE-only, so nothing is sent to it (fail closed) rather than assuming the permissive defaults.
             raise RuntimeError(PHONE_INITIALIZING_MSG)
         if tool != "approve_client":
             if conn.paused:
-                raise RuntimeError("The phone is paused: every remote action is refused until the owner resumes it. / 手機已暫停 AI 存取")
+                raise RuntimeError("[PAUSED] The phone is paused: every remote action is refused until the owner resumes it. / 手機已暫停 AI 存取")
             if conn.e2ee_only:
                 raise RuntimeError("This phone accepts end-to-end encrypted requests only (E2EE Only). Connect through the local E2EE proxy (local_proxy.py). / 手機已啟用「僅允許端對端加密」，拒絕明文請求")
+            assert_app_runs_feature(tool, clean_args, conn.app_version_code)
         if len(conn.waiting) >= 32:
             raise RuntimeError("Too many requests are waiting on this phone. Try again shortly. / 此手機待處理請求過多，請稍後再試")
+        self._admit_call(rt, tool, clean_args)
 
         rid = uuid.uuid4().hex
         fut = asyncio.get_running_loop().create_future()
@@ -964,8 +1037,10 @@ class MultiRelayServer:
         try:
             await conn.ws.send_text(json.dumps({
                 "id": rid,
-                "tool": tool,
-                "args": clean_args,
+                # Limits, metering and the scrubbing below keep the name that was called; only what the phone
+                # receives is adapted to its app version.
+                "tool": adapt_tool_for_app_version(tool, clean_args, conn.app_version_code),
+                "args": args_for_phone(tool, clean_args),
                 "caller": ctx.get("caller", ""),
             }))
             msg = await asyncio.wait_for(fut, timeout)
@@ -974,18 +1049,10 @@ class MultiRelayServer:
             chunks_map = getattr(conn, "_chunks", None)
             if chunks_map is not None:
                 chunks_map.pop(rid, None)
-        if not msg.get("ok"):
-            raw_err = str(msg.get("error") or "error")
-            safe_err = sanitize_untrusted_data(raw_err, scrub_otp=True)
-            raise RuntimeError((safe_err if isinstance(safe_err, str) else str(safe_err))[:1000])
-        if tool in UI_MUTATING_TOOLS:
-            conn.ui_action_seq += 1
-        # The owner chose to show verification codes to the AI: the phone says so, and the relay leaves them.
-        scrub_otp = msg.get("otp_visible") is not True and needs_otp_scrub(tool, clean_args, msg["result"])
-        if FILE_MAX_BYTES and tool == "get_file" and isinstance(msg["result"], dict):
-            r0 = msg["result"]
-            b64 = r0.get("base64")
-            size = max(int(r0.get("size") or 0), int(len(b64) * 0.75) if isinstance(b64, str) else 0)
+        result, otp_visible = format_phone_tool_reply(msg, conn.device_name)
+        if FILE_MAX_BYTES and tool == "get_file":
+            b64 = result.get("base64")
+            size = max(int(result.get("size") or 0), int(len(b64) * 0.75) if isinstance(b64, str) else 0)
             if size > FILE_MAX_BYTES:
                 cap_label = (
                     f"{FILE_MAX_BYTES // 1024} KB"
@@ -995,245 +1062,65 @@ class MultiRelayServer:
                 raise RuntimeError(
                     f"Files other than images are limited to {cap_label} per read on this relay. "
                     f"/ 此中繼每次讀取的檔案上限為 {cap_label}（圖片會自動縮小，不受此限）。")
-        result = sanitize_untrusted_data(msg["result"], scrub_otp=scrub_otp)
-        # A list goes back as {"items": [...]}, as on the official relay: an empty list then still reads as
-        # "nothing found" instead of an empty reply.
-        if isinstance(result, list):
-            result = {"items": result}
-        # Name the phone that ran the call, so an AI driving several phones knows which one it used.
-        if isinstance(result, dict) and conn.device_name:
-            result = {"_device": conn.device_name, **result}
-        return result
+        # The owner chose to show verification codes to the AI: the phone says so, and the relay leaves them.
+        return clean_phone_result(tool, raw_args, result, otp_visible)
 
-    def _register_mcp_tools(self, mcp: MCPServer, directory_mode: bool = False) -> None:
-        def _tool(fn):
-            name = fn.__name__
-            if directory_mode and name in DIRECTORY_EXCLUDED_TOOLS:
-                return fn
-            return mcp.tool(name=name, annotations=TOOL_ANNOTATIONS.get(name))(expose_tool_errors(fn))
+    async def _mcp_list_devices(self) -> list[dict]:
+        ctx = self._ctx_user.get()
+        if not ctx:
+            raise PermissionError("unauthenticated")
+        return self._e2ee_device_list(self._runtime(ctx["user_id"]))
 
-        @_tool
-        async def list_devices() -> list[dict]:
-            """List connected Android phones belonging to the authenticated user (device_id, device_name, paused)."""
-            ctx = self._ctx_user.get()
-            if not ctx:
-                raise PermissionError("unauthenticated")
-            rt = self._runtime(ctx["user_id"])
-            return [
-                {"device_id": d.device_id, "device_name": d.device_name, "paused": d.paused}
-                for d in rt.devices.values()
-            ]
-
-        @_tool
-        async def phone_status(device: str | None = None) -> dict:
-            """Get connection status, enabled permissions, setup diagnostics, and battery level of the user's phone."""
-            return await self.call_user_phone("phone_status", device=device)
-
-        @_tool
-        async def list_notifications(limit: int = 20, app: str = "", device: str | None = None) -> dict:
-            """List recent notifications from user-whitelisted apps (OTP codes filtered)."""
-            return await self.call_user_phone("list_notifications", {"limit": max(1, min(limit, 100)), "app": app}, device=device)
-
-        @_tool
-        async def notification_history(date: str = "", hours: int = 0, app: str = "", cursor: str = "",
-                                       device: str | None = None) -> dict:
-            """Notifications saved on the phone from the owner's whitelisted apps, including ones already dismissed or
-            cleared. Use to sum up a day or find an earlier notification. Default is today (phone's local time); pass
-            `date` (YYYY-MM-DD, "today", "yesterday") or `hours` to look back, and `app` (package name) to filter.
-            Oldest first, in pages of up to 40: when `next_cursor` is returned, call again with only `cursor` set to it.
-            Each page is one tool call. One-time codes are removed."""
-            args: dict = {}
-            if cursor:
-                args["cursor"] = cursor
-            else:
-                if date:
-                    args["date"] = date
-                if hours:
-                    args["hours"] = max(1, min(int(hours), 24 * 366))
-                if app:
-                    args["app"] = app
-            return await self.call_user_phone("notification_history", args, device=device)
-
-        @_tool
-        async def reply_notification(key: str, text: str, device: str | None = None) -> dict:
-            """Reply through a notification's inline reply action after on-phone owner confirmation."""
-            return await self.call_user_phone("reply_notification", {"key": key, "text": text}, device=device)
-
-        @_tool
-        async def read_screen(max_nodes: int = 300, clickable_only: bool = False,
-                              format: str = "lines", device: str | None = None) -> dict:
-            """Read visible UI elements on the phone screen as indexed structured text (password fields masked; protected apps blocked)."""
-            return await self.call_user_phone(
-                "read_screen",
-                {"max_nodes": max(10, min(max_nodes, 1000)), "clickable_only": clickable_only, "format": format},
-                device=device,
-            )
-
-        @_tool
-        async def screenshot(max_width: int = 480, crop: str | None = None,
-                             grid: int = 0, force: bool = False,
-                             device: str | None = None):
-            """Capture a JPEG image of the current phone screen through accessibility (no screen-sharing prompt; protected apps and the lock screen are blocked)."""
-            ctx = self._ctx_user.get()
-            if not ctx:
-                raise PermissionError("unauthenticated")
-            rt = self._runtime(ctx["user_id"])
-            conn = self._select_device(rt, device)
-            safe_crop = (crop or "").strip()[:64]
-            safe_grid = max(0, min(int(grid), 20))
-            shot_key = (safe_crop, safe_grid)
-            now_mono = time.monotonic()
-            if (
-                not force
-                and conn.last_shot_seq == conn.ui_action_seq
-                and conn.last_shot_key == shot_key
-                and (now_mono - conn.last_shot_at) < 15.0
-            ):
-                self._enforce_mcp_defenses(rt, "screenshot", {})
-                return (
-                    "Skipped duplicate screenshot: no UI action was performed on this phone since the last "
-                    "screenshot (<15s ago). Perform an action first, pass crop=... for a specific region, "
-                    "or set force=true for live visual changes."
+    async def _mcp_get_events(self, since_seq: int, wait_seconds: float) -> dict:
+        ctx = self._ctx_user.get()
+        if not ctx:
+            raise PermissionError("unauthenticated")
+        rt = self._runtime(ctx["user_id"])
+        if not rt.devices:
+            raise RuntimeError(self._offline_phone_message(ctx["user_id"]))
+        # A phone's posture (paused / read / E2EE-only) is unknown until its first `hello` frame, so
+        # only initialized phones count; one that has not said hello is never treated as readable.
+        ready = [d for d in rt.devices.values() if d.hello_seen]
+        if not ready:
+            raise RuntimeError(PHONE_INITIALIZING_MSG)
+        # The same codes, in the same order, as the official relays.
+        if all(d.e2ee_only for d in ready):
+            raise RuntimeError("[E2EE_ONLY] This phone accepts end-to-end encrypted requests only (E2EE Only). Connect through the local E2EE proxy (local_proxy.py). / 手機已啟用「僅允許端對端加密」，拒絕明文請求")
+        if all(d.paused for d in ready):
+            raise RuntimeError("[TEMP_BLOCK_PAUSED] The phone is paused: every remote action is refused until the owner resumes it. / 手機端已暫停所有動作")
+        if all(d.paused or not d.read_enabled for d in ready):
+            if any(not d.paused and d.read_mode == "ask" for d in ready):
+                raise RuntimeError(
+                    "[NOTIF_ASK_NO_STREAM] Reading notifications is set to Ask first on the phone, so they are not streamed in "
+                    "the background: call list_notifications to ask the owner, or set reading to Always allow. "
+                    "/ 手機端將「read」權限設為「事先詢問」，因此不自動背景推送通知；請改用 list_notifications 或將「讀取」改為「一律允許」"
                 )
-            clamped_w = max(240, min(int(max_width), 1080))
-            a = {"max_width": clamped_w, "grid": safe_grid}
-            if safe_crop:
-                a["crop"] = safe_crop
-            r = await self.call_user_phone("screenshot", a, device=device)
-            out = shot_result(r, safe_crop)
-            # Remembered only once there is an image: a failed shot is not a duplicate to skip.
-            conn.last_shot_seq = conn.ui_action_seq
-            conn.last_shot_key = shot_key
-            conn.last_shot_at = time.monotonic()
-            return out
-
-        @_tool
-        async def click(i: int, return_screen: bool = True, device: str | None = None) -> dict:
-            """Click UI element index i from the last read_screen result."""
-            return await self.call_user_phone("click", {"i": i, "return_screen": return_screen}, device=device)
-
-        @_tool
-        async def type_text(text: str, i: int | None = None, append: bool = False,
-                            submit: bool = False, return_screen: bool = True,
-                            device: str | None = None) -> dict:
-            """Type text into UI element index i (password fields refused)."""
-            a = {"text": text, "append": append, "submit": submit, "return_screen": return_screen}
-            if i is not None:
-                a["i"] = i
-            return await self.call_user_phone("type_text", a, device=device)
-
-        @_tool
-        async def tap(x: float, y: float, return_screen: bool = True, device: str | None = None) -> dict:
-            """Tap screen coordinates (x, y)."""
-            return await self.call_user_phone("tap", {"x": x, "y": y, "return_screen": return_screen}, device=device)
-
-        @_tool
-        async def open_app(app: str | None = None, package: str | None = None, device: str | None = None) -> dict:
-            """Open an installed Android app by display label or package name (protected apps blocked)."""
-            name = app or package
-            if not name:
-                raise ValueError("give app or package")
-            return await self.call_user_phone("open_app", {"name": name}, device=device)
-
-        @_tool
-        async def go_to(app: str | None = None, target: str | None = None, uri: str | None = None,
-                        search: bool = True, return_screen: bool = True, timeout_ms: int = 8000,
-                        device: str | None = None) -> dict:
-            """Navigate to a specific chat, contact, or page in an app."""
-            a = {k: v for k, v in {
-                "app": app, "target": target, "uri": uri, "search": search,
-                "return_screen": return_screen, "timeout_ms": timeout_ms,
-            }.items() if v is not None}
-            return await self.call_user_phone("go_to", a, device=device, timeout=60)
-
-        @_tool
-        async def read_sms(limit: int = 20, sender: str = "", device: str | None = None) -> dict:
-            """Read recent SMS messages on the phone (common OTP codes filtered)."""
-            return await self.call_user_phone("read_sms", {"limit": max(1, min(limit, 100)), "from": sender}, device=device)
-
-        @_tool
-        async def send_sms(to: str, text: str, device: str | None = None) -> dict:
-            """Send an SMS message after on-phone owner confirmation."""
-            return await self.call_user_phone("send_sms", {"to": to, "text": text}, device=device)
-
-        @_tool
-        async def call_phone(number: str, device: str | None = None) -> dict:
-            """Place a phone call after on-phone owner confirmation (USSD/MMI codes blocked)."""
-            return await self.call_user_phone("call_phone", {"number": number}, device=device)
-
-        @_tool
-        async def download_url(url: str, name: str | None = None, device: str | None = None) -> dict:
-            """Download an external HTTPS file onto the phone."""
-            a = {"url": url}
-            if name is not None:
-                a["name"] = name
-            return await self.call_user_phone("download_url", a, device=device)
-
-        @_tool
-        async def install_apk(url: str | None = None, uri: str | None = None, device: str | None = None) -> dict:
-            """Install an Android APK after showing verified package metadata and on-phone owner confirmation."""
-            a = {k: v for k, v in {"url": url, "uri": uri}.items() if v is not None}
-            return await self.call_user_phone("install_apk", a, device=device, timeout=600)
-
-        @_tool
-        async def shell(command: str, device: str | None = None) -> dict:
-            """Run an ADB shell command after on-phone owner confirmation."""
-            return await self.call_user_phone("shell", {"command": command}, device=device, timeout=180)
-
-        register_extended_phone_tools(mcp, self.call_user_phone, directory_mode=directory_mode)
-
-        @_tool
-        async def get_events(since_seq: int = 0, wait_seconds: int = 0) -> dict:
-            """Retrieve new notification events pushed by connected phones."""
-            ctx = self._ctx_user.get()
-            if not ctx:
-                raise PermissionError("unauthenticated")
-            rt = self._runtime(ctx["user_id"])
-            if not rt.devices:
-                raise RuntimeError(self._offline_phone_message(ctx["user_id"]))
-            # BE-03: a phone's posture (paused / read / E2EE-only) is unknown until its first `hello` frame, so
-            # only initialized phones count; one that has not said hello is never treated as readable.
-            ready = [d for d in rt.devices.values() if d.hello_seen]
-            if not ready:
-                raise RuntimeError(PHONE_INITIALIZING_MSG)
-            if all(d.paused for d in ready):
-                raise RuntimeError("The phone is paused: every remote action is refused until the owner resumes it. / 手機端已暫停所有動作")
-            if all(d.e2ee_only for d in ready):
-                raise RuntimeError("This phone accepts end-to-end encrypted requests only (E2EE Only). Connect through the local E2EE proxy (local_proxy.py). / 手機已啟用「僅允許端對端加密」，拒絕明文請求")
-            if all(d.paused or not d.read_enabled for d in ready):
-                if any(not d.paused and d.read_mode == "ask" for d in ready):
-                    raise RuntimeError(
-                        "手機端將「read」權限設為「事先詢問」，因此不自動背景推送通知；請改用 list_notifications 或將「讀取」改為「一律允許」"
-                    )
-                raise RuntimeError("Reading notifications is turned off on the phone. / 手機端已關閉「read」權限群組")
-            now_m = time.monotonic()
-            while rt.tool_calls and now_m - rt.tool_calls[0] > 60.0:
-                rt.tool_calls.popleft()
-            if len(rt.tool_calls) >= 120:
-                raise RuntimeError("Too many tool calls: the limit is 120 per minute. Try again shortly. / MCP 工具呼叫頻率超過每分鐘上限（120 次）")
-            rt.tool_calls.append(now_m)
-            self._charge_daily_call(rt)
-            deadline = time.monotonic() + max(0, min(wait_seconds, 60))
-            if wait_seconds > 0 and rt.event_waiters >= 16:
-                raise RuntimeError("Too many requests are waiting for events. Try again shortly. / 同時等待事件的請求過多，請稍後再試")
-            rt.event_waiters += 1
-            try:
-                while True:
-                    if not rt.devices or all(
-                        not d.hello_seen or d.paused or not d.read_enabled or d.e2ee_only for d in rt.devices.values()
-                    ):
-                        raise RuntimeError("The phone disconnected or reading was turned off. / 手機連線中斷或讀取權限已關閉")
-                    eff_since = 0 if since_seq > rt.event_seq else since_seq
-                    new = [e for e in rt.events if e["seq"] > eff_since]
-                    if new or time.monotonic() >= deadline:
-                        return {"events": new, "last_seq": rt.event_seq}
-                    rt.event_signal.clear()
-                    try:
-                        await asyncio.wait_for(rt.event_signal.wait(), max(0.1, deadline - time.monotonic()))
-                    except asyncio.TimeoutError:
-                        pass
-            finally:
-                rt.event_waiters = max(0, rt.event_waiters - 1)
+            # The code only when every phone has reading turned off: a mix with paused phones has none there either.
+            code = "[GROUP_DENIED] " if all(not d.read_enabled and d.read_mode == "deny" for d in ready) else ""
+            raise RuntimeError(f"{code}Reading notifications is turned off on the phone. / 手機端已關閉「read」權限群組")
+        if wait_seconds > 0 and rt.event_waiters >= 16:
+            raise RuntimeError("Too many requests are waiting for events. Try again shortly. / 同時等待事件的請求過多，請稍後再試")
+        self._admit_call(rt, "get_events", {})
+        deadline = time.monotonic() + wait_seconds
+        rt.event_waiters += 1
+        try:
+            while True:
+                if not rt.devices or all(
+                    not d.hello_seen or d.paused or not d.read_enabled or d.e2ee_only for d in rt.devices.values()
+                ):
+                    raise RuntimeError("The phone disconnected or reading was turned off. / 手機連線中斷或讀取權限已關閉")
+                eff_since = 0 if since_seq > rt.event_seq else since_seq
+                new = [e for e in rt.events if e["seq"] > eff_since]
+                if new or time.monotonic() >= deadline:
+                    # last_seq: the same number under the name this relay used before.
+                    return {"latest_seq": rt.event_seq, "events": new, "last_seq": rt.event_seq}
+                rt.event_signal.clear()
+                try:
+                    await asyncio.wait_for(rt.event_signal.wait(), max(0.1, deadline - time.monotonic()))
+                except asyncio.TimeoutError:
+                    pass
+        finally:
+            rt.event_waiters = max(0, rt.event_waiters - 1)
 
     # ---------- HTTP Helpers ----------
 
@@ -1262,7 +1149,7 @@ class MultiRelayServer:
                 # REAL_IP_HEADER: the header the trusted proxy sets to the client address. Defaults to
                 # X-Real-IP (Caddy/Nginx). Behind a Cloudflare Tunnel (cloudflared), set
                 # REAL_IP_HEADER=CF-Connecting-IP explicitly. Never auto-switch on client-spoofable
-                # CF-Ray headers when REAL_IP_HEADER is unset (R2-BE-08).
+                # CF-Ray headers when REAL_IP_HEADER is unset.
                 headers = scope.get("headers") or []
                 explicit = os.environ.get("REAL_IP_HEADER", "").strip().lower()
                 want = explicit.encode("latin-1") if explicit else b"x-real-ip"
@@ -1302,6 +1189,7 @@ class MultiRelayServer:
                 (b"vary", b"Origin"),
                 (b"access-control-allow-methods", b"GET, POST, PATCH, DELETE, OPTIONS"),
                 (b"access-control-allow-headers", b"authorization, content-type, x-csrf-token, mcp-protocol-version"),
+                (b"access-control-expose-headers", b"www-authenticate"),
                 (b"access-control-max-age", b"600"),
             ]
         return [(b"vary", b"Origin")]
@@ -1496,13 +1384,14 @@ class MultiRelayServer:
             'border-radius:50%;background:var(--ac);border:3px solid var(--ac-fg);box-shadow:0 2px 6px rgba(0,0,0,.25)}'
             'input[type=range].ttl-slider::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--ac);border:3px solid var(--ac-fg)}'
             '.otp-wrap{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:.4rem;margin:.45rem 0}'
-            '.otp-wrap[hidden]{display:none}'
             '.otp-cell{height:2.85rem;display:flex;align-items:center;justify-content:center;border-radius:.6rem;'
             'border:1px solid var(--bd);background:var(--sf2);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;'
             'font-size:1.25rem;font-weight:700;transition:border-color .12s,box-shadow .12s}'
             '.otp-cell.on{border-color:var(--ac);box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 25%,transparent)}'
             '.otp-wrap input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;cursor:text}'
             'a{color:inherit;text-decoration:none}'
+            # The page's own display rules (.bento, button, .otp-wrap) would otherwise win over the browser's [hidden].
+            '[hidden]{display:none!important}'
             '</style></head><body><main class="wrap">'
             + ('' if wide else f'<div class="card"><h1>{html.escape(title)}</h1>')
             + body_html
@@ -1584,7 +1473,7 @@ class MultiRelayServer:
         if not client_id.startswith("pmc2_") or "." not in client_id or len(client_id) > 2400:
             return None
         payload, sig = client_id[5:].rsplit(".", 1)
-        if not hmac.compare_digest(sig, self._client_sig("client", payload)[:24]):
+        if not ct_equal(sig, self._client_sig("client", payload)[:24]):
             return None
         try:
             c = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
@@ -1612,7 +1501,9 @@ class MultiRelayServer:
         path = scope["path"]
         method = scope["method"]
 
-        if method == "OPTIONS" and not path.startswith("/mcp") and not path.startswith("/u/"):
+        if method == "OPTIONS":
+            # A browser's preflight carries no credentials: it is answered here for every address, the MCP
+            # endpoints included, where it would otherwise be refused (and counted) as a failed sign-in.
             return await self._send(send, 204, b"", b"text/plain", self._cors_headers(scope))
 
         # 0a. Official Website (`GET /`), Docs & Public Pages, Static Assets (`GET /assets/*`), and Web Account Portal (`GET /console`)
@@ -1756,17 +1647,17 @@ class MultiRelayServer:
         expected_slug: str | None = None
         if path.startswith("/u/"):
             parts = path.split("/")
-            if len(parts) >= 4 and parts[3].startswith("mcp"):
+            if len(parts) >= 4 and parts[3] == "mcp":
                 expected_slug = parts[2]
             else:
                 return await self._json(send, 404, {"error": "not_found"}, scope)
 
-        if expected_slug is not None or path.startswith("/mcp"):
+        if expected_slug is not None or path == "/mcp" or path.startswith("/mcp/"):
             return await self._handle_mcp_http(scope, receive, send, expected_slug=expected_slug)
 
         return await self._json(send, 404, {"error": "not_found"}, scope)
 
-    # ---------- Web Account Portal (`GET /`, Strict Nonce-Only CSP, textContent-Only DOM) ----------
+    # ---------- Web Account Portal (`GET /console`, Strict Nonce-Only CSP, textContent-Only DOM) ----------
 
     async def _handle_web_portal(self, scope, send) -> None:
         user = self._require_web_user(scope, check_csrf=False)
@@ -2191,7 +2082,7 @@ class MultiRelayServer:
             if m_soc:
                 provider, action = m_soc.group(1), m_soc.group(2)
                 if action == "login" and method == "GET":
-                    self.auth.consume_rate_limit(f"social_login:{ip}", limit=20, window=300.0)
+                    self.auth.consume_rate_limit(f"social_login:{rate_limit_ip(ip)}", limit=20, window=300.0)
                     res = self.auth.start_social_flow(provider, purpose="login")
                     return await self._json(send, 200, res, scope,
                                             extra=[_set_cookie(SOCIAL_STATE_COOKIE, res["state"], 600)])
@@ -2200,7 +2091,8 @@ class MultiRelayServer:
                     if not user:
                         return await self._json(send, 401, {"error": "must_login_before_binding"}, scope)
                     body = await self._read_json(receive) or {}
-                    res = self.auth.start_social_flow(
+                    res = await asyncio.to_thread(      # the password check is slow by design
+                        self.auth.start_social_flow,
                         provider,
                         purpose="bind",
                         user_id=user["id"],
@@ -2221,7 +2113,7 @@ class MultiRelayServer:
                         totp = str(body.get("totp_code", ""))
                     # Bind OAuth state to the initiating browser via HttpOnly cookie to prevent Login-CSRF.
                     cookie_state = self._cookies(scope).get(SOCIAL_STATE_COOKIE, "")
-                    if not state or not cookie_state or not hmac.compare_digest(cookie_state, state):
+                    if not state or not cookie_state or not ct_equal(cookie_state, state):
                         return await self._json(send, 403, {"error": "forbidden", "detail": "invalid_social_state_cookie"}, scope)
                     sess_user = self._require_web_user(scope, check_csrf=(method == "POST"))
                     res = await self.auth.handle_social_callback(
@@ -2399,7 +2291,7 @@ class MultiRelayServer:
                 sha = unquote(path.removeprefix("/account/tokens/").strip())
                 body = await self._read_json(receive) or {}
                 summary = self.auth.extend_mcp_client_token(user["id"], sha, ttl_days=body.get("ttl_days", 0), ip=ip)
-                # BE-24: a live /e2ee socket keeps the deadline it was opened with, so a new finite expiry closes
+                # A live /e2ee socket keeps the deadline it was opened with, so a new finite expiry closes
                 # the token's sockets; the proxy reconnects at once and is then held to the new deadline.
                 if self._token_deadline(summary, sha) > 0:
                     self.kick_e2ee(user["id"], caller=f"token:{sha[:8]}")
@@ -2419,8 +2311,7 @@ class MultiRelayServer:
                 if not user:
                     return await self._json(send, 401, {"error": "unauthorized"}, scope)
                 self.auth.revoke_all_ai_grants(user["id"], ip=ip)
-                for k in [k for k, c in self._oauth_codes.items() if c.get("user_id") == user["id"]]:
-                    self._oauth_codes.pop(k, None)
+                self._purge_oauth_state(user["id"])     # also a sign-in still waiting for the phone's answer
                 rt = self.users.get(user["id"])
                 if rt:
                     for dev in rt.devices.values():
@@ -2452,7 +2343,7 @@ class MultiRelayServer:
                 summary = self.auth.update_mcp_link(
                     user["id"], ttl_days=body.get("ttl_days", 0), rotate=rotate, ip=ip
                 )
-                # BE-24: besides rotation, a new finite link expiry must also reach sockets that are already open.
+                # Besides rotation, a new finite link expiry must also reach sockets that are already open.
                 if rotate or int(summary.get("mcp_url_expires_at") or 0) > 0:
                     self.kick_e2ee(user["id"])
                 return await self._json(send, 200, summary, scope)
@@ -2462,9 +2353,10 @@ class MultiRelayServer:
         except CooldownError as e:
             return await self._json(send, 429, {"error": "device_switch_cooldown", "detail": str(e), "retry_after": e.retry_after}, scope)
         except PermissionError as e:
-            msg = str(e)
-            status = 429 if msg == "rate_limited" else 403
-            return await self._json(send, status, {"error": "forbidden", "detail": msg}, scope)
+            status, err = permission_error_reply(e)
+            return await self._json(send, status, err, scope)
+        except UnicodeError:
+            return await self._json(send, 400, {"error": "bad_request", "detail": _BAD_TEXT_DETAIL}, scope)
         except ValueError as e:
             return await self._json(send, 400, {"error": "bad_request", "detail": str(e)}, scope)
         except SocialNotConfiguredError as e:
@@ -2505,9 +2397,9 @@ class MultiRelayServer:
                 return await self._json(send, 200, res, scope)
 
             if path == "/api/app/version" and method == "GET":
-                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "61").strip()
-                latest_code = int(raw_code) if raw_code.isdigit() else 61
-                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.19"), 32) or "1.2.19"
+                raw_code = os.environ.get("APP_LATEST_VERSION_CODE", "62").strip()
+                latest_code = int(raw_code) if raw_code.isdecimal() else 62
+                latest_name = clean_header(os.environ.get("APP_LATEST_VERSION_NAME", "1.2.20"), 32) or "1.2.20"
                 gh_latest = "https://github.com/longtai-me/palmrelay/releases/latest"
                 dl_url = os.environ.get("APP_DOWNLOAD_URL", gh_latest).strip()
                 if not dl_url.startswith("https://"):
@@ -2696,7 +2588,7 @@ class MultiRelayServer:
                 sha = unquote(path.removeprefix("/api/app/tokens/").strip())
                 body = await self._read_json(receive) or {}
                 tok_summary = self.auth.extend_mcp_client_token(uid, sha, ttl_days=body.get("ttl_days", 0), ip=ip)
-                if self._token_deadline(tok_summary, sha) > 0:  # BE-24, as on /account/tokens/<sha>
+                if self._token_deadline(tok_summary, sha) > 0:  # as on /account/tokens/<sha>
                     self.kick_e2ee(uid, caller=f"token:{sha[:8]}")
                 return await self._json(send, 200, self.auth.account_summary(uid, current_device_id=dev_id), scope)
 
@@ -2708,8 +2600,7 @@ class MultiRelayServer:
 
             if path == "/api/app/revoke-all" and method == "POST":
                 self.auth.revoke_all_ai_grants(uid, ip=ip)
-                for k in [k for k, c in self._oauth_codes.items() if c.get("user_id") == uid]:
-                    self._oauth_codes.pop(k, None)
+                self._purge_oauth_state(uid)            # also a sign-in still waiting for the phone's answer
                 rt = self.users.get(uid)
                 if rt:
                     for dev in rt.devices.values():
@@ -2736,7 +2627,7 @@ class MultiRelayServer:
                 summary = self.auth.update_mcp_link(
                     uid, ttl_days=body.get("ttl_days", 0), rotate=rotate, ip=ip
                 )
-                if rotate or int(summary.get("mcp_url_expires_at") or 0) > 0:  # BE-24, as on /account/mcp-link
+                if rotate or int(summary.get("mcp_url_expires_at") or 0) > 0:  # as on /account/mcp-link
                     self.kick_e2ee(uid)
                 return await self._json(send, 200, summary, scope)
 
@@ -2744,9 +2635,10 @@ class MultiRelayServer:
         except CooldownError as e:
             return await self._json(send, 429, {"error": "device_switch_cooldown", "detail": str(e), "retry_after": e.retry_after}, scope)
         except PermissionError as e:
-            msg = str(e)
-            status = 429 if msg == "rate_limited" else 403
-            return await self._json(send, status, {"error": "forbidden", "detail": msg}, scope)
+            status, err = permission_error_reply(e)
+            return await self._json(send, status, err, scope)
+        except UnicodeError:
+            return await self._json(send, 400, {"error": "bad_request", "detail": _BAD_TEXT_DETAIL}, scope)
         except ValueError as e:
             return await self._json(send, 400, {"error": "bad_request", "detail": str(e)}, scope)
         except SocialNotConfiguredError as e:
@@ -2813,6 +2705,9 @@ class MultiRelayServer:
         challenge = q.get("code_challenge", "")
         if q.get("code_challenge_method") != "S256" or not re.fullmatch(r"[A-Za-z0-9_\-]{43}", challenge):
             return await self._page(send, 400, "登入請求無效", "<p>缺少或無效的 PKCE S256 code_challenge。</p>")
+        # RFC 8707: a sign-in for an MCP server on another host is refused before anyone is asked to sign in.
+        if not resource_audience(self.base_url, q.get("resource"))[0]:
+            return await self._page(send, 400, "登入請求無效", "<p>resource 參數不是這台中繼的 MCP 網址。</p>")
 
         def back(**params):
             if state:
@@ -2870,7 +2765,7 @@ class MultiRelayServer:
             )
         label = redirect_label(redirect)
 
-        # BE-04: Keep GET /authorize strictly read-only so cross-site navigations/iframes/prefetches cannot
+        # Keep GET /authorize strictly read-only so cross-site navigations/iframes/prefetches cannot
         # consume OAuth rate limits, mutate _oauth_reqs, or push Mode B confirmation prompts to the phone.
         if method == "GET":
             action_url = f"/authorize?{qs_raw}" if qs_raw else "/authorize"
@@ -2903,7 +2798,7 @@ class MultiRelayServer:
             return await self._page(send, 400, "登入請求無效", "<p>表單內容無效或過長。</p>")
         form = _single_params(raw_post.decode("utf-8", errors="replace"))
         csrf_tok = (form or {}).get("csrf", "")
-        if not csrf_tok or not hmac.compare_digest(csrf_tok, web_user["csrf"]):
+        if not csrf_tok or not ct_equal(csrf_tok, web_user["csrf"]):
             return await self._page(
                 send, 403, "跨站授權請求已被拒絕", "<p>安全權杖驗證失敗，請重新開啟授權頁再試。</p>",
             )
@@ -2990,26 +2885,29 @@ class MultiRelayServer:
         if not rt.devices:
             self._oauth_reqs.pop(rid, None)
             return await self._page(send, 503, "手機沒有連線", "<p>你帳號下的手機目前未連上中繼，請先開啟手機 App 登入連線。</p>")
+        # As the official relays do, every online phone that has finished starting up and is not paused is asked.
+        phone_ids = [d.device_id for d in rt.devices.values() if d.hello_seen and not d.paused]
+        if not phone_ids:
+            self._oauth_reqs.pop(rid, None)
+            return await self._page(
+                send, 503, "手機無法確認",
+                "<p>你帳號下在線的手機都已暫停 AI 存取，或仍在建立連線。請在手機 App 恢復 AI 存取後再試。</p>",
+            )
 
         async def ask_phone():
-            ctx_tok = self._ctx_user.set({"user_id": uid, "caller": "oauth_login"})
             ttl_days = DEFAULT_GRANT_DAYS
             try:
-                r = await self.call_user_phone(
-                    "approve_client",
+                answer, ttl = await self._ask_phones_to_approve(
+                    uid, phone_ids,
                     {"name": client["name"], "redirect_host": label, "code": code4, "grant_id": grant_id},
-                    timeout=150,
                 )
-                answer = r.get("status") if isinstance(r, dict) else "denied"
-                if isinstance(r, dict) and r.get("ttl_days") is not None:
-                    ttl_days = r.get("ttl_days")
+                if ttl is not None:
+                    ttl_days = ttl
             except Exception:
                 answer = "denied"
-            finally:
-                self._ctx_user.reset(ctx_tok)
 
             if req_entry["outcome"] is not None:
-                return  # voided while waiting (BE-09: the account was revoked and this request purged)
+                return  # voided while waiting (the account was revoked and this request purged)
             if answer == "allowed":
                 try:
                     self._finalize_oauth_approval(req_entry, ttl_days=ttl_days)
@@ -3035,6 +2933,51 @@ class MultiRelayServer:
             "s.textContent='請求已失效';}catch(e){setTimeout(poll,3000)}}poll();"
         )
         await self._page(send, 200, "到手機上按「允許」", body, script)
+
+    async def _ask_phones_to_approve(self, user_id: str, device_ids: list[str], approve_args: dict,
+                                     timeout: float = 150.0) -> tuple[str, object]:
+        """Asks every listed phone to confirm an AI login and returns (status, ttl_days) from the first phone
+        that answers. A phone that refuses to run the request, drops
+        its connection or never answers does not decide: the others are still waited for. When none answers,
+        the status is "timeout" if every phone ran out of time, otherwise "denied". The prompts left on the
+        other phones are not withdrawn; their late answers are ignored."""
+        if not device_ids:
+            return "denied", None
+        rt = self._runtime(user_id)
+
+        async def ask(device_id: str):
+            dev = rt.devices.get(device_id)
+            if dev is None:
+                raise RuntimeError("The phone disconnected. / 手機已斷線")
+            if dev.paused:
+                raise RuntimeError("The phone is paused. / 手機已暫停 AI 存取")
+            return await self.call_user_phone("approve_client", approve_args, device=device_id, timeout=timeout)
+
+        ctx_tok = self._ctx_user.set({"user_id": user_id, "caller": "oauth_login"})
+        try:
+            tasks = [asyncio.create_task(ask(d)) for d in device_ids]
+        finally:
+            self._ctx_user.reset(ctx_tok)
+        try:
+            pending = set(tasks)
+            while pending:
+                _, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                # Answers that arrive together are taken in the order the phones were asked, so the winner is fixed.
+                for t in tasks:
+                    if t.done() and not t.cancelled() and t.exception() is None:
+                        r = t.result()
+                        status = r.get("status") if isinstance(r, dict) else None
+                        ttl_days = r.get("ttl_days") if isinstance(r, dict) else None
+                        return (status if isinstance(status, str) else "denied"), ttl_days
+            errors = [t.exception() for t in tasks if not t.cancelled()]
+            if errors and all(isinstance(e, asyncio.TimeoutError) for e in errors):
+                return "timeout", None
+            return "denied", None
+        finally:
+            for t in tasks:
+                if not t.done():
+                    t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     def _finalize_oauth_approval(self, req_entry: dict, ttl_days: int = DEFAULT_GRANT_DAYS) -> str:
         code = secrets.token_urlsafe(32)
@@ -3065,7 +3008,7 @@ class MultiRelayServer:
         try:
             self.auth.consume_rate_limit(f"oauth_pk_approve:{user['id']}", limit=5, window=300.0)
         except PermissionError:
-            return await self._json(send, 429, {"error": "forbidden", "detail": "rate_limited"}, scope)
+            return await self._json(send, 429, {"error": "rate_limited", "detail": "rate_limited"}, scope)
         body = await self._read_json(receive) or {}
         rid = str(body.get("req", ""))
         req_entry = self._oauth_reqs.get(rid)
@@ -3081,9 +3024,10 @@ class MultiRelayServer:
             redir = self._finalize_oauth_approval(req_entry, ttl_days=ttl_days)
             self._oauth_reqs.pop(rid, None)
         except PermissionError as e:
-            msg = str(e)
-            status = 429 if msg == "rate_limited" else 403
-            return await self._json(send, status, {"error": "forbidden", "detail": msg}, scope)
+            status, err = permission_error_reply(e)
+            return await self._json(send, status, err, scope)
+        except UnicodeError:
+            return await self._json(send, 400, {"error": "passkey_failed", "detail": _BAD_TEXT_DETAIL}, scope)
         except ValueError as e:
             return await self._json(send, 400, {"error": "passkey_failed", "detail": str(e)}, scope)
         await self._json(send, 200, {"status": "allowed", "redirect": redir, "ttl_days": ttl_days}, scope)
@@ -3140,8 +3084,13 @@ class MultiRelayServer:
             client_id, secret = basic_id, basic_sec
 
         client = self.parse_client(client_id)
-        if client is None or (client["auth"] != "none" and not hmac.compare_digest(secret, self.client_secret(client_id))):
+        if client is None or (client["auth"] != "none" and not ct_equal(secret, self.client_secret(client_id))):
             return await self._json(send, 401, {"error": "invalid_client"}, scope)
+        # RFC 8707: no token for an MCP server on another host (checked before a code is spent). A refresh keeps the
+        # binding its grant has: a bound grant refuses any other address (see rotate_mcp_refresh_token).
+        target_ok, target_aud = resource_audience(self.base_url, form.get("resource"))
+        if not target_ok:
+            return await self._json(send, 400, {"error": "invalid_target"}, scope)
 
         kind = form.get("grant_type")
         if kind == "authorization_code":
@@ -3156,12 +3105,16 @@ class MultiRelayServer:
                 return await self._json(send, 400, {"error": "invalid_grant"}, scope)
             uid, gid = entry["user_id"], entry["grant_id"]
             grant_exp = entry.get("grant_exp")
-            access = self.auth.issue_mcp_access_token(uid, gid, max_exp=grant_exp)
-            refresh = self.auth.issue_mcp_refresh_token(uid, gid, client_id, 0, max_exp=grant_exp)
+            access = self.auth.issue_mcp_access_token(uid, gid, max_exp=grant_exp, aud=target_aud)
+            refresh = self.auth.issue_mcp_refresh_token(uid, gid, client_id, 0, max_exp=grant_exp, aud=target_aud)
         elif kind == "refresh_token":
             try:
-                uid, access, refresh = self.auth.rotate_mcp_refresh_token(form.get("refresh_token", ""), client_id)
+                uid, access, refresh = self.auth.rotate_mcp_refresh_token(
+                    form.get("refresh_token", ""), client_id,
+                    requested_aud=(target_aud or "") if form.get("resource") else None)
             except PermissionError as exc:
+                if getattr(exc, "invalid_target", False):
+                    return await self._json(send, 400, {"error": "invalid_target"}, scope)
                 revoked_gid = getattr(exc, "revoked_grant_id", None)
                 revoked_uid = getattr(exc, "revoked_user_id", None)
                 if revoked_uid and revoked_gid:
@@ -3173,7 +3126,7 @@ class MultiRelayServer:
         await self._json(send, 200, {
             "access_token": access,
             "token_type": "Bearer",
-            "expires_in": 3600,
+            "expires_in": self.auth.mcp_access_expires_in(access),
             "scope": "phone",
             "refresh_token": refresh,
         }, scope, extra=[(b"pragma", b"no-cache")])
@@ -3189,16 +3142,20 @@ class MultiRelayServer:
             self.auth.resolve_mcp_bearer(auth_hdrs[0].decode("latin-1"), self._phone_hashes_by_user())
             if len(auth_hdrs) == 1 else None
         )
+        # A personal link's challenge points at its own metadata, whose resource is this link's URL (RFC 9728).
+        res_meta = (f"{self.base_url}/.well-known/oauth-protected-resource/u/{expected_slug}/mcp"
+                    if expected_slug is not None and re.fullmatch(r"[a-f0-9]{16,64}", expected_slug)
+                    else f"{self.base_url}/.well-known/oauth-protected-resource")
         if resolved is None:
             if not self._rate_ok(scope, "mcp_auth_fail", limit=15, window=60.0):
                 return await self._json(send, 429, {"error": "too_many_requests"}, scope, [(b"retry-after", b"60")])
-            challenge = f'Bearer realm="palmrelay", resource_metadata="{self.base_url}/.well-known/oauth-protected-resource"'
+            challenge = f'Bearer realm="palmrelay", resource_metadata="{res_meta}"'
             return await self._json(send, 401, {"error": "unauthorized"}, scope,
                                     extra=[(b"www-authenticate", challenge.encode("ascii"))])
 
         # Anti-IDOR tenant check & link expiry check on `/u/<mcp_slug>/mcp` and shared `/mcp`
         if expected_slug is not None:
-            if not hmac.compare_digest(resolved["mcp_slug"], expected_slug):
+            if not ct_equal(resolved["mcp_slug"], expected_slug):
                 return await self._json(send, 403, {"error": "forbidden_cross_tenant_mcp"}, scope)
             link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
             if link_exp > 0 and link_exp <= int(time.time()):
@@ -3209,18 +3166,23 @@ class MultiRelayServer:
             link_exp = int(resolved.get("mcp_slug_expires_at") or 0)
             if link_exp > 0 and link_exp <= int(time.time()):
                 return await self._json(send, 403, {"error": "mcp_link_expired"}, scope)
+        if not audience_allows(resolved.get("aud"), self.base_url, expected_slug):
+            # RFC 8707: a token issued for one personal link is not valid on /mcp or on another link.
+            challenge = f'Bearer realm="palmrelay", error="invalid_token", resource_metadata="{res_meta}"'
+            return await self._json(send, 401, {"error": "invalid_token"}, scope,
+                                    extra=[(b"www-authenticate", challenge.encode("ascii"))])
 
         # Enforce HTTP payload size cap matching the phone WebSocket limit (28 MB), including chunked bodies
         if scope.get("type") == "http":
             clen_raw = self._header(scope, b"content-length")
-            if clen_raw.isdigit() and int(clen_raw) > 28_000_000:
+            if clen_raw.isdecimal() and int(clen_raw) > 28_000_000:
                 return await self._json(send, 413, {"error": "payload_too_large"}, scope)
 
         rewritten = dict(scope)
         if expected_slug is not None:
             suffix = scope["path"].split(f"/u/{expected_slug}", 1)[1] or "/mcp"
             rewritten["path"] = suffix
-            rewritten["raw_path"] = suffix.encode("latin-1")
+            rewritten["raw_path"] = quote(suffix).encode("ascii")
 
         target_app = self._inner if expected_slug is not None else self._inner_directory
         ctx_tok = self._ctx_user.set(resolved)
@@ -3239,8 +3201,16 @@ class MultiRelayServer:
                     raise _PayloadTooLargeError()
             return msg
 
+        cors = self._cors_headers(scope)
+
+        async def _send_with_cors(message):
+            # The MCP app's own answers carry the same CORS headers as every other answer of this relay.
+            if message.get("type") == "http.response.start":
+                message = {**message, "headers": [*message.get("headers", []), *cors]}
+            await send(message)
+
         try:
-            await target_app(rewritten, _bounded_receive if scope.get("type") == "http" else receive, send)
+            await target_app(rewritten, _bounded_receive if scope.get("type") == "http" else receive, _send_with_cors)
         except _PayloadTooLargeError:
             return await self._json(send, 413, {"error": "payload_too_large"}, scope)
         finally:

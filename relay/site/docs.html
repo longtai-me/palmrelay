@@ -28,7 +28,7 @@
   <meta name="twitter:image" content="https://palmrelay.org/assets/og.png">
   <meta name="twitter:image:alt" content="PalmRelay：讓 AI 透過 MCP 操作你的 Android 手機">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PalmRelay 說明文件","description":"PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。","inLanguage":"zh-Hant","url":"https://palmrelay.org/docs","dateModified":"2026-12-28","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","name":"PalmRelay","operatingSystem":"Android 12+"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PalmRelay 說明文件","description":"PalmRelay 精簡操作手冊：快速上手、權限邊界、雲端 AI 與本機 E2EE 盲中繼、硬體 Passkey 與自架中繼。","inLanguage":"zh-Hant","url":"https://palmrelay.org/docs","dateModified":"2026-12-31","image":"https://palmrelay.org/assets/og.png","author":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/"},"publisher":{"@type":"Organization","name":"PalmRelay","url":"https://palmrelay.org/","logo":{"@type":"ImageObject","url":"https://palmrelay.org/assets/favicon.svg"}},"about":{"@type":"SoftwareApplication","name":"PalmRelay","operatingSystem":"Android 12+"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PalmRelay","item":"https://palmrelay.org/"},{"@type":"ListItem","position":2,"name":"說明文件","item":"https://palmrelay.org/docs"}]}</script>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/site.js" defer></script>
@@ -105,7 +105,7 @@
         <h2>2. 權限與防護</h2>
         <ul>
           <li><strong>細粒度權限群組</strong>：每組皆可設為「一律允許／事先詢問／不允許」，新安裝全部預設「不允許」（之後新增的項目也是）。改成「一律允許」前會跳出提示，說明開了之後 AI 不經詢問能做什麼。</li>
-          <li><strong>自動封鎖受保護介面</strong>：以遮蔽方式顯示的密碼欄、系統設定、安裝器、通知欄與快速設定，以及「受保護 App」清單中的 App，都不開放 AI 讀取或操作。常見密碼管理器、驗證器、PayPal、街口、Binance、Coinbase 與名稱含 bank、wallet、pay 等字樣的金融 App 會自動列入；其他金融或通訊 App（例如 LINE、Revolut、Wise 或部分本地銀行／交易所）請自行加入。</li>
+          <li><strong>自動封鎖受保護介面</strong>：以遮蔽方式顯示的密碼欄、系統設定、安裝器、通知欄與快速設定，以及「受保護 App」清單中的 App，都不開放 AI 讀取或操作。常見密碼管理器、驗證器、PayPal、街口、Binance、Coinbase、Revolut、Wise 與套件名稱含 bank、wallet 等字樣（以及部分含 pay 的寫法）的金融 App 會自動列入；其他金融或通訊 App（例如 LINE 或部分本地銀行／支付／交易所）請自行加入。</li>
           <li><strong>手機鎖定時</strong>：一律不能讀取或操作畫面，也不會執行 shell 指令。讀取通知、簡訊、檔案、定位等資料，預設在鎖定時也會停止；如果你在「其他選項」開啟「鎖定時也允許讀取」，這些讀取就會照你的權限群組設定運作。</li>
           <li><strong>保護狀態</strong>：「AI 可以做什麼」頁最上方會顯示目前的保護程度：所有群組都停用時是「全部不允許」；沒有任何項目設為「一律允許」是「完整保護」；只有低風險項目一律允許是「N 項一律允許」；有高風險項目（例如操作手機、檔案、簡訊）一律允許時會顯示「保護降低」。</li>
           <li><strong>截圖不需分享畫面</strong>：截圖由無障礙服務擷取；只有 AI 要求螢幕錄影時，才會跳出 Android 的分享畫面視窗，每次都要你同意。</li>
@@ -113,7 +113,7 @@
           <li><strong>多筆請求（1.2.16 起）</strong>：同時等待的請求合併成一則通知與一張清單，可取消不要的項目再允許其餘；使用 Passkey 觸碰時仍須逐筆觸碰；AI 登入授權另外顯示，不在清單內。在手機上按允許的畫面操作、shell、安裝 App 與撥電話，等所有請求回覆或逾時後依序執行；提出後約 50 秒仍未輪到就不執行，手機會提示。</li>
           <li><strong>驗證碼遮蔽</strong>：預設會把畫面文字、截圖、通知、簡訊與剪貼簿裡的一次性驗證碼換成 <code>[REDACTED-OTP]</code> 或塗黑。這是依文字特徵判斷，無法保證抓到每一種格式。你可以在「其他選項」開啟「把驗證碼顯示給 AI」。</li>
           <li><strong>密碼欄遮蔽</strong>：畫面文字不會回傳密碼欄的內容，截圖會把密碼欄塗黑，錄影中出現密碼欄就會中止並刪除。這不受上面的驗證碼設定影響。部分 App 或網頁在你按下「顯示密碼」後不再把欄位標成密碼，這種情況遮不到；截圖或錄影前請先把密碼隱藏。</li>
-          <li><strong>通知紀錄</strong>：預設關閉；在 App 開啟後，白名單 App 的通知會存在手機上，清掉通知後 AI 仍能用 <code>list_notification_history</code>（自架中繼為 <code>notification_history</code>）讀到（例如幫你總結今天）。只存白名單 App，受保護 App 一律不存，也不會上傳到中繼。保留期間由你自己選擇，可以隨時關閉並刪除。內容多時 AI 會分包讀取，每讀一包算一次工具呼叫，計入方案的每日用量。</li>
+          <li><strong>通知紀錄</strong>：預設關閉；在 App 開啟後，白名單 App 的通知會存在手機上，清掉通知後 AI 仍能用 <code>list_notification_history</code> 讀到（例如幫你總結今天）。只存白名單 App，受保護 App 一律不存，也不會上傳到中繼。保留期間由你自己選擇，可以隨時關閉並刪除。內容多時 AI 會分包讀取，每讀一包算一次工具呼叫，計入方案的每日用量。</li>
           <li><strong>通知讀取與回覆</strong>：AI 只讀得到白名單內 App 的通知；通知白名單位於「AI 可以做什麼 → 通知」，是否允許代為回覆則由「回覆通知訊息」權限群組控制。</li>
           <li><strong>即時急停</strong>：AI 操作期間狀態列會顯示動態脈動圖示，通知欄可直接一鍵「暫停所有動作」。</li>
           <li><strong>中繼防護</strong>：不同帳號完全隔離；封鎖內網網址與危險撥號碼；回傳給 AI 前再過濾一次驗證碼（OTP），並移除提示詞控制標記。</li>
@@ -130,7 +130,7 @@
         <p>使用 Claude Desktop、Cursor、Claude Code 等本機 AI 時，可啟用 <code>HKDF-SHA256 + AES-256-GCM</code> 端對端加密，中繼僅轉發密文、不接觸明文內容。</p>
         <ol>
           <li>登入後，在手機 App 的「連線管理」按「產生新權杖」取得 <code>pmcp_...</code>，再按「產生／更換 E2EE 金鑰」取得 <code>pme2e_...</code>。</li>
-          <li>選用開啟「<strong>僅允許端對端加密</strong>」，手機與中繼將同步拒絕所有明文請求。</li>
+          <li>產生金鑰時會自動開啟「<strong>僅允許端對端加密</strong>」，手機與中繼之後會拒絕所有明文請求；還要讓雲端 AI 照一般方式連線的話，可以自己關掉。</li>
           <li>在電腦安裝並驗證連線：</li>
         </ol>
         <div class="code-wrap">
@@ -196,7 +196,7 @@ docker compose up -d --build</code></pre>
 }</code></pre>
         </div>
 
-        <p>自架中繼完全免費且<strong>不受官方方案的額度限制</strong>，App 的「訂閱管理」會顯示「自架中繼」。所有上限（手機數、AI 數、換機冷卻、每日呼叫次數、圖片寬度與單檔大小等）皆可在 <code>.env</code> 自由調整或設為 <code>0</code> 關閉（預設值詳見下方環境變數表與 <code>.env.example</code>）。背景虛擬螢幕（需 1.2.19 以上的 App）與短效授權同樣提供；額外 MCP 連結不提供，也沒有 <code>open_with_content</code> 與 <code>close_app</code>；其餘工具大致相同（使用原本的工具名稱，個別工具的參數較少，詳見<a href="/tools#rules">工具清單</a>），結果也會附上執行的手機名稱（<code>_device</code>）。</p>
+        <p>自架中繼完全免費且<strong>不受官方方案的額度限制</strong>，App 的「訂閱管理」會顯示「自架中繼」。所有上限（手機數、AI 數、換機冷卻、每日呼叫次數、圖片寬度與單檔大小等）皆可在 <code>.env</code> 自由調整；換機冷卻、每日呼叫次數、圖片寬度與單檔大小可設為 <code>0</code> 關閉，手機數（1–100）與 AI 數（1–200）最少為 1（預設值詳見下方環境變數表與 <code>.env.example</code>）。背景虛擬螢幕（需 1.2.19 以上的 App）與短效授權同樣提供，額外 MCP 連結則不提供；工具的名稱與參數和官方中繼相同（詳見<a href="/tools#rules">工具清單</a>），結果也會附上執行的手機名稱（<code>_device</code>）。</p>
         <p>為了讓開源版簡單好架設，官方中繼與開源版在實作上可能有少數差異（例如官方中繼執行於 Cloudflare Workers，密碼雜湊採用 Argon2id 而非 scrypt，並另有每日傳輸量上限）；我們會盡量讓兩者提供的功能與防護保持一致。</p>
 
         <h3>讓 App 連到自架中繼</h3>
@@ -231,7 +231,7 @@ docker compose up -d --build</code></pre>
               </tr>
               <tr>
                 <td><code>FREE_MAX_AI_GRANTS</code></td>
-                <td>每個帳號可同時綁定幾個 AI。不填時為手機上限的 2 倍（沒設手機上限則為 1）。</td>
+                <td>每個帳號可同時綁定幾個 AI，範圍 <code>1</code>～<code>200</code>。不填時為手機上限的 2 倍（沒設手機上限則為 1）。</td>
               </tr>
               <tr>
                 <td><code>DEVICE_SWITCH_COOLDOWN_SECONDS</code></td>
@@ -251,7 +251,7 @@ docker compose up -d --build</code></pre>
               </tr>
               <tr>
                 <td><code>WEBAUTHN_TRUSTED_ROOTS_FILE</code></td>
-                <td>硬體 Passkey 信任的 FIDO2 根憑證 PEM 路徑（自架中繼已預設內建 <code>/app/fido-roots.pem</code> 主流硬體金鑰清單，留空即自動載入；亦可掛載自訂 PEM 覆蓋）。</td>
+                <td>硬體 Passkey 信任的 FIDO2 根憑證 PEM 路徑（自架中繼已內建 <code>fido-roots.pem</code> 主流硬體金鑰清單，留空即自動載入；填了路徑就改用該檔取代內建清單，路徑不存在時內建清單也不會載入）。</td>
               </tr>
               <tr>
                 <td><code>TRUSTED_PROXY_IPS</code></td>
@@ -315,6 +315,7 @@ docker compose up -d --build</code></pre>
       <p>© 2026 PalmRelay · 中繼元件採 Apache 2.0 開源 · 獨立開發專案，與本站提及的 AI 服務及其公司無隸屬、合作或背書關係</p>
       <ul class="footer-links">
         <li><a href="/">首頁</a></li>
+        <li><a href="/docs">文件</a></li>
         <li><a href="/tools">工具清單</a></li>
         <li><a href="/console">控制台</a></li>
         <li><a href="https://github.com/longtai-me/palmrelay" target="_blank" rel="noopener noreferrer">GitHub</a></li>
