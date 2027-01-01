@@ -72,12 +72,17 @@
 
     // Progressive scroll-direction hide/show for header (covers browsers without @container scroll-state(scrolled: ...))
     {
-      let lastY = window.scrollY;
+      // The position is first read in a scroll event, not at load, where reading it forced an early layout.
+      let lastY = null;
       window.addEventListener(
         "scroll",
         () => {
           const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
           const y = Math.max(0, Math.min(window.scrollY, maxY));
+          if (lastY === null) {
+            lastY = y;
+            return;
+          }
           if (y === lastY) return;
           header.classList.toggle("is-hidden", y > lastY && y > header.offsetHeight);
           lastY = y;
