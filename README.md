@@ -6,12 +6,12 @@
 
 <p align="center">
   <b>PalmRelay is a safe way to let Claude, ChatGPT, Gemini, Cursor and other AI assistants use the Android phone you own.</b><br>
-  It is a remote MCP server, made for anyone who wants a cloud AI to work on the Android 12+ phone they use every day: reading notifications, replying to messages, seeing the screen and operating apps. It needs no computer, no USB cable and no debugging mode, and the phone always decides what the AI may do.
+  It is a remote MCP server, made for anyone who wants a cloud AI to work on the Android 12+ phone they use every day: reading notifications, replying to messages, seeing the screen and operating apps. It needs no computer and no USB cable, its basic features need no debugging mode, and the phone always decides what the AI may do.
 </p>
 
 <p align="center">
   <b>PalmRelay 讓 Claude、ChatGPT、Gemini、Cursor 等 AI 安全地使用你自己的 Android 手機。</b><br>
-  它是遠端 MCP 伺服器，讓 AI 在你平常用的 Android 手機上（需 Android 12 以上）讀通知、回訊息、看畫面、點擊打字、開 App；不需要電腦、USB 線或偵錯模式，AI 能做什麼一律由手機決定。
+  它是遠端 MCP 伺服器，讓 AI 在你平常用的 Android 手機上（需 Android 12 以上）讀通知、回訊息、看畫面、點擊打字、開 App；不需要電腦或 USB 線，基本功能不需要偵錯模式，AI 能做什麼一律由手機決定。
 </p>
 
 <p align="center">
@@ -146,7 +146,126 @@ You can use the **official relay** at palmrelay.org, where there is nothing to h
 - **The official relay has allowances.** Each plan comes with an allowance of tool calls and data transfer that is counted over a rolling 24-hour window, and the plan also caps image resolution and file size; see [pricing](https://palmrelay.org/en#pricing). On a self-hosted relay you set the limits.
 - **The background virtual screen and the built-in shell need wireless debugging.** Both are optional features, and wireless debugging only has to be paired once, in the app. Wireless debugging needs Wi-Fi, though the shell can optionally be set to keep working without Wi-Fi.
 
-More: [Docs](https://palmrelay.org/en/docs) · [End-to-end encryption](https://palmrelay.org/en/docs#e2ee-proxy) · [Self-host the relay](relay/README.md) · [Comparison with mobile-mcp, scrcpy and Tasker](https://palmrelay.org/en/compare) · [Issues](https://github.com/longtai-me/palmrelay/issues). Please report security problems privately, as [SECURITY.md](SECURITY.md) describes.
+More: [Docs](https://palmrelay.org/en/docs) · [End-to-end encryption](https://palmrelay.org/en/docs#e2ee-proxy) · [Self-host the relay](relay/README.md) · [Comparison with mobile-mcp, scrcpy and Tasker](https://palmrelay.org/en/compare) · [Issues](https://github.com/longtai-me/palmrelay/issues). The steps for end-to-end encryption and for hosting the relay yourself are also in the [Advanced](#advanced) section below. Please report security problems privately, as [SECURITY.md](SECURITY.md) describes.
+
+---
+
+## Advanced
+
+<details>
+<summary><b>🔐 Turn on end-to-end encryption for an AI on your computer</b></summary>
+
+<br>
+
+With Claude Desktop, Cursor or Claude Code, you can turn on end-to-end encryption, and the relay then cannot see the content at all.
+
+1. After you sign in, open “Connection” in the app and tap “Create a token” to get an access token (`pmcp_...`). Then tap “Generate / rotate E2EE key” to get a key (`pme2e_...`). As soon as the key is generated, “Require E2EE only” turns itself on, and from then on every request that is not encrypted is refused. If you also want a cloud AI to connect in the ordinary way, turn “Require E2EE only” off yourself.
+2. Test the connection on your computer (the commands assume this repository is in `palmrelay/` under the current directory):
+
+   ```bash
+   cd palmrelay/relay
+   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+   PALMRELAY_URL="https://palmrelay.org/u/<slug>/mcp" \
+   PALMRELAY_TOKEN="pmcp_..." \
+   PALMRELAY_E2EE_KEY="pme2e_..." \
+   .venv/bin/python local_proxy.py --check
+   ```
+
+3. We recommend saving the key in a file and restricting it with `chmod 600`. Add this to your AI’s MCP configuration:
+
+   ```json
+   {
+     "mcpServers": {
+       "palmrelay-e2ee": {
+         "command": "/path/to/palmrelay/relay/.venv/bin/python",
+         "args": ["/path/to/palmrelay/relay/local_proxy.py"],
+         "env": {
+           "PALMRELAY_URL": "https://palmrelay.org/u/<slug>/mcp",
+           "PALMRELAY_TOKEN": "pmcp_...",
+           "PALMRELAY_E2EE_KEY_FILE": "/path/to/e2ee.key"
+         }
+       }
+     }
+   }
+   ```
+
+</details>
+
+<a id="self-host-en"></a>
+<details>
+<summary><b>🖥️ Host the relay yourself</b></summary>
+
+<br>
+
+You need a Linux host with a domain name and with TCP ports 80 and 443 open. Connecting the app to a self-hosted relay is completely free. You do not need an official account, and **the official plans’ allowances do not apply**.
+
+A self-hosted relay has default values for the number of phones, the number of AIs, the cooldown for switching phones, the daily call limit, the image width and the size limit for a single non-image file. You can change them in `relay/.env`. Setting the cooldown, the daily call limit, the image width or the file size limit to `0` removes it; the number of phones (1–100) and the number of AIs (1–200) are at least 1.
+
+Like the official relay, the open-source relay offers the background virtual screen (the app must be 1.2.19 or later) and short-lived AI grants that last one month or less, but it does not offer extra MCP links. An extra MCP link is one more personal MCP URL that an account on the official relay can add beside its main link; each has its own name and expiry, can be revoked on its own, and takes one place in the plan’s AI quota.
+
+To keep the open-source relay easy to set up, its implementation may differ from the official relay’s in a few places. For example, passwords are hashed with Argon2id on the official relay and with scrypt on the open-source relay. We try to keep the features and protections of the two the same.
+
+**1. Start the relay**
+
+```bash
+git clone https://github.com/longtai-me/palmrelay.git && cd palmrelay/relay
+install -m 600 .env.example .env      # fill in PUBLIC_HOST, RELAY_SECRET (32+ characters) and the mail settings
+sudo install -d -m 700 -o 10790 -g 10790 data
+docker compose up -d --build
+```
+
+**2. Add HTTPS with Caddy**
+
+```
+relay.example.com {
+    header -Server
+    reverse_proxy 127.0.0.1:8790 {
+        header_up X-Real-IP {remote_host}
+    }
+}
+```
+
+**3. Point the app at it**
+
+- **If you have not signed in yet:** The sign-in screen has “Use my own relay”. Tap it and enter the relay’s address (for example `https://relay.example.com`), then register or sign in on that relay.
+- **If you are already signed in to the official relay:** Open “Connection” in the menu and tap “Switch to my own relay”. To go back later, tap “Switch back to the official relay” in the same place.
+
+The self-hosted relay gives you an MCP URL. Paste it into your AI’s settings and you are done. You can set the number of phones, the number of AIs and the cooldown for switching phones in `.env`; [relay/.env.example](relay/.env.example) explains each setting. To deploy without Docker, see [relay/README.md](relay/README.md).
+
+</details>
+
+<details>
+<summary><b>🧪 Run the tests</b></summary>
+
+<br>
+
+```bash
+cd relay && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt websockets pytest
+for t in test_e2ee test_security_run2 test_multiuser; do .venv/bin/python $t.py; done
+.venv/bin/python -m pytest -q test_audit_fixes.py
+```
+
+</details>
+
+---
+
+## Plans and feedback
+
+PalmRelay has a free plan, and it also has paid subscription plans that offer more. For the current plans and their availability, see [palmrelay.org/en#pricing](https://palmrelay.org/en#pricing).
+
+We would like to hear what you think:
+
+- 💡 Feature requests and bug reports: open a [GitHub Issue](https://github.com/longtai-me/palmrelay/issues).
+- ✉️ Email: [support@palmrelay.org](mailto:support@palmrelay.org).
+- 🛡️ Security problems: **please do not open a public issue.** Report them privately through GitHub’s “Security → Report a vulnerability” (see [SECURITY.md](SECURITY.md)).
+
+## License
+
+- The source code in this repository, including the open-source relay `relay/` and the documentation, is licensed under the [Apache License 2.0](LICENSE).
+- The Android app (APK) on Releases is proprietary software, and this license does not cover it.
+- Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The privacy policy and the terms of service are in [legal/](legal/).
+
+PalmRelay is developed independently. It is not affiliated or partnered with the AI services mentioned above or with the companies that run them, and none of them endorses it.
 
 ---
 
@@ -307,7 +426,7 @@ PalmRelay 可以讀取你的訊息，也能替你操作手機，因此把安全�
 
 自架中繼的手機數、AI 數、換手機的冷卻時間、每日呼叫上限、圖片寬度和非圖片檔案的單檔上限都有預設值，可以在 `relay/.env` 自行調整。其中冷卻時間、每日呼叫上限、圖片寬度和單檔上限設成 `0` 就是取消；手機數（1–100）和 AI 數（1–200）則至少是 1。
 
-和官方中繼一樣，開源中繼也提供背景虛擬螢幕（App 要 1.2.19 以上）和時限在 1 個月以下的短效授權，但不提供額外 MCP 連結。
+和官方中繼一樣，開源中繼也提供背景虛擬螢幕（App 要 1.2.19 以上）和時限在 1 個月以下的短效授權，但不提供額外 MCP 連結。額外 MCP 連結是官方中繼的帳號在主要連結之外另外新增的專屬 MCP 網址：每一條各有名稱和期限，可以單獨撤銷，並佔用方案 AI 配額裡的一個名額。
 
 為了讓開源中繼容易架設，它和官方中繼在實作上可能有少數不同，例如密碼雜湊在官方中繼用 Argon2id，在開源中繼用 scrypt。不過兩者的功能與防護，我們會盡量保持一致。
 
@@ -371,5 +490,4 @@ PalmRelay 有免費方案，也有進階的付費訂閱方案。最新的方案�
 - Releases 上的 Android App（APK）屬於專有軟體，不適用這份授權。
 - 第三方元件列在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。隱私權政策和服務條款放在 [legal/](legal/)。
 
-PalmRelay 是一個獨立開發的專案。它和前面提到的各家 AI 服務，以及經營這些服務的公司，都沒有隸屬或合作關係，也沒有獲得它們的背書。<br>
-PalmRelay is developed independently. It is not affiliated or partnered with the AI services mentioned above or with the companies that run them, and none of them endorses it.
+PalmRelay 是一個獨立開發的專案。它和前面提到的各家 AI 服務，以及經營這些服務的公司，都沒有隸屬或合作關係，也沒有獲得它們的背書。

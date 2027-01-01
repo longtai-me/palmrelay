@@ -1,7 +1,7 @@
 # PalmRelay
 
-> PalmRelay 讓 AI（Claude、ChatGPT、Gemini、Cursor 等）透過 MCP（Model Context Protocol）操作你的 Android 手機。手機主動連出、不必開埠；中繼即時轉發不留存內容，可選本機 E2EE 盲中繼、硬體 Passkey，中繼程式以 Apache 2.0 開源、可自架。
-> PalmRelay lets AI assistants (Claude, ChatGPT, Gemini, Cursor) control an Android phone over MCP. The phone dials out (no open ports); the relay forwards in real time without storing content. Optional end-to-end encrypted blind relay, hardware passkeys, and an Apache 2.0 self-hostable relay.
+> PalmRelay 讓 AI（Claude、ChatGPT、Gemini、Cursor 等）透過 MCP（Model Context Protocol）操作你的 Android 手機。手機主動連出、不必開埠；中繼即時轉發，手機內容的明文不寫入資料庫或磁碟，可選本機 E2EE 盲中繼、硬體 Passkey，中繼程式以 Apache 2.0 開源、可自架。
+> PalmRelay lets AI assistants (Claude, ChatGPT, Gemini, Cursor) control an Android phone over MCP. The phone dials out (no open ports); the relay forwards phone content in real time and does not write its plaintext to a database or disk. Optional end-to-end encrypted blind relay, hardware passkeys, and an Apache 2.0 self-hostable relay.
 
 ## 重點事實 / Key facts
 
@@ -15,7 +15,7 @@
 - 所有功能在每個方案都能使用，方案之間只差額度；自架的開源中繼提供相同的背景虛擬螢幕（需 1.2.19 以上的 App），額度由架設者設定。
 - 權限：多組細粒度權限群組，各自可設「不允許／事先詢問／一律允許」，新安裝預設全部「不允許」。以遮蔽方式顯示的密碼欄、系統設定、通知欄與受保護 App（依套件名稱自動列入常見銀行、錢包、驗證器，其他可自行加入）不開放；手機鎖定時不能讀取或操作畫面，其他讀取預設也暫停（可在「其他選項」改為允許）；驗證碼預設遮蔽；白名單 App 的通知可存於手機供 list_notification_history 分包讀取（預設關閉，保留期間由你自己選擇，可隨時關閉與刪除）；可一鍵「暫停所有動作」。
 - 傳簡訊、打電話、回覆訊息、執行腳本：設為「事先詢問」時要在手機上確認。傳簡訊與打電話可在確認時選擇對同一個號碼 1 小時內或一律不再詢問；回覆訊息與執行腳本每次都問。shell 指令與安裝 App 不論設定，每一筆都要在手機上確認。
-- 資料：中繼只保留帳號登入與配對所需最小資料；畫面、通知與指令即時轉發不落地。官方中繼採 Cloudflare 全球網路與 Google Cloud（美國地區）混合雲架構，依方案、負載與可用性動態調度與容錯移轉。可在 App 或網頁控制台永久刪除帳號。
+- 資料：畫面、通知與指令即時轉給你授權的 AI，官方中繼不把明文寫入資料庫或磁碟，只有最近的通知事件會短暫暫存（明文只在記憶體）；中繼保存的是帳號、配對、AI 授權、用量與安全紀錄，詳見隱私權政策。官方中繼採 Cloudflare 全球網路與 Google Cloud（美國地區）混合雲架構，依方案、負載與可用性動態調度與容錯移轉。可在 App 或網頁控制台永久刪除帳號。
 - 介面語言：繁體中文、簡體中文、英文、日文、韓文。
 - 授權：中繼程式 Apache 2.0 開源；Android App 以編譯後的 APK 發布。
 
