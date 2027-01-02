@@ -1153,6 +1153,37 @@ async def test_site_headers_grants_rate_limits_and_account_removal():
         st, hdrs, body = await asgi_req(srv, "GET", "/assets/styles.css")
         assert st == 200 and b"color-scheme: light dark" in body
         assert hdrs.get("cross-origin-opener-policy") is None
+        # As on the official relay: an asset is kept for a year only when the version asked for is the file sent,
+        # and the pages ask for exactly that version.
+        assert hdrs.get("cache-control") == "public, max-age=300"
+        css_sha = hashlib.sha256(body).hexdigest()
+        st, home_hdrs, home = await asgi_req(srv, "GET", "/")
+        assert f'"/assets/styles.css?v={css_sha[:12]}"'.encode() in home
+        for method in ("GET", "HEAD"):
+            st, hdrs, got = await asgi_req(srv, method, "/assets/styles.css", query=f"v={css_sha[:12]}")
+            assert st == 200 and hdrs.get("cache-control") == "public, max-age=31536000, immutable", (method, hdrs)
+            assert got == (body if method == "GET" else b"")
+            for wrong in ("000000000000", css_sha, css_sha[:11], ""):
+                st, hdrs, _ = await asgi_req(srv, method, "/assets/styles.css", query=f"v={wrong}")
+                assert st == 200 and hdrs.get("cache-control") == "public, max-age=300", (method, wrong, hdrs)
+        st, _, _ = await asgi_req(srv, "GET", "/assets/missing.css", query="v=000000000000")
+        assert st == 404
+        # A site page may be kept by the browser for Back and Forward only; the console and OAuth pages never.
+        assert home_hdrs.get("cache-control") == "private, no-cache"
+        for route in ("/docs", "/en", "/en/tools"):
+            st, hdrs, _ = await asgi_req(srv, "GET", route)
+            assert st == 200 and hdrs.get("cache-control") == "private, no-cache", (route, hdrs)
+        for route in ("/console", "/authorize"):
+            st, hdrs, _ = await asgi_req(srv, "GET", route)
+            assert "no-store" in hdrs.get("cache-control", ""), (route, hdrs)
+        st, hdrs, _ = await asgi_req(srv, "HEAD", "/docs")
+        assert st == 200 and hdrs.get("cache-control") == "private, no-cache"
+        st, hdrs, png = await asgi_req(srv, "GET", "/assets/og.png")
+        st, hdrs, _ = await asgi_req(srv, "GET", "/assets/og.png", query=f"v={hashlib.sha256(png).hexdigest()[:12]}")
+        assert st == 200 and hdrs.get("cache-control") == "public, max-age=31536000, immutable"
+        # The official site's security.txt names that site and its contact; a self-hosted relay serves none.
+        st, _, _ = await asgi_req(srv, "GET", "/.well-known/security.txt")
+        assert st == 404
         # As on the official relay: a HEAD of a site page carries it too; the OAuth page and JSON do not.
         st, hdrs, body = await asgi_req(srv, "HEAD", "/")
         assert st == 200 and body == b"" and hdrs.get("cross-origin-opener-policy") == "same-origin"

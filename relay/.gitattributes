@@ -1,0 +1,2 @@
+# The pages name each asset by a hash of its bytes (site_asset_versions.py), so a checkout must not change line endings.
+site/** -text

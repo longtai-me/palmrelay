@@ -1336,7 +1336,8 @@ def test_tool_text_says_what_the_phone_and_each_endpoint_do():
     assert "plan" not in props["get_file"]["max_bytes"]["description"]       # a self-hosted relay has no plans
     assert "http(s)" in props["open_and_wait"]["url"]["description"]         # plain http is accepted too
     typing = next(t for t in MCP_TOOLS if t["name"] == "virtual_screen_type_text")["description"]
-    assert "ADB -> set_text -> paste" in typing and "IME" not in typing     # no keyboard app on a virtual screen
+    # No keyboard app on a virtual screen; it appends by default; how the text gets in is not the AI's business.
+    assert "IME" not in typing and "ADB" not in typing and "`append`=false" in typing
 
 
 def test_selfhost_takes_either_name_and_passes_the_arguments_on_as_given(auth, relay):
@@ -1603,6 +1604,22 @@ def test_selfhost_firewall_applies_the_official_rules():
         enforce_argument_firewall("batch_actions", {"steps": [{"type": "open_with_content", "uri": "intent://x"}]})
     enforce_argument_firewall("batch_actions", {"steps": [{"type": "open_with_content", "uri": "spotify://track/1",
                                                            "app": "Spotify"}]})
+    # The schemes the phone app refuses are refused here first, with an error: nothing is dropped or rewritten.
+    for scheme in ("facetime", "whatsapp", "line", "weixin", "alipay", "paytm"):
+        uri = f"{scheme}://send?text=hi"
+        for args in ({"uri": uri}, {"app": "Some App", "uri": uri.upper()}):
+            with pytest.raises(ValueError, match=f"^disallowed URI scheme: {scheme}$"):
+                enforce_argument_firewall("open_with_content", args)
+        for tool in ("batch_actions", "save_script"):
+            with pytest.raises(ValueError, match=f"^disallowed URI scheme: {scheme}$"):
+                enforce_argument_firewall(tool, {"name": "s", "steps": [{"type": "open_with_content", "uri": uri}]})
+        for tool, args in (("go_to", {"uri": uri}), ("open_url", {"url": uri})):
+            with pytest.raises(ValueError):
+                enforce_argument_firewall(tool, args)
+    # A scheme that a script would only fill in on the phone is refused when the script is saved.
+    with pytest.raises(ValueError, match="invalid deep-link URI scheme"):
+        enforce_argument_firewall("save_script", {"name": "s", "steps": [{"type": "open_with_content",
+                                                                          "uri": "{{scheme}}://send"}]})
     # click sequence and tap points: 1 to 15 of them, each one checked.
     with pytest.raises(ValueError, match="1 to 15"):
         enforce_argument_firewall("click", {"sequence": []})

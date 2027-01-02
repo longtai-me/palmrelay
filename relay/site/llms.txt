@@ -35,7 +35,7 @@
 - [信任與隱私](https://palmrelay.org/trust)：方案價格、每個 Android 權限的用途、資料流向與保存期間、APK 驗證方式、聯絡方式。
 - [English: home and FAQ](https://palmrelay.org/en), [Claude setup guide](https://palmrelay.org/en/claude), [comparison](https://palmrelay.org/en/compare), [ChatGPT, Cursor and Claude Code setup](https://palmrelay.org/en/connect), [docs](https://palmrelay.org/en/docs), [trust and privacy](https://palmrelay.org/en/trust)
 - [說明文件](https://palmrelay.org/docs)：快速上手、權限與防護、本機 E2EE 盲中繼、虛擬螢幕與 Passkey、自架中繼、常見排錯。
-- [更新紀錄](https://github.com/longtai-me/palmrelay/releases)：每個版本的變更、APK SHA-256 與簽章憑證。
+- [版本發布](https://github.com/longtai-me/palmrelay/releases)：每個版本的變更、APK SHA-256 與簽章憑證。
 - [自架中繼原始碼](https://github.com/longtai-me/palmrelay/tree/main/relay)：Docker 部署、一台最小規格 Linux VPS 即可。
 - [安全說明 SECURITY.md](https://github.com/longtai-me/palmrelay/blob/main/SECURITY.md)
 - [隱私權政策](https://github.com/longtai-me/palmrelay/blob/main/legal/PRIVACY_POLICY.md)

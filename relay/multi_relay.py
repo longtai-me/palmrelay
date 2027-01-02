@@ -1238,13 +1238,19 @@ class MultiRelayServer:
         except Exception:
             pass
 
-    async def _serve_site_file(self, send, rel_path: str, ctype: bytes, method: str = "GET", cache_ctl: bytes = b"no-store") -> bool:
+    async def _serve_site_file(self, send, rel_path: str, ctype: bytes, method: str = "GET", cache_ctl: bytes = b"no-store",
+                               version: str | None = None) -> bool:
         site_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
         full_path = os.path.join(site_dir, rel_path)
         if not os.path.isfile(full_path):
             return False
         with open(full_path, "rb") as f:
             data = f.read()
+        # As on the official relay: the pages name each asset as `?v=<start of its SHA-256>` (site_asset_versions.py
+        # writes them), and only a version that is the file now being sent is kept for a year. After an edit whose
+        # versions were not rewritten, or where a checkout changed the line endings, the short lifetime stays.
+        if version is not None and version == hashlib.sha256(data).hexdigest()[:12]:
+            cache_ctl = b"public, max-age=31536000, immutable"
         extra = [
             (b"content-security-policy",
              b"default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; "
@@ -1545,7 +1551,10 @@ class MultiRelayServer:
             }
             page_item = site_pages.get(path)
             if page_item:
-                if await self._serve_site_file(send, page_item[0], page_item[1], method=method):
+                # As on the official relay: a page is asked for again on every visit and kept by no shared cache, but
+                # the browser may keep it for Back and Forward. It is the same for everyone and holds no account data.
+                page_cache = b"private, no-cache" if page_item[1].startswith(b"text/html") else b"no-store"
+                if await self._serve_site_file(send, page_item[0], page_item[1], method=method, cache_ctl=page_cache):
                     return
                 if path == "/":
                     return await self._handle_web_portal(scope, send)
@@ -1560,7 +1569,9 @@ class MultiRelayServer:
                 "/assets/mail-logo.png": ("assets/mail-logo.png", b"image/png"),
             }
             item = asset_types.get(path)
-            if item and await self._serve_site_file(send, item[0], item[1], method=method, cache_ctl=b"public, max-age=300"):
+            asked = parse_qs(scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True).get("v")
+            if item and await self._serve_site_file(send, item[0], item[1], method=method, cache_ctl=b"public, max-age=300",
+                                                    version=asked[0] if asked else None):
                 return
             return await self._json(send, 404, {"error": "not_found"}, scope)
 

@@ -202,7 +202,7 @@
     {
       "name": "list_apps",
       "title": "List Installed Apps",
-      "description": "List installed apps with labels and package names. Use to find the right app before open_app.",
+      "description": "List the apps that have a launcher icon, sorted by name; each entry has the app's `name` as shown on the phone and its `package`. Use to find the exact app before open_app, go_to or close_app.",
       "readOnly": true,
       "idempotent": true,
       "inputSchema": {
@@ -242,7 +242,7 @@
     {
       "name": "call_log",
       "title": "Read Call Log",
-      "description": "Read recent calls (number, contact, time, missed/incoming/outgoing). Use when the user asks who called.",
+      "description": "Read the phone's call history, newest first: each call has `number`, contact `name`, `type` (incoming, outgoing, missed, rejected or other), `time` (epoch milliseconds) and length in `seconds`. Returns up to `limit` calls (default 20, at most 200). Use when the user asks who called or about a missed call.",
       "readOnly": true,
       "idempotent": true,
       "listAs": "list_calls",
@@ -369,7 +369,7 @@
     {
       "name": "read_clipboard",
       "title": "Read Clipboard",
-      "description": "Read the text currently on the phone's clipboard.",
+      "description": "Read the text on the phone's clipboard; returns it as `text`. Use when the user copied something on the phone and wants you to work with it. Verification codes are masked unless the owner chose to show them. Refused while the phone is locked, while PalmRelay or a protected app is in front, or when the copied item is marked sensitive.",
       "readOnly": true,
       "idempotent": true,
       "inputSchema": {
@@ -475,7 +475,7 @@
     {
       "name": "get_action_log",
       "title": "Get Recent Action Log",
-      "description": "Show the recent actions AI performed on this phone (redacted). Use when the user asks what was done.",
+      "description": "List the most recent tool calls made on this phone, newest first, up to `limit` (default 30, at most 300). Each entry has the phone-local `time`, the `tool` (the phone's own name, which can differ from the listed one), an `args` summary with sensitive values redacted, and the `status`, errors included. Use when the user asks what was done.",
       "readOnly": true,
       "idempotent": true,
       "inputSchema": {
@@ -713,7 +713,7 @@
     {
       "name": "double_tap",
       "title": "Double-Tap Screen",
-      "description": "Double-tap coordinates (supports `shot_id` [Beta]) or element `i` (e.g. to zoom a map or like a post).",
+      "description": "Double-tap a point on the phone's own screen: `x`, `y` in screen pixels (in image pixels with `shot_id` [Beta]), or the centre of element `i` from read_screen. Use where a single tap is not enough, e.g. to zoom a map or photo or to like a post. Returns the updated `screen` by default (`return_screen`=false to omit).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -874,7 +874,7 @@
     {
       "name": "edit_key",
       "title": "Send Text Editing Key",
-      "description": "Send an editing action to the focused field: select_all, copy, cut, paste, clear or enter.",
+      "description": "Apply an editing action to the focused text field on the phone's own screen: select_all, copy, cut, paste (from the clipboard), clear (empty the field) or enter (the keyboard's Enter or Send action). Fails if no field has focus; password fields are refused. Returns `status` (the key, or \"failed\" if the field ignored it) and the updated `screen` by default.",
       "listAs": "press_edit_key",
       "inputSchema": {
         "type": "object",
@@ -972,7 +972,7 @@
     {
       "name": "drag",
       "title": "Drag on Screen",
-      "description": "Press and hold at (x1, y1), then drag to (x2, y2). Use to move items or sliders.",
+      "description": "Press and hold at (x1, y1) for `hold_ms`, then move to (x2, y2) without lifting, in screen pixels. Use to move an icon, reorder a list item or pull a slider; use swipe to scroll. Returns `status` \"dragged\"; pass `return_screen`=true to also get the screen afterwards.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1020,7 +1020,7 @@
     {
       "name": "pinch",
       "title": "Pinch to Zoom",
-      "description": "Pinch at (x, y) from `start_gap` to `end_gap` pixels apart. Use to zoom maps or photos (end_gap larger = zoom in).",
+      "description": "Two-finger pinch centred on (x, y), in screen pixels: the fingers move from `start_gap` to `end_gap` pixels apart. The defaults (200 to 600) zoom in; an `end_gap` smaller than `start_gap` zooms out. Use to zoom a map, photo or web page. Returns `status` \"zoomed_in\" or \"zoomed_out\"; the screen only with `return_screen`=true.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1062,7 +1062,7 @@
     {
       "name": "scroll_to",
       "title": "Scroll Until Text Appears",
-      "description": "Scroll `direction` (up or down) until `text` appears. Use to reach a setting or message that is off screen.",
+      "description": "Scroll the phone's own screen `direction` (down by default, or up) until `text` is on screen, at most `max_scrolls` times (default 10, at most 30). Use to reach a setting, list item or message that is off screen before acting on it. Returns `status` \"found\" or \"not_found\", and the updated `screen` by default (`return_screen`=false to omit).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1103,7 +1103,7 @@
     {
       "name": "press",
       "title": "Press System Button",
-      "description": "Press a system button: back, home, recents or lock.",
+      "description": "Press a system button on the phone's own screen: back, home, recents (the list of recent apps) or lock (locks the phone; most tools are then refused until the owner unlocks it, so use it only when asked). Use back to leave a page or close a dialog. Returns the updated `screen` by default (`return_screen`=false to omit).",
       "listAs": "press_system_button",
       "inputSchema": {
         "type": "object",
@@ -1178,7 +1178,7 @@
     {
       "name": "open_app",
       "title": "Open Android App",
-      "description": "Open an installed app by name (`app`, e.g. \"LINE\") or `package`. Automatically returns the app's initial `screen` by default (`return_screen`=false to omit).",
+      "description": "Open an installed app by name (`app`, e.g. \"LINE\") or `package` on the phone's own screen. Use this when you just need the app in front; use go_to for a chat or page inside it, open_with_content to hand it text or a deep link, and open_url for a web page. Automatically returns the app's initial `screen` by default (`return_screen`=false to omit).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1208,7 +1208,7 @@
     {
       "name": "open_with_content",
       "title": "Open App With Content or Deep Link",
-      "description": "Launch a target app directly with pre-filled text via Android ACTION_SEND (`app`/`package` + `text`, e.g. sharing a draft post straight into Threads) or an app deep-link `uri`. Pass `display`=\"virtual\" to open on the background virtual screen. Returns an explicit error if the target app does not support it so you can fall back to open_app + click + type_text.",
+      "description": "Open an app with content you already have, instead of open_app and typing: share `text` into `app`/`package`, or open a deep-link `uri` (a custom scheme other than tg:// or geo: needs `app`; tel:, sms:, mailto:, whatsapp:, line: and similar are refused). `display`=\"virtual\" opens it on the background virtual screen (call virtual_screen_start first). Returns the opened `screen` by default, or an error if the app cannot take it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1281,7 +1281,7 @@
     {
       "name": "go_to",
       "title": "Open App Page or Chat",
-      "description": "Jump straight to a chat, contact or page inside an app (`app` + `target` name, or a deep-link `uri`). Use instead of tapping through menus, e.g. to open a LINE or WhatsApp chat with a person.",
+      "description": "Jump to a chat, contact or page inside an app: `app` + `target` (tapped if on screen, else searched for in the app and the first match tapped), or an http(s) or tg:// `uri`. Use this for a named destination instead of tapping through menus. Returns `status` (\"opened\", else not_found, no_search, no_search_box or no_result) and `steps`; call read_screen before sending anything.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1319,7 +1319,7 @@
     {
       "name": "open_url",
       "title": "Open URL on Phone",
-      "description": "Open an http(s) link in the phone's browser. Use when the user wants to view a web page on the phone. Automatically returns the page's initial `screen` by default (`return_screen`=false to omit).",
+      "description": "Open an http(s) link in the phone's web browser, even a link an app would normally open. Use this when the user wants to view a web page; to open a link in an app instead, use go_to with `uri` and `app`. Automatically returns the page's initial `screen` by default (`return_screen`=false to omit).",
       "openWorld": true,
       "inputSchema": {
         "type": "object",
@@ -1459,7 +1459,7 @@
     {
       "name": "set_timer",
       "title": "Set Timer",
-      "description": "Start a countdown timer for `seconds`. Use when the user asks for a timer.",
+      "description": "Start a countdown timer of `seconds` (1 to 86400) in the phone's clock app, with an optional `label`. Use for \"remind me in 10 minutes\"; use set_alarm for a time of day. The phone must be unlocked. Returns `status` \"timer_set\".",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1499,7 +1499,7 @@
     {
       "name": "brightness",
       "title": "Set Screen Brightness",
-      "description": "Set screen brightness to `percent` (0-100).",
+      "description": "Set the screen brightness to `percent` (0-100). This also switches automatic brightness off. Needs the \"Modify system settings\" permission on the phone and fails without it. Returns the `percent` that was set.",
       "idempotent": true,
       "listAs": "set_brightness",
       "inputSchema": {
@@ -1522,7 +1522,7 @@
     {
       "name": "set_volume",
       "title": "Set Device Volume",
-      "description": "Set volume to `percent` (0-100) for `stream`: music (default), ring, alarm, notification or call.",
+      "description": "Set the volume of one `stream` to `percent` (0-100) of its maximum: music (the default), ring, alarm, notification or call. It sets an absolute level; the current level cannot be read first. Returns the stream's new `level` and its `max`.",
       "idempotent": true,
       "inputSchema": {
         "type": "object",
@@ -1555,7 +1555,7 @@
     {
       "name": "dnd",
       "title": "Set Do Not Disturb Mode",
-      "description": "Set Do Not Disturb `mode`: off, priority, alarms, silent or total_silence; `status` reads the current mode.",
+      "description": "Set Do Not Disturb to `mode`: off, priority (priority interruptions only), alarms (alarms only) or total_silence (`silent` means the same); returns `status` \"requested\". `status` as the mode changes nothing and returns the current `mode`.",
       "idempotent": true,
       "listAs": "set_dnd",
       "inputSchema": {
@@ -1586,7 +1586,7 @@
     {
       "name": "torch",
       "title": "Toggle Flashlight",
-      "description": "Turn the flashlight on or off.",
+      "description": "Turn the phone's flashlight on (`on`=true, the default) or off (`on`=false). Returns `status` \"ok\"; fails if the phone has no flash.",
       "idempotent": true,
       "listAs": "set_torch",
       "inputSchema": {
@@ -1661,7 +1661,7 @@
     {
       "name": "set_clipboard",
       "title": "Set Clipboard Text",
-      "description": "Put `text` on the phone's clipboard so the user can paste it.",
+      "description": "Put `text` on the phone's clipboard, replacing what was there, so the user can paste it into any app (or you can with press_edit_key `paste`). Returns `status` \"set\".",
       "idempotent": true,
       "inputSchema": {
         "type": "object",
@@ -1711,7 +1711,7 @@
     {
       "name": "clear_notifications",
       "title": "Dismiss Notifications",
-      "description": "Dismiss one notification by `key`, or all of them.",
+      "description": "Dismiss one notification by `key` (from list_notifications) or, with no `key`, every notification from the apps the owner lets PalmRelay read; ongoing ones (music, navigation, calls) stay. Dismissed notifications cannot be restored, so use it only when the user asks. Returns `count`, the number it asked Android to dismiss.",
       "destructive": true,
       "inputSchema": {
         "type": "object",
@@ -1781,7 +1781,7 @@
     {
       "name": "virtual_screen_start",
       "title": "Start Background Virtual Screen",
-      "description": "Start a hidden background screen so you can operate apps without taking over the user's visible screen. Use for long tasks while the user keeps using the phone.",
+      "description": "Start a hidden background screen so you can operate apps while the user keeps using the phone's own screen; the other virtual_screen_* tools need it. Needs the phone unlocked and PalmRelay's built-in wireless ADB shell paired. Returns its status (`active`, `width`, `height`); if one is already running, that one is kept.",
       "idempotent": true,
       "inputSchema": {
         "type": "object",
@@ -1808,7 +1808,7 @@
     {
       "name": "virtual_screen_stop",
       "title": "Stop Background Virtual Screen",
-      "description": "Close the background virtual screen when the task is done.",
+      "description": "Close the background virtual screen when the task is done. Apps opened on it are force-stopped, so unsaved work in them is lost, except one also open on the phone's own screen. Returns `closed`: true if a virtual screen was running.",
       "idempotent": true,
       "inputSchema": {
         "type": "object",
@@ -1823,7 +1823,7 @@
     {
       "name": "virtual_screen_status",
       "title": "Get Virtual Screen Status",
-      "description": "Check whether the background virtual screen and Wireless ADB shell are ready.",
+      "description": "Report whether the background virtual screen is running (`active`, with its `width`, `height` and `dpi`) and whether the built-in wireless ADB shell it depends on is paired and connected (`shell_paired`, `shell_connected`). Changes nothing. Use it to see why virtual_screen_start or another virtual_screen_* tool failed.",
       "readOnly": true,
       "idempotent": true,
       "inputSchema": {
@@ -1839,7 +1839,7 @@
     {
       "name": "virtual_screen_open_app",
       "title": "Open App on Virtual Screen",
-      "description": "Open an app on the background virtual screen.",
+      "description": "Open an app by name (`app`) or `package` on the background virtual screen (call virtual_screen_start first), leaving the screen the user sees unchanged; use open_app for the phone's own screen. Protected apps, and an app already open on the phone's own screen (even in the background), are refused. Returns the virtual `screen` by default (`return_screen`=false to omit).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1869,7 +1869,7 @@
     {
       "name": "virtual_screen_read_screen",
       "title": "Read Virtual Screen UI",
-      "description": "Read text and controls on the background virtual screen (supports `diff`=true and `find`).",
+      "description": "Read the text and controls on the background virtual screen (call virtual_screen_start first), in the same form as read_screen, which reads the phone's own screen. Pass `diff`=true to return only what changed since the previous read, or `find` to return only matching elements.",
       "readOnly": true,
       "idempotent": true,
       "inputSchema": {
@@ -1905,7 +1905,7 @@
     {
       "name": "virtual_screen_screenshot",
       "title": "Capture Virtual Screen Image",
-      "description": "Capture the background virtual screen as a JPEG ([Beta] `compact`=true by default; returns `shot_id` for reversible coordinate mapping).",
+      "description": "Capture the background virtual screen (call virtual_screen_start first) as a JPEG; use take_screenshot for the phone's own screen. [Beta] `compact`=true by default removes blank bands and returns a `shot_id` to pass with image pixel coords to virtual_screen_tap or virtual_screen_swipe. Prefer virtual_screen_read_screen for text.",
       "readOnly": true,
       "idempotent": true,
       "inputSchema": {
@@ -1929,7 +1929,7 @@
     {
       "name": "virtual_screen_tap",
       "title": "Tap on Virtual Screen",
-      "description": "Tap coordinates on the background virtual screen (supports `shot_id` [Beta]). Returns the updated virtual `screen` by default (`return_screen`=false to omit).",
+      "description": "Tap one point (`x`, `y`) on the background virtual screen (call virtual_screen_start first), in that screen's pixels, or in image pixels when `shot_id` [Beta] from virtual_screen_screenshot is given. Use tap for the phone's own screen. Returns the updated virtual `screen` by default (`return_screen`=false to omit).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1971,7 +1971,7 @@
     {
       "name": "virtual_screen_swipe",
       "title": "Swipe on Virtual Screen",
-      "description": "Swipe on the background virtual screen (supports `shot_id` [Beta]). Returns the updated virtual `screen` by default (`return_screen`=false to omit).",
+      "description": "Swipe from (x1, y1) to (x2, y2) over `ms` on the background virtual screen (call virtual_screen_start first); supports `shot_id` [Beta]. Use to scroll or change pages there; use swipe for the phone's own screen. Returns the updated virtual `screen` by default (`return_screen`=false to omit).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2027,7 +2027,7 @@
     {
       "name": "virtual_screen_type_text",
       "title": "Type Text on Virtual Screen",
-      "description": "Type text into the focused (or `target_text`/`id`/`desc`) field on the background virtual screen using ADB -> set_text -> paste. Returns the updated virtual `screen` by default (`return_screen`=false to omit).",
+      "description": "Type `text` into a field on the background virtual screen (call virtual_screen_start first): the one matched by `target_text`, `id` or `desc`; if none is given, the focused field, else the first text field. Unlike type_text, it adds to the text already there unless `append`=false. Password fields are refused. Returns the updated virtual `screen` by default (`return_screen`=false to omit).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2080,7 +2080,7 @@
     {
       "name": "virtual_screen_press",
       "title": "Press Key on Virtual Screen",
-      "description": "Press a key on the background virtual screen: back, home, recents, enter, backspace or tab. Returns the updated virtual `screen` by default (`return_screen`=false to omit).",
+      "description": "Press a key on the background virtual screen (call virtual_screen_start first): back, home, recents, enter, backspace or tab. Use press_system_button or press_edit_key for the phone's own screen. Returns the updated virtual `screen` by default (`return_screen`=false to omit).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2591,6 +2591,7 @@
     "sip",
     "sips",
     "callto",
+    "facetime",
     "ftp",
     "ftps",
     "ssh",
@@ -2602,7 +2603,12 @@
     "solana",
     "otpauth",
     "otpauth-migration",
-    "fido"
+    "fido",
+    "whatsapp",
+    "line",
+    "weixin",
+    "alipay",
+    "paytm"
   ],
   "click_by_target_min_version_code": 50,
   "all_features_min_version_code": 61,
